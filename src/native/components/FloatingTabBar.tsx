@@ -2,7 +2,6 @@ import React from "react"
 import { Pressable, View, Text as RNText, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { webAriaFromState } from "../web-aria"
-import { themes } from "../../tokens/native"
 import { resolveTypo } from "../typography"
 
 export interface FloatingTabBarItem {
@@ -42,8 +41,7 @@ export function FloatingTabBar({
   style,
   labelStyle,
 }: FloatingTabBarProps) {
-  const { name, theme, scales } = useTheme()
-  const ramp = themes[name]
+  const { themePair: ramp, theme, scales } = useTheme()
 
   // hero トーンはモード非依存でランプ両端を使う（ビビッド面上の淡色ピル + 濃紺ラベル）
   const palette =
