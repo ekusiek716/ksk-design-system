@@ -9,6 +9,14 @@
 export * from "../tokens/native"
 export { ThemeProvider, useTheme, type ThemeContextValue } from "./theme/ThemeProvider"
 export {
+  createBrandTheme,
+  BRAND_RAMP_STEPS,
+  type BrandRamp,
+  type BrandRampStep,
+  type BrandTheme,
+  type CreateBrandThemeOptions,
+} from "./theme/brand-theme"
+export {
   SafeAreaInsetsProvider,
   useSafeAreaInsets,
   type SafeAreaInsetsProviderProps,

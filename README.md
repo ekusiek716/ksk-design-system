@@ -634,6 +634,14 @@ npx expo install expo-glass-effect expo-blur
 
 Web は backdrop-filter で擬似、Android は半透明 surface でフォールバックします。
 
+**アプリ独自のブランド色（#866）**: `ThemeProvider` に PC 版の `--Primitive-Brand-50〜900` と同じ 10 段を `brandRamp` で渡すと、Button・Chip・Switch・リンク・選択の印・フォーカスなど Brand から決まる 15 項目（ライト・ダーク）だけが差し替わります。それ以外は `initialName` のテーマのままで、`brandRamp` を渡さない既存の呼び出しは変わりません。
+
+```tsx
+<ThemeProvider brandRamp={RAMP} brandRampDark={RAMP_DARK /* 省略するとライトと同じ段 */}>
+```
+
+暗いブランド色（例 `#1E5F4B`）はダークの塗りボタンの押下面（hover = Brand-500・active = Brand-600）で AA に届かないことがあるため、`brandRampDark` で段を別に渡せます（`npx ksk-ds theme --check` が同じ点を注意として出します）。解決済みのテーマを自分で組みたいときは `createBrandTheme(ramp, { base, brandDark })` で `{ light, dark }` を作り、`<ThemeProvider customTheme={…}>` に渡します（`customTheme` が `brandRamp` より優先）。値は `#RGB` / `#RRGGBB` のみで、不正な段は描画時にその段を示して例外になります。
+
 既存コンポーネントの確認は `src/native/COMPONENT_LOOKUP.md`、Expo Router / React Navigation の tab bar、native `GlassView`、Button loading、fullscreen/media/settings/attachment/mobile shell recipes は `NATIVE_RECIPES.md` を参照してください。
 
 ## 🧪 試してみる（1コマンドお試し）

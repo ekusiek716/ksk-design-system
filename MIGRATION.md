@@ -3,6 +3,12 @@
 メジャーバージョン間の移行ガイド。
 patch / minor は原則破壊変更なし、自動アップグレード可（例外: **v1.34.0 で npm パッケージ名を変更**。import の置換が必要。下記参照）。
 
+## 未リリース（次回のまとめリリース）の導入注意
+
+以下は次回リリースに入る予定の変更です。consumerへの展開・アプリ配布は別工程で、次回のまとめ展開で反映します。
+
+- **機能追加: native の `ThemeProvider` にブランド色（10 段）を渡せるようにした（#866）**: `brandRamp`（50〜900）、ダーク用の `brandRampDark`、解決済みテーマを渡す `customTheme`、それを作る `createBrandTheme(ramp, { base, brandDark })` を `ksk-design-system/native/ui` に追加しました。Brand から決まるライト・ダーク各 15 項目（`surface.accent-primary*`・`text/object/border.accent-primary`・`brand.*`・`hover/active.*-button`・`focus.high-emphasis`）だけを PC 版の `semantic.css` と同じ対応で差し替えます。`initialName` / `initialMode` の動きと、新しい props を渡さない既存の呼び出しは変わらないので、導入時の作業は不要です。アプリ側で `themes` に独自テーマを書き足していた回避（`themes.xxx = …`）は、リリース後に `brandRamp`（必要なら `brandRampDark`）へ置き換えて外せます。
+
 ## v2.23.0 の導入注意
 
 以下はv2.23.0の導入注意です。consumerへの展開・アプリ配布は別工程で、次回のまとめ展開で反映します。
