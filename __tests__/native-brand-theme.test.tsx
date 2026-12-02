@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { Button } from "../src/native/components/Button"
+import { FloatingTabBar } from "../src/native/components/FloatingTabBar"
+import { GradientSurface } from "../src/native/components/GradientSurface"
 import { ThemeProvider, useTheme, type ThemeContextValue } from "../src/native/theme/ThemeProvider"
 import { BRAND_RAMP_STEPS, createBrandTheme, type BrandRamp } from "../src/native/theme/brand-theme"
 import { themes } from "../src/tokens/native/themes"
@@ -50,7 +52,7 @@ function cssRamp(file: string): BrandRamp {
 
 describe("createBrandTheme（#866）", () => {
   // PC 版と同じ対応表であること: 各テーマ CSS の 10 段から作ると、生成済みの themes と一致する
-  for (const name of ["default", "blue", "cobalt", "orange", "green", "violet"] as const) {
+  for (const name of Object.keys(themes) as (keyof typeof themes)[]) {
     it(`${name} の 10 段から作ると生成済みの themes.${name} と完全一致する`, () => {
       expect(createBrandTheme(cssRamp(name))).toEqual(themes[name])
     })
@@ -67,6 +69,17 @@ describe("createBrandTheme（#866）", () => {
     expect(changed).toHaveLength(15)
     expect(t.light.brand.primary).toBe("#1E5F4B")
     expect(t.light.surface["accent-primary-subtle"]).toBe("rgba(47, 122, 96, 0.15)")
+  })
+
+  it("Brand から決まる項目はダークも 15 項目だけ", () => {
+    const t = createBrandTheme(PITA)
+    let changed = 0
+    for (const [g, values] of Object.entries(themes.default.dark)) {
+      for (const [k, v] of Object.entries(values as Record<string, string>)) {
+        if ((t.dark as Record<string, Record<string, string>>)[g][k] !== v) changed++
+      }
+    }
+    expect(changed).toBe(15)
   })
 
   it("base を選べる（Brand 以外は base の値）", () => {
@@ -86,6 +99,7 @@ describe("createBrandTheme（#866）", () => {
   it("#RGB は #RRGGBB（大文字）に正規化し、不正な値は段を示して投げる", () => {
     const short = { ...PITA, 500: "#abc" }
     expect(createBrandTheme(short).light.surface["accent-primary"]).toBe("#AABBCC")
+    expect(() => createBrandTheme(PITA, { base: "constructor" as never })).toThrow(/base/)
     expect(() => createBrandTheme({ ...PITA, 700: "green" })).toThrow(/brand\[700\]/)
     expect(() => createBrandTheme({ ...PITA, 50: undefined as unknown as string })).toThrow(/brand\[50\]/)
   })
@@ -130,6 +144,36 @@ describe("ThemeProvider の brandRamp / customTheme（#866）", () => {
     expect(plain).toBe(themes.default.light.brand.primary)
     expect(branded).not.toBe(plain)
     expect([PITA[500], PITA[600], PITA[700]]).toContain(branded)
+  })
+
+  it("brandRamp を渡したまま setName しても Brand は保たれ、土台だけが替わる", () => {
+    const c = capture({ brandRamp: PITA, initialName: "violet" })
+    expect(c.theme.surface.primary).toBe(themes.violet.light.surface.primary)
+    expect(c.theme.brand.primary).toBe("#1E5F4B")
+    expect(c.themePair.dark.brand.primary).toBe(PITA[400])
+  })
+
+  it("themePair は brandRamp なしなら themes[name] の同じ参照", () => {
+    expect(capture({ initialName: "orange" }).themePair).toBe(themes.orange)
+  })
+
+  it("GradientSurface の既定グラデが brandRamp に追従する（#866 レビュー）", () => {
+    renderToStaticMarkup(<ThemeProvider brandRamp={PITA}><GradientSurface /></ThemeProvider>)
+    // react-native-svg 無しの単色フォールバックは中間 stop（dark の surface.accent-primary = 500）
+    const bg = hosts.records.find((r) => r.host === "View")!.style.backgroundColor
+    expect(bg).toBe(PITA[500])
+  })
+
+  it("FloatingTabBar hero のラベル・ピルが brandRamp に追従する（#866 レビュー）", () => {
+    renderToStaticMarkup(
+      <ThemeProvider brandRamp={PITA}>
+        <FloatingTabBar tone="hero" items={[{ key: "a", label: "ホーム" }]} activeKey="a" onSelect={() => {}} />
+      </ThemeProvider>,
+    )
+    const colors = hosts.records.flatMap((r) => [r.style.backgroundColor, r.style.color])
+    expect(colors).toContain(PITA[50]) // pillBg = light.brand.ultra-light
+    expect(colors).toContain(PITA[900]) // label = dark.brand.light
+    expect(colors).not.toContain(themes.default.light.brand["ultra-light"])
   })
 
   it("不正な ramp は描画時に段を示して投げる", () => {

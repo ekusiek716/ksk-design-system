@@ -16,6 +16,12 @@ export interface ThemeContextValue {
   mode: ColorMode
   /** 解決済みカラートークン（surface/text/border/brand ...） */
   theme: ResolvedTheme
+  /**
+   * 現在のテーマのライト・ダーク両方（`brandRamp` / `customTheme` の差し替え込み）。
+   * モードに依らず両端の色を使う部品（GradientSurface・FloatingTabBar の hero）が読む。
+   * `themes[name]` を直接引くと差し替えが効かない。
+   */
+  themePair: BrandTheme
   /** spacing / borderRadius / typography / shadows / categorical ... */
   scales: Scales
   setName: (n: ThemeName) => void
@@ -43,11 +49,12 @@ export function ThemeProvider({
    * 値が変われば追従する（`initialName` と違い初期値ではない）。
    */
   brandRamp?: BrandRamp
-  /** ダーク用の 10 段。省略するとライトと同じ段。暗いブランド色の押下面の補正に使う。 */
+  /** ダーク用の 10 段。省略するとライトと同じ段。暗いブランド色の押下面の補正に使う。`brandRamp` と一緒に渡したときだけ効く。 */
   brandRampDark?: BrandRamp
   /**
    * 解決済みのテーマをそのまま渡す（`createBrandTheme` の戻り値など）。
-   * 渡すと `initialName` のテーマ・`brandRamp` より優先される。
+   * 渡すと `initialName` のテーマ・`brandRamp` より優先される（このとき `setName` は
+   * 見た目を変えない）。毎 render 作り直さないよう、モジュール直下や useMemo で固定した値を渡す。
    */
   customTheme?: BrandTheme
 }) {
@@ -70,6 +77,7 @@ export function ThemeProvider({
       name,
       mode,
       theme: (brandTheme ? brandTheme[mode] : themes[name][mode]) as ResolvedTheme,
+      themePair: brandTheme ?? (themes[name] as unknown as BrandTheme),
       scales,
       setName,
       setMode,

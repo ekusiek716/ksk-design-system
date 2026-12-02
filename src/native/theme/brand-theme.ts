@@ -113,7 +113,7 @@ function darkOverrides(r: BrandRamp): Record<string, Group> {
  */
 export function createBrandTheme(brand: BrandRamp, options: CreateBrandThemeOptions = {}): BrandTheme {
   const { base = "default", brandDark } = options
-  if (!themes[base]) throw new TypeError(`base "${String(base)}" は既存のテーマ名ではありません`)
+  if (!Object.prototype.hasOwnProperty.call(themes, base)) throw new TypeError(`base "${String(base)}" は既存のテーマ名ではありません`)
   const light = normalizeRamp(brand, "brand")
   const dark = brandDark ? normalizeRamp(brandDark, "brandDark") : light
   return {

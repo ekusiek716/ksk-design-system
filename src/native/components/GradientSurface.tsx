@@ -1,7 +1,6 @@
 import React, { useId } from "react"
 import { View, type StyleProp, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
-import { themes } from "../../tokens/native"
 
 export interface GradientSurfaceStop {
   /** 0〜1 */
@@ -35,12 +34,11 @@ export function GradientSurface({
   style,
   children,
 }: GradientSurfaceProps) {
-  const { name } = useTheme()
+  const { themePair: ramp } = useTheme()
   const gradientId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
 
   // Brand ランプのアンカー（400/500/600 相当）を semantic トークン経由で解決:
   // dark.brand.primary = 400 / surface.accent-primary = 500 / light.brand.primary = 600
-  const ramp = themes[name]
   const resolvedStops: GradientSurfaceStop[] =
     stops && stops.length >= 2
       ? stops
