@@ -6,7 +6,8 @@
  * 以前は隠しておらず、accessibilityLabel を渡さない押せる行では、iOS が子の文字をつないで作る
  * 読み上げ名（RCTViewComponentView の RCTRecursiveAccessibilityLabel。accessibilityElementsHidden の
  * 子だけを飛ばす）が「タイトル, 説明, ›」になり、Android / Web でも「›」が読まれていた。
- * 同じ「›」を出す SettingsListRow（issue #690）は既に隠している。
+ * 同じ「›」を出す SettingsListRow（issue #690）は iOS / Android では隠していたが、react-native-web が無視する
+ * 属性だけだったので Web では読まれていた。aria-hidden を併記する。
  *
  * react-native を react-native-web に差し替えて実物の DOM で確かめる。
  */
@@ -32,6 +33,7 @@ vi.hoisted(() => {
 vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 
 import { ListItem } from "../src/native/components/ListItem"
+import { SettingsListRow } from "../src/native/components/SettingsSection"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 
 let container: HTMLElement
@@ -85,5 +87,14 @@ describe("native ListItem の「›」の読み上げ", () => {
   it("押せる行の役割は従来どおり button", () => {
     render(<ListItem title="利用規約" showChevron onPress={() => {}} />)
     expect(container.querySelectorAll('[role="button"]')).toHaveLength(1)
+  })
+})
+
+describe("native SettingsListRow の「›」の読み上げ（Web）", () => {
+  it("react-native-web でも aria-hidden で隠す", () => {
+    render(<SettingsListRow title="通知" showChevron onPress={() => {}} />)
+    const chevron = leafWithText("›")!
+    expect(chevron).toBeDefined()
+    expect(chevron.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 })
