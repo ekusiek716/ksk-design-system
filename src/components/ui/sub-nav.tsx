@@ -43,8 +43,11 @@ function SubNav({
     if (!el || !container) return
     const elRect = el.getBoundingClientRect()
     const containerRect = container.getBoundingClientRect()
-    const elCenter = elRect.left + elRect.width / 2
-    const containerCenter = containerRect.left + container.clientLeft + container.clientWidth / 2
+    // 矩形は親の transform（Dialog の開くアニメーションの scale 等）を含み、clientLeft / clientWidth /
+    // scrollLeft は含まない。矩形の差を拡大率で割り戻してスクロールの座標にそろえる。
+    const scale = container.offsetWidth ? containerRect.width / container.offsetWidth : 1
+    const elCenter = (elRect.left - containerRect.left) / scale + elRect.width / scale / 2
+    const containerCenter = container.clientLeft + container.clientWidth / 2
     container.scrollTo({ left: container.scrollLeft + elCenter - containerCenter, behavior: "smooth" })
   }, [value])
 
