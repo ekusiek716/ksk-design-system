@@ -46,7 +46,13 @@ export function ErrorState({
         style={{ alignItems: "center", gap: scales.spacing.scale[3] }}
       >
         {icon ?? (
+          // 既定の「!」は飾り。読み上げから隠す（隠さないと見出しの前に「感嘆符」と読まれる）。
+          // Web の ErrorState は既定の絵を出さない。呼び出し側の icon は Web と同じく隠さない
           <View
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
             style={{
               width: 64,
               height: 64,

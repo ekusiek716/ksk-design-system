@@ -6,6 +6,7 @@
  * 以前は隠しておらず、icon を渡さない画面では見出しの前に「閉じた郵便受け…」と
  * 絵文字の名前が読み上げられていた。Web の EmptyState は icon を IconBadge（aria-hidden）で
  * 包んで隠しており、native だけ揃っていなかった（SearchBar の虫眼鏡 #872 と同じ型）。
+ * ErrorState の既定の「!」も同じく「感嘆符」と読まれていたので隠す（呼び出し側の icon は Web の ErrorState と同じく隠さない）。
  *
  * react-native を react-native-web に差し替えて実物の DOM で確かめる。
  */
@@ -32,6 +33,7 @@ vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 
 import { Text } from "react-native"
 import { EmptyState } from "../src/native/components/EmptyState"
+import { ErrorState } from "../src/native/components/ErrorState"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 
 let container: HTMLElement
@@ -108,5 +110,26 @@ describe("native EmptyState の絵の読み上げ", () => {
     const grouped = container.querySelector<HTMLElement>('[aria-label="履歴はまだありません"]')
     expect(grouped).not.toBeNull()
     expect(grouped!.textContent).toContain("まだありません")
+  })
+})
+
+describe("native ErrorState の既定の絵の読み上げ", () => {
+  it("既定の「!」は読み上げから隠す", () => {
+    render(<ErrorState />)
+    const glyph = leafWithText("!")!
+    expect(glyph).toBeDefined()
+    expect(glyph.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it("呼び出し側の icon は Web の ErrorState と同じく隠さない", () => {
+    render(<ErrorState icon={<Text>⚠️</Text>} />)
+    expect(leafWithText("⚠️")!.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it("見出し・説明は隠さない", () => {
+    render(<ErrorState />)
+    for (const text of ["エラーが発生しました", "しばらくしてからもう一度お試しください"]) {
+      expect(leafWithText(text)!.closest('[aria-hidden="true"]')).toBeNull()
+    }
   })
 })
