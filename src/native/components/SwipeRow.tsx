@@ -74,10 +74,10 @@ export function SwipeRow({
         translateX.setValue(next)
       },
       onPanResponderRelease: (_, g) => {
-        const openedWidth = openedWidthRef.current
-        const open = g.dx < -openedWidth / 2
+        const width = openedWidthRef.current
+        const open = g.dx < -width / 2
         Animated.spring(translateX, {
-          toValue: open ? -openedWidth : 0,
+          toValue: open ? -width : 0,
           useNativeDriver: true,
         }).start()
       },
