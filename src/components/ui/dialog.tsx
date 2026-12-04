@@ -270,9 +270,17 @@ interface DialogContentProps
   /**
    * 中央表示の高さ（issue #713）。`position="center"` と、`position="fullscreen"` + `centerFrom` の中央表示で効く
    * （"top" と全画面の間は効かない）。
-   * - "auto"（既定）: 中身なり（従来）
+   * - "auto"（既定）: 中身なり。ただし `position="center"` では上限を 画面の高さ - 4rem とし、
+   *   超えた分は面の中でスクロールする（`max-h-[calc(100dvh_-_4rem)] overflow-y-auto`）
    * - "fill": 画面の高さ - 4rem に固定する。見取り図・表など、中身の量で枠の高さが変わると困る作業面向け
    * position="top" と、centerFrom の無い fullscreen では効かない（開発ビルドで警告）
+   *
+   * 中央表示の上限は `className` の `max-h-*` で置き換えられ（渡した値だけが残る）、
+   * `overflow-hidden` を渡すと既定の `overflow-y-auto` は外れる（中身のスクロールを子側に置く場合）。
+   * 上限そのものを外すなら `max-h-*` に角括弧の任意値で none を渡す（キーワード版の none は
+   * twMerge が既定の上限と競合と見なさず、両方残るため使わない）。
+   * 画面いっぱいにしたいときは `className` の `h-[100dvh]` 等で広げず、`position="fullscreen"`
+   * （PC だけ中央にするなら `centerFrom`）を使う。`h-*` だけでは上限が残り、画面 - 4rem に縮む。
    */
   height?: "auto" | "fill"
   /**

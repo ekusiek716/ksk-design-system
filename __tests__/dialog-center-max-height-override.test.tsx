@@ -103,6 +103,50 @@ describe("中央 DialogContent の既定の高さ上限は、呼び出し側の�
     expect(classes.filter((c) => c === "overflow-y-auto")).toHaveLength(1)
   })
 
+  it("overflow-hidden を渡すと既定の overflow-y-auto は外れる（中身のスクロールを子側に置く形）", () => {
+    act(() =>
+      root.render(
+        <Dialog open>
+          <DialogContent className="overflow-hidden">
+            <DialogTitle>t</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      )
+    )
+    const classes = contentClasses()
+    expect(classes).toContain("overflow-hidden")
+    expect(classes).not.toContain("overflow-y-auto")
+    expect(maxHeightClasses(classes)).toEqual([DEFAULT_CAP])
+  })
+
+  it("max-h-[none] を渡すと上限そのものが外れる（JSDoc に書いた外し方）", () => {
+    act(() =>
+      root.render(
+        <Dialog open>
+          <DialogContent className="max-h-[none]">
+            <DialogTitle>t</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      )
+    )
+    expect(maxHeightClasses(contentClasses())).toEqual(["max-h-[none]"])
+  })
+
+  it("h-[100dvh] だけでは上限が残る（全画面化は position=\"fullscreen\" を使う。JSDoc の注意書きの根拠）", () => {
+    act(() =>
+      root.render(
+        <Dialog open>
+          <DialogContent className="h-[100dvh]">
+            <DialogTitle>t</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      )
+    )
+    const classes = contentClasses()
+    expect(classes).toContain("h-[100dvh]")
+    expect(maxHeightClasses(classes)).toEqual([DEFAULT_CAP])
+  })
+
   it.each([
     ["mobile-full", "max-h-[min(90dvh,44rem)]"],
     ["mobile-page", "max-h-[min(90dvh,44rem)]"],
