@@ -63,6 +63,14 @@ function CompactFilePicker({
   const inputId = id ?? generatedId
   const inputRef = React.useRef<HTMLInputElement>(null)
   const isDisabled = disabled || loading
+  // 見出し・説明は見えない file input（tabIndex=-1）の label でもあるが、利用者が実際に押すのは
+  // 下のボタン。ボタンの名前は見えている文言のまま（WCAG 2.5.3）、見出しと説明を説明として結ぶ。
+  const hasLabel = label != null && label !== false && label !== ""
+  const hasDescription = description != null && description !== false && description !== ""
+  const labelId = `${generatedId}-label`
+  const descriptionId = `${generatedId}-description`
+  const triggerDescribedBy =
+    [hasLabel ? labelId : null, hasDescription ? descriptionId : null].filter(Boolean).join(" ") || undefined
 
   return (
     <div data-slot="compact-file-picker" className={cn("flex items-center gap-3", className)}>
@@ -86,11 +94,11 @@ function CompactFilePicker({
           {icon ?? <DocumentUpload size={20} aria-hidden />}
         </span>
         <label htmlFor={inputId} className="min-w-0 flex-1">
-          <span className="typo-label-md block truncate text-[var(--Text-High-Emphasis)]">
+          <span id={hasLabel ? labelId : undefined} className="typo-label-md block truncate text-[var(--Text-High-Emphasis)]">
             {label}
           </span>
-          {description && (
-            <span className="typo-body-sm mt-1 block text-[var(--Text-Medium-Emphasis)]">
+          {hasDescription && (
+            <span id={descriptionId} className="typo-body-sm mt-1 block text-[var(--Text-Medium-Emphasis)]">
               {description}
             </span>
           )}
@@ -102,6 +110,7 @@ function CompactFilePicker({
         size="sm"
         disabled={isDisabled}
         aria-busy={loading || undefined}
+        aria-describedby={triggerDescribedBy}
         onClick={() => inputRef.current?.click()}
       >
         {loading ? loadingLabel : triggerLabel}
