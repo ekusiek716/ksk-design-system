@@ -78,6 +78,35 @@ const chipVariants = cva(
   }
 )
 
+/** `<a>` には意味が無い、または別の意味になる `<button>` 専用の属性。リンクで描くときは付けない */
+const BUTTON_ONLY_PROPS = [
+  "type",
+  "name",
+  "value",
+  "form",
+  "formAction",
+  "formEncType",
+  "formMethod",
+  "formNoValidate",
+  "formTarget",
+  "popoverTarget",
+  "popoverTargetAction",
+] as const satisfies readonly (keyof React.ComponentProps<"button">)[]
+
+type ButtonOnlyProp = (typeof BUTTON_ONLY_PROPS)[number]
+
+/**
+ * `href` 付きで `<a>` として描くときに渡す props。
+ * 呼び出し側の `onClick`・`aria-*`・`data-*`・`ref` などはそのまま渡し、`<button>` 専用の属性だけ外す。
+ */
+function toAnchorProps(props: React.ComponentProps<"button">): React.ComponentProps<"a"> {
+  const rest: Partial<Record<ButtonOnlyProp, unknown>> = { ...props }
+  for (const key of BUTTON_ONLY_PROPS) delete rest[key]
+  // 型は <button> 用のままだが、実行時にイベントの currentTarget や ref が指すのは <a> になる。
+  // 要素の型が噛み合わないので、ここで 1 回だけ読み替える。
+  return rest as React.ComponentProps<"a">
+}
+
 /** 選択中の見た目（issue #858）。`Chip` の `selectedAppearance` を参照 */
 type ChipSelectedAppearance = "primary" | "subtle"
 
@@ -152,6 +181,9 @@ function Chip({
 }: ChipProps) {
   const isSoldOut = soldOut && !selected
   const disabled = isSoldOut || disabledProp
+  // <a> には disabled が無い。無効（売り切れ・disabled）のときは href があっても
+  // 押せない <button disabled> で描き、遷移も onClick も起こさない。
+  const asLink = Boolean(href) && !disabled
   const actualSize = size ?? "md"
   const actualShape = shape ?? "pill"
   const defaultLabels = useKskLabels()
@@ -262,8 +294,8 @@ function Chip({
         data-sold-out={isSoldOut || undefined}
         className={cn("inline-flex items-center [-webkit-tap-highlight-color:transparent] [&_*]:[-webkit-tap-highlight-color:transparent]", className)}
       >
-        {href && !isSoldOut ? (
-          <a href={href} className={actionClassName}>
+        {asLink ? (
+          <a href={href} className={actionClassName} {...toAnchorProps(props)}>
             {content}
           </a>
         ) : (
@@ -306,7 +338,7 @@ function Chip({
     )
   }
 
-  if (href && !isSoldOut) {
+  if (asLink) {
     return (
       <a
         href={href}
@@ -323,6 +355,7 @@ function Chip({
           reserveBorder && "border border-transparent",
           className,
         )}
+        {...toAnchorProps(props)}
       >
         {content}
       </a>
