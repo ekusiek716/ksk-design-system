@@ -3,11 +3,13 @@
  *
  * 進捗の値が数でない（NaN・±Infinity）ときに、棒・輪が「満タン」で描かれないこと。
  *
- * `正解数 / 問題数 * 100` のように割合を計算すると、問題数 0 のとき NaN になる。
- * Web Progress は `translateX(-NaN%)`、Web ProgressRing は `stroke-dashoffset=NaN`、
- * native Progress は `width: "NaN%"` を出しており、どれもブラウザ / レイアウトに無視されて
- * 「何も無いのに満タン」（輪は「NaN%」の表示付き）になっていた。
- * native ProgressRing は既に数でない値を 0 として描いている（progress-ring-geometry.ts）ので、それに揃える。
+ * `正解数 / 問題数 * 100` のように割合を計算すると、問題数 0 のとき NaN（0 / 0）や
+ * Infinity（正の数 / 0）になる。
+ * - NaN: Web Progress は `translateX(-NaN%)`、Web ProgressRing は `stroke-dashoffset=NaN`、
+ *   native Progress は `width: "NaN%"` を出しており、どれもブラウザ / レイアウトに無視されて
+ *   「何も無いのに満タン」（輪は「NaN%」の表示付き）になっていた。
+ * - +Infinity: 100 に丸められて満タンに描いていた。これも 0 に変える（意味のある割合ではないため）。
+ * native ProgressRing と読み上げ値は既に数でない値を 0 として扱っている（progress-ring-geometry.ts）ので、それに揃える。
  */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -37,6 +39,13 @@ describe("Web Progress: 数でない value", () => {
   it.each([NaN, Infinity, -Infinity])("value=%s は 0% として描く（満タンにしない）", (value) => {
     act(() => root.render(<Progress value={value} />))
     expect(indicator().style.transform).toBe("translateX(-100%)")
+  })
+
+  it("autoColor 付きの Infinity は既定の色のまま（0 で描く棒と食い違わない）", () => {
+    act(() => root.render(<Progress value={Infinity} autoColor />))
+    const bar = container.querySelector<HTMLElement>('[data-slot="progress"]')!
+    expect(bar.getAttribute("data-variant")).toBe("default")
+    expect(bar.hasAttribute("aria-valuenow")).toBe(false)
   })
 
   it("通常の値は従来どおり", () => {

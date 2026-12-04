@@ -62,7 +62,8 @@ function getAutoProgressVariant(
   fallback: ProgressVariant,
   autoColor: boolean | ProgressAutoColorConfig | undefined
 ): ProgressVariant {
-  if (!autoColor || value == null) return fallback
+  // 数でない値は棒を 0 で描く（clampProgressValue）ので、色も既定に揃える（Infinity で caution にしない）
+  if (!autoColor || value == null || !Number.isFinite(value)) return fallback
   const config: ProgressAutoColorConfig =
     autoColor === true
       ? DEFAULT_AUTO_COLOR
