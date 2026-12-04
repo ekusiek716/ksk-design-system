@@ -116,7 +116,9 @@ export function CodeInput({
   const inputProps: TextInputProps = {
     value,
     onChangeText: handleChangeText,
-    maxLength: length,
+    // maxLength は付けない。付けると "123-456" のような区切り入りの貼り付けが、onChangeText より先に
+    // OS / ブラウザで length 文字に切られて最後の桁が欠ける（Web の CodeInput と同じ理由）。
+    // 長さは handleChangeText の sanitize 後の slice で揃え、超えた入力は value（制御）で戻す。
     keyboardType: pattern === "numeric" ? "number-pad" : "default",
     ...(variant === "cells" || autoComplete === "one-time-code" || autoComplete === "sms-otp"
       ? { textContentType: "oneTimeCode" as const }
