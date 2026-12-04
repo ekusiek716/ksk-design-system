@@ -42,7 +42,9 @@ const DEFAULT_AUTO_COLOR: ProgressAutoColorConfig = {
 const MASKED_PROGRESS_PCT = 45
 
 function clampProgressValue(value: number | null | undefined) {
-  if (value == null) return 0
+  // NaN・±Infinity（問題数 0 の割合など）は 0 として描く。そのまま渡すと translateX(-NaN%) が
+  // 無視されて棒が満タンに見えていた（native ProgressRing の clampProgressValue と同じ扱い）
+  if (value == null || !Number.isFinite(value)) return 0
   return Math.min(100, Math.max(0, value))
 }
 

@@ -25,7 +25,11 @@ const DEFAULT_AUTO_COLOR: ProgressAutoColorConfig = {
  */
 export function resolveProgressPct(value: number, max: number, masked: boolean | undefined): number {
   if (masked) return MASKED_PROGRESS_PCT
-  return max === 0 ? 0 : Math.min(100, Math.max(0, (value / max) * 100))
+  // value / max が NaN・±Infinity（問題数 0 の割合など）や max が 0 以下のときは 0。
+  // そのままだと width: "NaN%" が無視されて棒が満タンに見えていた。
+  // 読み上げ値（getProgressAccessibilityValue）・ProgressRing と同じ扱い。
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return 0
+  return Math.min(100, Math.max(0, (value / max) * 100))
 }
 
 /**
