@@ -33,14 +33,22 @@ function SubNav({
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const navId = React.useId()
 
-  // アクティブ項目を中央にスクロール
+  // アクティブ項目を中央にスクロール。
+  // 位置は画面上の矩形で測る。offsetLeft はスクロールする箱ではなく位置の基準（offsetParent。
+  // relative の Sheet / Card や body）からの距離なので、箱の左にある余白・サイドバーの幅ぶん
+  // 右へずれ、狭い箱では選んだ項目が見えない位置まで流れていた。
   React.useEffect(() => {
     const el = activeRef.current
     const container = scrollRef.current
     if (!el || !container) return
-    const elCenter = el.offsetLeft + el.offsetWidth / 2
-    const containerCenter = container.clientWidth / 2
-    container.scrollTo({ left: elCenter - containerCenter, behavior: "smooth" })
+    const elRect = el.getBoundingClientRect()
+    const containerRect = container.getBoundingClientRect()
+    // 矩形は親の transform（Dialog の開くアニメーションの scale 等）を含み、clientLeft / clientWidth /
+    // scrollLeft は含まない。矩形の差を拡大率で割り戻してスクロールの座標にそろえる。
+    const scale = container.offsetWidth ? containerRect.width / container.offsetWidth : 1
+    const elCenter = (elRect.left - containerRect.left) / scale + elRect.width / scale / 2
+    const containerCenter = container.clientLeft + container.clientWidth / 2
+    container.scrollTo({ left: container.scrollLeft + elCenter - containerCenter, behavior: "smooth" })
   }, [value])
 
   if (variant === "chip") {
