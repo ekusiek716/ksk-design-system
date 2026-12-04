@@ -12,6 +12,10 @@ import { resolveTypo } from "../typography"
 export interface ErrorStateProps extends AccessibilityProps {
   title?: string
   description?: string
+  /**
+   * 見出しの上の絵。未指定（undefined / null）は既定の「!」で、読み上げから隠す。false で絵なし。
+   * 渡した icon は隠さない（Web の ErrorState と同じ）。飾りなら EmojiIcon / SemanticIcon など、自分で隠れる部品を使う。
+   */
   icon?: React.ReactNode
   action?: React.ReactNode
 }
