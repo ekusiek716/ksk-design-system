@@ -41,7 +41,8 @@ describe("Dialog centerFrom（#713）", () => {
     expect(fs.className).not.toMatch(/\bmd:/)
     cleanup?.()
     const center = open({})
-    expect(center.className).not.toContain("h-[calc(100dvh_-_4rem)]")
+    // height="fill" の固定高さは出さない（中央の既定は上限 max-h-[…] だけを持つ。クラス単位で比べる）
+    expect(center.className.split(/\s+/)).not.toContain("h-[calc(100dvh_-_4rem)]")
   })
 
   it("fullscreen + centerFrom=md は md: で中央・size の幅・高さ上限を足す", () => {
