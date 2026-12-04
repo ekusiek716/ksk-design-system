@@ -10,6 +10,9 @@
  * 実際に "123-45" へ切られることを確かめた）。
  * Web の CodeInput は同じ理由で maxLength を付けず、sanitize 後の slice で長さを揃えている
  * （src/components/ui/code-input.tsx）。native も同じにする。
+ *
+ * react-native はモックしているので OS / ブラウザが切る処理そのものは再現しない。修正前に落ちるのは
+ * 「maxLength を渡さない」ことを見る 1 件で、貼り付けの各ケースは「切られなければ揃う」ことを固定する。
  */
 import * as React from "react"
 import { act } from "react"
@@ -92,5 +95,23 @@ describe.each(["cells", "single"] as const)("native CodeInput（variant=%s）の
     expect(onChange).not.toHaveBeenCalled()
     expect(onComplete).not.toHaveBeenCalled()
     expect(input().value).toBe("123456")
+  })
+
+  it("桁がそろった後、途中に打っても末尾を押し出さない（別のコードで onComplete し直さない）", () => {
+    const onChange = vi.fn()
+    const onComplete = vi.fn()
+    render(<CodeInput length={6} variant={variant} defaultValue="123456" onChange={onChange} onComplete={onComplete} />)
+    // カーソルが 1 文字目の後ろにある状態で 9 を打った
+    type("1923456")
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onComplete).not.toHaveBeenCalled()
+    expect(input().value).toBe("123456")
+  })
+
+  it("桁がそろった後でも、全選択して区切り入りで貼り直せる", () => {
+    const onComplete = vi.fn()
+    render(<CodeInput length={6} variant={variant} defaultValue="123456" onComplete={onComplete} />)
+    type("987-654")
+    expect(onComplete).toHaveBeenCalledWith("987654")
   })
 })

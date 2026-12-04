@@ -103,7 +103,12 @@ export function CodeInput({
   const value = (isControlled ? valueProp : innerValue).slice(0, length)
 
   const handleChangeText = (raw: string) => {
-    const next = sanitize(raw, pattern, uppercase).slice(0, length)
+    const sanitized = sanitize(raw, pattern, uppercase)
+    // 桁がそろった後の打ち足しは無視する（maxLength があった頃と同じ）。カーソルが途中にあると
+    // slice で末尾の桁が押し出され、別のコードで onComplete がもう一度呼ばれてしまうため。
+    // 全選択して貼り直す・区切り入りで貼る場合は raw が貼った文字列だけなので、ここに当たらない。
+    if (value.length === length && sanitized.length > length) return
+    const next = sanitized.slice(0, length)
     if (next === value) return
     if (!isControlled) setInnerValue(next)
     onChange?.(next)
