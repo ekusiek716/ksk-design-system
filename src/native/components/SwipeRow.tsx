@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import {
   Animated,
   PanResponder,
@@ -10,6 +10,7 @@ import {
 } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { useLatestRef } from "../../lib/use-latest-ref"
 
 export interface SwipeAction {
   label: string
@@ -58,23 +59,39 @@ export function SwipeRow({
   // render 中の ref 読み取りを避けるため useState の lazy initializer で一度だけ生成
   const [translateX] = useState(() => new Animated.Value(0))
   const openedWidth = rightActions.length * actionWidth
+  // PanResponder は最初の描画で 1 回だけ作るので、開く幅は最新の値を ref 越しに読む
+  // （アクションが後から付いた・無くなった・actionWidth が変わった行でも、今の幅で開閉する）。
+  const openedWidthRef = useLatestRef(openedWidth)
 
+  // ref を読むのはドラッグのイベントの中だけ（描画中には読まない）。hooks の規則はその境界を
+  // 見分けられず、render 中の ref 読み取りとして扱うため止める（Sheet.tsx と同じ）。
+  // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8,
       onPanResponderMove: (_, g) => {
-        const next = Math.min(0, Math.max(-openedWidth, g.dx))
+        const next = Math.min(0, Math.max(-openedWidthRef.current, g.dx))
         translateX.setValue(next)
       },
       onPanResponderRelease: (_, g) => {
-        const open = g.dx < -openedWidth / 2
+        const width = openedWidthRef.current
+        const open = g.dx < -width / 2
         Animated.spring(translateX, {
-          toValue: open ? -openedWidth : 0,
+          toValue: open ? -width : 0,
           useNativeDriver: true,
         }).start()
       },
     }),
   )
+
+  // 開く幅が変わったら閉じる（開いたままアクションが無くなると空の帯が残り、
+  // 増えると隠れていたアクションが半端に見えるため）。最初の描画では何もしない。
+  const prevOpenedWidthRef = useRef(openedWidth)
+  useEffect(() => {
+    if (prevOpenedWidthRef.current === openedWidth) return
+    prevOpenedWidthRef.current = openedWidth
+    translateX.setValue(0)
+  }, [openedWidth, translateX])
 
   const runAction = (a: SwipeAction) => {
     Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start()
