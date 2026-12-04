@@ -110,6 +110,11 @@ jobs:
       - name: Packed package Native consumer install and typecheck
         run: npm run test:consumer:native
 
+      # 型宣言が moduleResolution の node16 / nodenext / bundler のどれでも解決されること（issue #860）。
+      # 4 つの公開エントリ（. / ./class-names / ./native / ./native/ui）を、pack した tarball で型検査する。
+      - name: Packed package type resolution (node16 / nodenext / bundler)
+        run: npm run test:consumer:types
+
       - name: Packed package Jest 29 consumer render
         run: npm run test:jest-consumer
 

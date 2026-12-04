@@ -160,6 +160,8 @@ export function Example() {
 
 DSリポジトリの開発者向け検査として、`npm run test:consumer:web` は、配布READMEの上記例を空consumerで型検査・CSSビルドし、Node SSRからChromiumへのhydrationと操作を検査します。初回は `npx playwright install chromium` が必要です。
 
+`npm run test:consumer:types` は、pack した tarball を空consumerに入れ、4つの公開エントリ（`.` / `./class-names` / `./native` / `./native/ui`）の型が `moduleResolution` の `nodenext` / `node16` / `bundler` のどれでも解決される（`any` に落ちない）ことを検査します。
+
 新規クライアント案件では、テーマファイルで `--Primitive-Brand-500` などブランドカラーの 10 行を定義するだけで、全コンポーネントがそのブランドカラーで動作します。
 
 ### 段階移行レシピ（既存 CSS を保ったまま DS 化する）
