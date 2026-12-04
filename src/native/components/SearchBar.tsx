@@ -72,6 +72,9 @@ export function SearchBar({
             onClear?.()
           }}
           hitSlop={8}
+          // 中身は「×」の文字だけなので、role と名前を部品側で持つ（無いと「×」としか読まれない）
+          accessibilityRole="button"
+          accessibilityLabel="入力をクリア"
         >
           <View
             style={{
