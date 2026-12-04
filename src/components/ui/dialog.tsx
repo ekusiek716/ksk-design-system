@@ -454,7 +454,10 @@ function DialogContent({
                     : "top-8 max-h-[calc(100dvh_-_4rem)] overflow-y-auto"
                   : height === "fill"
                     ? "top-[50%] translate-y-[-50%] h-[calc(100dvh_-_4rem)]"
-                    : "top-[50%] translate-y-[-50%]",
+                    : // 中身なり。ただし画面の高さ - 4rem を上限にし、超えた分は面の中でスクロールする
+                      // （position="top" と同じ）。上限が無いと中身が画面より高いとき上下が画面外へ出て、
+                      // 見出しや末尾の操作に届かなかった（固定配置なのでページのスクロールでも届かない）
+                      "top-[50%] translate-y-[-50%] max-h-[calc(100dvh_-_4rem)] overflow-y-auto",
                 "rounded-[var(--Radius-Modal)] ksk-squircle",
               ].join(" "),
           "bg-[var(--Surface-Primary)] text-[var(--Text-High-Emphasis)]",
