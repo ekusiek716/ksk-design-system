@@ -4,6 +4,7 @@ import { useTheme } from "../theme/ThemeProvider"
 import { useSafeAreaInsets } from "../theme/SafeAreaInsetsProvider"
 import { resolveSheetListMaxHeight } from "../sheet-list-max-height"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 import { Sheet } from "./Sheet"
 import { Separator } from "./Separator"
 
@@ -41,6 +42,9 @@ export function Select({
       <Pressable
         onPress={() => !disabled && setOpen(true)}
         disabled={disabled}
+        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）
+        accessibilityRole="button"
+        accessibilityLabel={selected ? selected.label : placeholder}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -79,6 +83,11 @@ export function Select({
                   setOpen(false)
                 }}
                 disabled={o.disabled}
+                // どれが選択中かを「✓」の文字ではなく状態で伝える（MultiSelect の行 #799 と同じ考え方）
+                accessibilityRole="radio"
+                accessibilityLabel={o.label}
+                accessibilityState={{ checked: value === o.value, disabled: !!o.disabled }}
+                {...webAriaFromState("radio", { checked: value === o.value, disabled: !!o.disabled })}
                 style={({ pressed }) => ({
                   paddingVertical: scales.spacing.scale[3],
                   paddingHorizontal: scales.spacing.scale[2],
