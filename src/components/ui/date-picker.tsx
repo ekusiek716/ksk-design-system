@@ -354,7 +354,10 @@ interface DateRangePickerProps {
    * 曜日名は KskLabelsProvider の `calendarWeekdaysShort` / `calendarWeekdaysLong`（Provider 無しは「日」「日曜日」）
    */
   dateFormat?: string
-  /** アクセシビリティラベル */
+  /**
+   * トリガーボタンのアクセシビリティラベル。
+   * 未指定時は選択済みの期間、未選択なら placeholder が読み上げられる（DatePicker と同じ）。
+   */
   triggerLabel?: string
   /**
    * ポップアップを開いたときに最初に表示する月。
@@ -392,7 +395,9 @@ function DateRangePicker({
           data-slot="date-range-picker-trigger"
           disabled={disabled}
           aria-expanded={open}
-          aria-label={triggerLabel ?? placeholder}
+          // DatePicker と同じ規則: triggerLabel が無ければ、選んだ期間（中身の文字）を名前にし、
+          // 未選択のときだけ placeholder を使う（以前は選んだ後も placeholder のままで、期間が読まれなかった）
+          aria-label={triggerLabel ?? (formatted ? undefined : placeholder)}
           className={triggerClass(open, !!formatted, className)}
         >
           <span>{formatted ?? placeholder}</span>
