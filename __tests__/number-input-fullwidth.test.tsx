@@ -69,6 +69,23 @@ describe("NumberInput: 全角で打った数字を確定できる", () => {
     expect(commitTyped("−５").onChange).toHaveBeenLastCalledWith(-5)
   })
 
+  it("IME の句点（１。５）を小数点として確定する（10 倍の 15 にしない）", () => {
+    expect(commitTyped("１。５").onChange).toHaveBeenLastCalledWith(1.5)
+    expect(commitTyped("１｡５").onChange).toHaveBeenLastCalledWith(1.5)
+  })
+
+  it("全角の桁区切り（１，０００）を 1000 として確定する", () => {
+    expect(commitTyped("１，０００").onChange).toHaveBeenLastCalledWith(1000)
+  })
+
+  it("丸数字・上付き・分数は数字として扱わず、従来どおり元の値に戻す", () => {
+    for (const text of ["①", "²", "½", "㊿"]) {
+      const { onChange, input } = commitTyped(text)
+      expect(onChange, text).not.toHaveBeenCalled()
+      expect(input.value, text).toBe("3")
+    }
+  })
+
   it("全角で打っても min / max に丸める", () => {
     const { onChange } = commitTyped("１５０", { min: 0, max: 100 })
     expect(onChange).toHaveBeenLastCalledWith(100)
