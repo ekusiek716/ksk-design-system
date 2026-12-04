@@ -9,19 +9,25 @@
  */
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { computeAccessibleName } from "dom-accessibility-api"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { DatePicker, DateRangePicker } from "../src/components/ui/date-picker"
+
+afterEach(() => {
+  document.body.innerHTML = ""
+})
 
 function trigger(node: React.ReactElement, slot: string) {
   const container = document.createElement("div")
   container.innerHTML = renderToStaticMarkup(node)
+  document.body.appendChild(container)
   return container.querySelector<HTMLButtonElement>(`[data-slot="${slot}"]`)!
 }
 
-/** aria-label があればそれ、無ければ中身の文字（ボタンの名前の作られ方を簡略化したもの）。 */
+/** ボタンの読み上げ名（aria-hidden のアイコン等を除いた、本物の名前の計算）。 */
 function accessibleName(button: HTMLButtonElement) {
-  return button.getAttribute("aria-label") ?? button.textContent ?? ""
+  return computeAccessibleName(button)
 }
 
 const from = new Date(2026, 9, 26)
