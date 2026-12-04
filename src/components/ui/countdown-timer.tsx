@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useLatestRef } from "@/lib/use-latest-ref"
 import { formatKskLabel, useKskLabels } from "./ksk-labels"
 
 type Granularity = "day" | "hour" | "minute" | "second"
@@ -97,9 +98,14 @@ function DayCountdown({
     return () => clearInterval(id)
   }, [])
 
+  // onEnd を依存に入れると、その場の関数で渡されたとき終了後の再描画のたびに呼び直してしまう。
+  // ref 越しに呼び、終了に切り替わったときと、期限が別の日時に変わったときだけ通知する（#812）
+  const onEndRef = useLatestRef(onEnd)
+  const ended = daysLeft < 0
+  const targetMs = targetDate.getTime()
   React.useEffect(() => {
-    if (daysLeft < 0) onEnd?.()
-  }, [daysLeft, onEnd])
+    if (ended) onEndRef.current?.()
+  }, [ended, targetMs, onEndRef])
 
   if (daysLeft < 0) {
     return (
@@ -196,24 +202,29 @@ function TimeCountdown({
     Date.now() >= targetDate.getTime() ? "ended" : "active",
   )
   const endedRef = React.useRef(false)
+  // onEnd を依存に入れると、その場の関数で渡されたとき終了後の再描画のたびに呼び直してしまう。
+  // ref 越しに呼ぶ（#812）。期限も Date の作り直しで張り直さないよう、時刻（ms）で比べる
+  const onEndRef = useLatestRef(onEnd)
+  const targetMs = targetDate.getTime()
 
   const tickInterval = granularity === "hour" ? 60 * 1000 : granularity === "minute" ? 1000 : 1000
 
   React.useEffect(() => {
     endedRef.current = false
+    const target = new Date(targetMs)
     const tick = () => {
-      const r = calcRemaining(targetDate)
+      const r = calcRemaining(target)
       setRemaining(r)
       if (r.totalSec === 0 && !endedRef.current) {
         endedRef.current = true
         setState("ended")
-        onEnd?.()
+        onEndRef.current?.()
       }
     }
     tick()
     const id = setInterval(tick, tickInterval)
     return () => clearInterval(id)
-  }, [targetDate, onEnd, tickInterval])
+  }, [targetMs, onEndRef, tickInterval])
 
   if (state === "ended") {
     return (

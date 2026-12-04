@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react"
 import { View, Text as RNText } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { useLatestRef } from "../../lib/use-latest-ref"
 
 export interface CountdownTimerProps {
   /** UNIX ミリ秒 or Date */
@@ -18,6 +19,9 @@ export function CountdownTimer({ target, onComplete, tone = "neutral" }: Countdo
   const { theme, scales } = useTheme()
   const targetMs = target instanceof Date ? target.getTime() : target
   const [now, setNow] = useState<number>(() => Date.now())
+  // onComplete を effect の依存に入れると、その場の関数で渡されたとき親の再描画のたびに
+  // 1 秒ごとの更新が張り直される（残り時間が止まる・完了後に何度も呼ばれる）。ref 越しに呼ぶ（#812）
+  const onCompleteRef = useLatestRef(onComplete)
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -25,11 +29,11 @@ export function CountdownTimer({ target, onComplete, tone = "neutral" }: Countdo
       setNow(cur)
       if (cur >= targetMs) {
         clearInterval(t)
-        onComplete?.()
+        onCompleteRef.current?.()
       }
     }, 1000)
     return () => clearInterval(t)
-  }, [targetMs, onComplete])
+  }, [targetMs, onCompleteRef])
 
   const diff = Math.max(0, targetMs - now)
   const totalSec = Math.floor(diff / 1000)
