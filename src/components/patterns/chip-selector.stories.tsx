@@ -365,6 +365,13 @@ export const SubtleSelection: Story = {
     // 選択中のチップは primary ボタンと同じ塗りにならない
     await expect(bg(selected)).not.toBe(bg(primaryButton))
     await expect(bg(radio)).not.toBe(bg(primaryButton))
+    // 単一選択は選択を切り替えても幅が動かない（未選択も outline の枠を持つ）
+    const widthOf = (name: string) => within(canvasElement).getByRole("radio", { name }).getBoundingClientRect().width
+    const [allBefore, musicBefore] = [widthOf("すべて"), widthOf("音楽")]
+    await userEvent.click(within(canvasElement).getByRole("radio", { name: "音楽" }))
+    await waitFor(() => expect(within(canvasElement).getByRole("radio", { name: "音楽" })).toHaveAttribute("aria-checked", "true"))
+    await expect(widthOf("すべて")).toBe(allBefore)
+    await expect(widthOf("音楽")).toBe(musicBefore)
     // 切り替えても選択の意味論（aria-pressed / aria-checked）は変わらない
     await userEvent.click(within(canvasElement).getByRole("button", { name: "ライブ" }))
     await waitFor(() =>

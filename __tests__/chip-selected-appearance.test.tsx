@@ -50,9 +50,31 @@ describe("Chip selectedAppearance (#858)", () => {
 
   it("選択していないときは selectedAppearance が見た目に影響しない", () => {
     const base = firstChipClass(renderToStaticMarkup(<Chip>a</Chip>))
-    expect(firstChipClass(renderToStaticMarkup(<Chip selectedAppearance="subtle">a</Chip>))).toBe(base)
+    // 色・面は変わらない。違いは subtle の未選択が透明の枠を持つ点だけ（選択で幅が動かないため）
+    expect(firstChipClass(renderToStaticMarkup(<Chip selectedAppearance="subtle">a</Chip>))).toBe(`${base} border border-transparent`)
+    // outline は元から枠があるので完全に同じ
+    const outline = firstChipClass(renderToStaticMarkup(<Chip variant="outline">a</Chip>))
+    expect(firstChipClass(renderToStaticMarkup(<Chip variant="outline" selectedAppearance="subtle">a</Chip>))).toBe(outline)
     expect(base).not.toContain(SUBTLE_BG)
     expect(base).not.toContain(BRAND_FILL)
+  })
+
+  it("subtle: filled / accent は未選択のうちから透明の枠を持ち、選択で幅が動かない（outline・primary は変えない）", () => {
+    for (const variant of ["filled", "accent"] as const) {
+      const off = firstChipClass(renderToStaticMarkup(<Chip variant={variant} selectedAppearance="subtle">a</Chip>))
+      expect(off.split(" ")).toContain("border")
+      expect(off).toContain("border-transparent")
+    }
+    // outline は元から枠がある。primary（既定）の未選択は従来どおり枠を足さない
+    const outline = firstChipClass(renderToStaticMarkup(<Chip variant="outline" selectedAppearance="subtle">a</Chip>))
+    expect(outline).not.toContain("border-transparent")
+    const primaryOff = firstChipClass(renderToStaticMarkup(<Chip>a</Chip>))
+    expect(primaryOff.split(" ")).not.toContain("border")
+    expect(primaryOff).not.toContain("border-transparent")
+    // 選択中は透明ではなく subtle の枠色
+    const on = firstChipClass(renderToStaticMarkup(<Chip selected selectedAppearance="subtle">a</Chip>))
+    expect(on).not.toContain("border-transparent")
+    expect(on).toContain(SUBTLE_BORDER)
   })
 
   it("リンク（href）でも subtle が効く", () => {

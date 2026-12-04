@@ -2056,7 +2056,7 @@
         "PillToggle は 2〜4 択の segmented control 専用。5択以上・折り返しが要る単一選択はこの selectionMode=\"single\" を使う(issue #418)。",
         "グループ名は aria-labelledby（見出しの id）か aria-label で渡す(issue #666)。単一選択の radiogroup は名前が必須で、どちらも無いと開発ビルドで console.warn する。id / aria-describedby もルートへ渡せる。native は accessibilityLabel / accessibilityLabelledBy",
         "FormField as=\"group\" の中では aria-label / aria-labelledby を省いてよい。単一選択（radiogroup）はラベルを aria-labelledby で結ぶ（radiogroup は名前必須・外側の group の名前は継承されない。issue #741）。複数選択（role=group）は結ばず外側の group が名前を持つ（issue #734）。明示した指定が優先",
-        "selectedAppearance=\"subtle\"（issue #858）で選択中を Button secondary-switch と同じ淡い面 + 枠にできる（既定 \"primary\" は Brand 色の塗り）。primary ボタンと同じ画面の絞り込み（種別・グループの切り替え）は subtle にする。subtle は選択・未選択とも outline の枠を持つので、切り替えでチップの幅が動かない。native も同名の prop"
+        "selectedAppearance=\"subtle\"（issue #858）で選択中を Button secondary-switch と同じ淡い面 + 枠にできる（既定 \"primary\" は Brand 色の塗り）。primary ボタンと同じ画面の絞り込み（種別・グループの切り替え）は subtle にする。web の subtle は、単一選択では選択・未選択とも outline の枠を持つので切り替えでチップの幅が動かない（複数選択は選択中だけ × が付くので幅が変わる）。native も同名の prop（native は従来どおり選択中だけ枠 1px が付く）"
       ]
     },
     {

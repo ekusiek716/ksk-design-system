@@ -202,9 +202,12 @@ function Chip({
   )
 
   // 選択時の見た目。primary は Brand-Primary の塗り (CTA / PillRow と一貫)。
-  // subtle は Button の secondary-switch と同じ面・文字・枠（issue #858）。枠は 1px の実 border にする
-  // （forced-colors でも選択中の輪郭が残る）。影は付けない（primary の塗りだけが持つ立体感）。
+  // subtle は Button の secondary-switch と同じ面・文字・枠（issue #858）。枠は影ではなく 1px の実 border。
+  // 影は付けない（primary の塗りだけが持つ立体感）。
   const isSubtle = selectedAppearance === "subtle"
+  // subtle で filled / accent（もともと枠なし）を使うと、選択すると枠 1px ぶん幅が 2px 動く。
+  // 未選択のうちから透明の枠を持たせて動かさない（outline は元から枠があるので不要）。
+  const reserveBorder = isSubtle && !selected && variant !== "outline"
   const selectedStyles = selected && (isSubtle
     ? "bg-[var(--Surface-Accent-Primary-Light)]! text-[var(--Text-Accent-Primary)]! hover:bg-[var(--Hover-Secondary-Button)]! border border-[var(--Border-Accent-Primary)]!"
     : "bg-[var(--Brand-Primary)]! text-[var(--Text-on-Inverse)]! hover:bg-[var(--Hover-Primary-Button)]! active:bg-[var(--Active-Primary-Button)]! border-[var(--Brand-Primary)]! shadow-sm hover:shadow focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]")
@@ -241,9 +244,10 @@ function Chip({
       // × を本体ラベル直後に寄せるため右パディングを詰める
       actualSize !== "tile" && "pr-1",
       selectedStyles,
-      // selectedStyles（subtle の枠幅）より後ろに置く。tailwind-merge は後ろの枠幅クラスで
+      reserveBorder && "border border-transparent",
+      // selectedStyles / reserveBorder（subtle の枠幅）より後ろに置く。tailwind-merge は後ろの枠幅クラスで
       // 前の右辺なしを消すため、先に書くと × との継ぎ目に枠が二重に出る
-      (variant === "outline" || (selected && isSubtle)) && "border-r-0",
+      (variant === "outline" || (isSubtle && (selected || reserveBorder))) && "border-r-0",
       soldOutStyles,
     )
 
@@ -290,6 +294,7 @@ function Chip({
             selected && !isSubtle && "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Primary-Button)] hover:text-[var(--Text-on-Inverse)]",
             // subtle: 本体と同じ淡い面を継ぎ目なく延長し、枠は本体の右辺を省いた分だけ左辺なしで続ける
             selected && isSubtle && "border border-l-0 border-[var(--Border-Accent-Primary)] bg-[var(--Surface-Accent-Primary-Light)] text-[var(--Text-Accent-Primary)] hover:bg-[var(--Hover-Secondary-Button)]",
+            reserveBorder && "border border-l-0 border-transparent",
             removeButtonSize,
             actualSize !== "tile" && "[@media(hover:hover)_and_(pointer:fine)]:w-[max(2rem,var(--Chip-Remove-Width))] [@media(any-pointer:coarse)]:min-w-11",
             removeButtonShape,
@@ -315,6 +320,7 @@ function Chip({
           "relative",
           chipVariants({ variant, size, shape }),
           selectedStyles,
+          reserveBorder && "border border-transparent",
           className,
         )}
       >
@@ -340,6 +346,7 @@ function Chip({
         "relative",
         chipVariants({ variant, size, shape }),
         selectedStyles,
+        reserveBorder && "border border-transparent",
         soldOutStyles,
         className,
       )}

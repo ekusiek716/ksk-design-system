@@ -408,7 +408,8 @@ function ChipSelector<T extends string = string>({
           <Chip
             key={opt.value}
             size={size}
-            // subtle は選択・未選択とも outline の枠を持たせる（選択の切り替えで幅が 2px 動かない）
+            // subtle は選択・未選択とも outline の枠（既定の見た目）を持たせる。単一選択では切り替えで幅が動かない
+            // （複数選択は選択中だけ × が付くので幅は変わる）
             variant={selected && selectedAppearance === "primary" ? "accent" : "outline"}
             selected={selected}
             selectedAppearance={selectedAppearance}

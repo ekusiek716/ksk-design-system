@@ -4,7 +4,7 @@
  */
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react"
-import { expect, within } from "storybook/test"
+import { expect, userEvent, within } from "storybook/test"
 import { Button } from "../ui/button"
 import { Chip } from "./chip"
 
@@ -87,7 +87,9 @@ export const Selected: Story = {
  */
 export const SelectedSubtle: Story = {
   tags: ["interaction"],
-  render: () => (
+  render: function Render() {
+    const [on, setOn] = React.useState(false)
+    return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm">すべて再生</Button>
@@ -99,9 +101,11 @@ export const SelectedSubtle: Story = {
         <Chip selected selectedAppearance="subtle" removable onRemove={() => {}}>削除できる</Chip>
         <Chip selectedAppearance="subtle">未選択</Chip>
         <Chip selected data-testid="primary">primary（既定）</Chip>
+        <Chip selected={on} selectedAppearance="subtle" onClick={() => setOn((v) => !v)} data-testid="toggle">切り替え</Chip>
       </div>
     </div>
-  ),
+    )
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const subtle = canvas.getByTestId("subtle")
@@ -119,6 +123,12 @@ export const SelectedSubtle: Story = {
     // 既定（primary）は従来どおり default ボタンと同じ塗り
     await expect(bg(primary)).toBe(bg(defaultButton))
     await expect(subtle).toHaveAttribute("aria-pressed", "true")
+    // 既定の variant（filled）のままでも、選択を切り替えて幅が動かない（未選択のうちから透明の枠を持つ）
+    const toggle = canvas.getByTestId("toggle")
+    const before = toggle.getBoundingClientRect().width
+    await userEvent.click(toggle)
+    await expect(toggle).toHaveAttribute("aria-pressed", "true")
+    await expect(toggle.getBoundingClientRect().width).toBe(before)
   },
 }
 
