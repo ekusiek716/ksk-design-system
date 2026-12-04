@@ -296,6 +296,63 @@ export const TypeScale: Story = {
   ),
 }
 
+/**
+ * --Product-Type-Unit（issue #870）。ブラウザの「フォントサイズ」設定は root（html）の
+ * font-size を変えるので、ここではボタンで html の font-size を切り替えて再現する
+ * （ストーリーを離れると元に戻す）。
+ */
+function TypeUnitDemo() {
+  const [rootSize, setRootSize] = React.useState<"100%" | "200%">("100%")
+  React.useEffect(() => {
+    const html = document.documentElement
+    const previous = html.style.fontSize
+    html.style.fontSize = rootSize
+    return () => {
+      html.style.fontSize = previous
+    }
+  }, [rootSize])
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="typo-body-md text-[var(--Text-Medium-Emphasis)]">
+        <code>--Product-Type-Unit</code> は <code>typo-*</code> の文字の基準単位（既定 1px）。
+        <code>0.0625rem</code> にすると root の文字サイズに連動する。root を 200% にすると、既定の行は文字だけが
+        そのままで余白・ボタンの高さだけが伸び、連動ありの行は全体が同じ比率で伸びる。
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant={rootSize === "100%" ? "default" : "secondary"} onClick={() => setRootSize("100%")}>
+          root 100%
+        </Button>
+        <Button variant={rootSize === "200%" ? "default" : "secondary"} onClick={() => setRootSize("200%")}>
+          root 200%
+        </Button>
+      </div>
+      {[
+        { label: "既定（--Product-Type-Unit: 1px）", unit: "1px" },
+        { label: "root 連動（--Product-Type-Unit: 0.0625rem）", unit: "0.0625rem" },
+      ].map((row) => (
+        <div key={row.unit} className="flex flex-col gap-2">
+          <p className="typo-label-sm text-[var(--Text-Medium-Emphasis)]">{row.label}</p>
+          <div
+            style={{ "--Product-Type-Unit": row.unit } as React.CSSProperties}
+            className="flex flex-col gap-2 border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] p-4"
+          >
+            <p className="typo-heading-lg text-[var(--Text-High-Emphasis)]">見出し typo-heading-lg</p>
+            <p className="typo-body-md text-[var(--Text-High-Emphasis)]">本文 typo-body-md。余白とボタンは rem。</p>
+            <div>
+              <Button>ボタン</Button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export const TypeUnit: Story = {
+  name: "Type-Unit（--Product-Type-Unit・root 連動）",
+  render: () => <TypeUnitDemo />,
+}
+
 export const FieldScale: Story = {
   name: "Field スケール（Input / Select / Textarea）",
   render: () => (

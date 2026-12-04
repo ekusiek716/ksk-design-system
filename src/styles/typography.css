@@ -12,9 +12,12 @@
    4. レスポンシブ対応可: md:typo-heading-xl
    5. CVA 内でも typo-* を使用する
 
-   font-size は calc(<px> * var(--Product-Type-Scale, 1)) 形式で書く
-   （既定 1 = 現行と同一px。src/styles/product-theme.css の
-   --Product-Type-Scale を参照。プロダクト単位の文字サイズ倍率、issue #371/#372）。
+   font-size は calc(<数> * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1))
+   形式で書く（<数> は既定の px 値）。どちらの変数も src/styles/product-theme.css が既定を持つ:
+   - --Product-Type-Scale: プロダクト単位の文字サイズ倍率（既定 1、issue #371/#372）
+   - --Product-Type-Unit : 文字の基準単位（既定 1px = 従来と同一px、issue #870）。
+     消費側が 0.0625rem（= 1/16rem）にすると、ブラウザの文字サイズ設定
+     （root の font-size）に連動する。root 16px なら計算値は 1px のときと同じ。
    line-height は unitless（比率）、letter-spacing は em のためどちらも
    font-size の変化に自動連動する。別途スケールしない。
    ============================================================= */
@@ -22,42 +25,42 @@
 /* ─── Heading（見出し） ─── */
 
 @utility typo-heading-3xl {
-  font-size: calc(28px * var(--Product-Type-Scale, 1));
+  font-size: calc(28 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-heading-2xl {
-  font-size: calc(24px * var(--Product-Type-Scale, 1));
+  font-size: calc(24 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-heading-xl {
-  font-size: calc(21px * var(--Product-Type-Scale, 1));
+  font-size: calc(21 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-heading-lg {
-  font-size: calc(18px * var(--Product-Type-Scale, 1));
+  font-size: calc(18 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-heading-md {
-  font-size: calc(16px * var(--Product-Type-Scale, 1));
+  font-size: calc(16 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-heading-sm {
-  font-size: calc(14px * var(--Product-Type-Scale, 1));
+  font-size: calc(14 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -66,19 +69,19 @@
 /* ─── Body（本文） ─── */
 
 @utility typo-body-lg {
-  font-size: calc(18px * var(--Product-Type-Scale, 1));
+  font-size: calc(18 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.75;
   font-weight: 400;
 }
 
 @utility typo-body-md {
-  font-size: calc(16px * var(--Product-Type-Scale, 1));
+  font-size: calc(16 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.75;
   font-weight: 400;
 }
 
 @utility typo-body-sm {
-  font-size: calc(14px * var(--Product-Type-Scale, 1));
+  font-size: calc(14 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 400;
 }
@@ -87,7 +90,7 @@
    本文の最小は typo-body-sm(14px)。12px を本文に使うとモバイル可読性の
    下限（iOS HIG ~11pt / WCAG 観点）を割る。 */
 @utility typo-body-xs {
-  font-size: calc(12px * var(--Product-Type-Scale, 1));
+  font-size: calc(12 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 400;
 }
@@ -95,27 +98,27 @@
 /* ─── Label（ボタン・ナビ・タグ） ─── */
 
 @utility typo-label-lg {
-  font-size: calc(16px * var(--Product-Type-Scale, 1));
+  font-size: calc(16 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-label-md {
-  font-size: calc(14px * var(--Product-Type-Scale, 1));
+  font-size: calc(14 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 @utility typo-label-sm {
-  font-size: calc(12px * var(--Product-Type-Scale, 1));
+  font-size: calc(12 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 500;
 }
 
 @utility typo-label-xs {
-  font-size: calc(10px * var(--Product-Type-Scale, 1));
+  font-size: calc(10 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 500;
 }
@@ -123,14 +126,14 @@
 /* ─── Display（ヒーロー・ランディング用） ─── */
 
 @utility typo-display-xl {
-  font-size: calc(48px * var(--Product-Type-Scale, 1));
+  font-size: calc(48 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 @utility typo-display-lg {
-  font-size: calc(36px * var(--Product-Type-Scale, 1));
+  font-size: calc(36 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.3;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -140,7 +143,7 @@
    caption(11px) は非必須の注釈・法的表記のみ。本文には使わない（本文下限は body-sm=12px）。 */
 
 @utility typo-caption {
-  font-size: calc(11px * var(--Product-Type-Scale, 1));
+  font-size: calc(11 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1));
   line-height: 1.5;
   font-weight: 400;
 }

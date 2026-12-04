@@ -301,31 +301,61 @@ describe("公開変数の配線", () => {
 })
 
 /**
- * --Product-Type-Scale（issue #371/#372 の逆輸入）の非破壊性を固定する。
+ * --Product-Type-Scale（issue #371/#372 の逆輸入）と --Product-Type-Unit（issue #870）の
+ * 非破壊性を固定する。
  *
  * jsdom は calc() を評価しないため、Tailwind ビルドで実 px を突き合わせる
- * 他のテストとは違い、ここは **typography.css の CSS 文字列の契約**で固定する:
+ * 他のテストとは違い、ここは **typography.css の CSS 文字列の契約**で固定する
+ * （実ブラウザでの計算値は __tests__/browser/type-unit-follow-root.test.tsx）:
  *
- *   1. 全 @utility の font-size が calc(<px>px * var(--Product-Type-Scale, 1))
+ *   1. 全 @utility の font-size が
+ *      calc(<数> * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1))
  *      形式であること（他形式に書き換えられていないか）
  *   2. @utility の個数が 17 のまま変わっていないこと
- *   3. calc() を手で評価する resolver で、スケール未指定(既定 1)なら現行と
- *      同一 px、1.25 を当てれば 1.25 倍になること
+ *   3. <数> が #870 以前の px 値（下の PINNED_PX）と 1 つも違わないこと
+ *   4. calc() を手で評価する resolver で、既定（1px・1）なら従来と同一 px、
+ *      0.0625rem を root 16px で解くと同一 px、root 32px で解くと 2 倍になること
  */
-describe("--Product-Type-Scale（issue #371/#372）", () => {
+describe("--Product-Type-Scale / --Product-Type-Unit（issue #371/#372・#870）", () => {
   const typographyCss = readFileSync(join(ROOT, "src/styles/typography.css"), "utf8")
   const utilityBlocks = [...typographyCss.matchAll(/@utility\s+(typo-[a-z0-9-]+)\s*\{([^}]*)\}/g)]
 
   // typo-on-image だけは text-shadow 専用で font-size を持たない。
   const blocksWithFontSize = utilityBlocks.filter(([, , body]) => /font-size:/.test(body))
 
+  const CALC_RE = /^calc\((\d+) \* var\(--Product-Type-Unit, 1px\) \* var\(--Product-Type-Scale, 1\)\)$/
+
+  /**
+   * #870 以前（origin/main 78cce25）の `calc(<px>px * var(--Product-Type-Scale, 1))` の px 値。
+   * 既定の見た目を 1px も変えない約束をここで固定する。値を変える変更はこの表も変えることになり、
+   * レビューで既定の見た目が変わることに気付ける。
+   */
+  const PINNED_PX: Record<string, number> = {
+    "typo-heading-3xl": 28,
+    "typo-heading-2xl": 24,
+    "typo-heading-xl": 21,
+    "typo-heading-lg": 18,
+    "typo-heading-md": 16,
+    "typo-heading-sm": 14,
+    "typo-body-lg": 18,
+    "typo-body-md": 16,
+    "typo-body-sm": 14,
+    "typo-body-xs": 12,
+    "typo-label-lg": 16,
+    "typo-label-md": 14,
+    "typo-label-sm": 12,
+    "typo-label-xs": 10,
+    "typo-display-xl": 48,
+    "typo-display-lg": 36,
+    "typo-caption": 11,
+  }
+
   it("@utility の個数が 18（うち font-size を持つのは 17）のまま変わっていない", () => {
     expect(utilityBlocks.length).toBe(18)
     expect(blocksWithFontSize.length).toBe(17)
   })
 
-  it("全 typo-* の font-size が calc(<px>px * var(--Product-Type-Scale, 1)) 形式", () => {
-    const CALC_RE = /^calc\((\d+)px \* var\(--Product-Type-Scale, 1\)\)$/
+  it("全 typo-* の font-size が calc(<数> * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1)) 形式", () => {
     for (const [, name, body] of blocksWithFontSize) {
       const decl = body.match(/font-size:\s*([^;]+);/)
       expect(decl, `${name} に font-size 宣言がありません`).not.toBeNull()
@@ -337,27 +367,68 @@ describe("--Product-Type-Scale（issue #371/#372）", () => {
     expect(defaults.get("--Product-Type-Scale")).toBe("1")
   })
 
-  /** calc(<px>px * var(--Product-Type-Scale, 1)) を手で評価する（jsdom 代替） */
-  function resolveFontSizePx(utilityName: string, scale: number): number {
-    const block = utilityBlocks.find(([, name]) => name === utilityName)
-    if (!block) throw new Error(`${utilityName} が見つかりません`)
-    const decl = block[2].match(/font-size:\s*calc\((\d+)px \* var\(--Product-Type-Scale, 1\)\);/)
-    if (!decl) throw new Error(`${utilityName} の font-size を解決できません`)
-    return Number(decl[1]) * scale
+  it("--Product-Type-Unit の既定値が product-theme.css で 1px に宣言されている（既定の見た目を変えない）", () => {
+    expect(defaults.get("--Product-Type-Unit")).toBe("1px")
+  })
+
+  /** `1px` / `0.0625rem` を px に解く（rem は root の font-size で解く） */
+  function unitToPx(unit: string, rootPx: number): number {
+    const m = unit.match(/^([\d.]+)(px|rem)$/)
+    if (!m) throw new Error(`未対応の単位: ${unit}`)
+    return m[2] === "px" ? Number(m[1]) : Number(m[1]) * rootPx
   }
 
+  /** calc(<数> * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1)) を手で評価する（jsdom 代替） */
+  function resolveFontSizePx(
+    utilityName: string,
+    { scale = 1, unit = "1px", rootPx = 16 }: { scale?: number; unit?: string; rootPx?: number } = {},
+  ): number {
+    const block = utilityBlocks.find(([, name]) => name === utilityName)
+    if (!block) throw new Error(`${utilityName} が見つかりません`)
+    const decl = block[2].match(/font-size:\s*([^;]+);/)
+    const m = decl?.[1].trim().match(CALC_RE)
+    if (!m) throw new Error(`${utilityName} の font-size を解決できません`)
+    return Number(m[1]) * unitToPx(unit, rootPx) * scale
+  }
+
+  it("既定（Unit 1px・Scale 1）の計算値が #870 以前の px と全 typo-* で一致する", () => {
+    const actual = Object.fromEntries(blocksWithFontSize.map(([, name]) => [name, resolveFontSizePx(name)]))
+    expect(actual).toEqual(PINNED_PX)
+  })
+
+  it("既定の Unit は root の文字サイズを 200% にしても変わらない（px 指定のまま）", () => {
+    expect(resolveFontSizePx("typo-body-md", { rootPx: 32 })).toBe(16)
+  })
+
+  it("Unit 0.0625rem を有効にしても root 16px なら全 typo-* の計算値が既定と同じ", () => {
+    const actual = Object.fromEntries(
+      blocksWithFontSize.map(([, name]) => [name, resolveFontSizePx(name, { unit: "0.0625rem", rootPx: 16 })]),
+    )
+    expect(actual).toEqual(PINNED_PX)
+  })
+
+  it("Unit 0.0625rem を有効にして root 200%（32px）なら全 typo-* が 2 倍になる", () => {
+    for (const [name, px] of Object.entries(PINNED_PX)) {
+      expect(resolveFontSizePx(name, { unit: "0.0625rem", rootPx: 32 }), name).toBe(px * 2)
+    }
+  })
+
+  it("Unit 0.0625rem と Scale 1.25 は掛け合わさる（root 32px で typo-heading-3xl は 70px）", () => {
+    expect(resolveFontSizePx("typo-heading-3xl", { unit: "0.0625rem", rootPx: 32, scale: 1.25 })).toBe(70)
+  })
+
   it("--Product-Type-Scale 未指定（既定 1）なら typo-heading-3xl は 28px のまま", () => {
-    expect(resolveFontSizePx("typo-heading-3xl", 1)).toBe(28)
+    expect(resolveFontSizePx("typo-heading-3xl")).toBe(28)
   })
 
   it("--Product-Type-Scale: 1.25 を当てると typo-heading-3xl は 35px になる", () => {
-    expect(resolveFontSizePx("typo-heading-3xl", 1.25)).toBe(35)
+    expect(resolveFontSizePx("typo-heading-3xl", { scale: 1.25 })).toBe(35)
   })
 
-  it("--Product-Type-Scale が contracts の許可リストに載っている", () => {
+  it("--Product-Type-Scale / --Product-Type-Unit が contracts の許可リストに載っている", () => {
     const contract = JSON.parse(
       readFileSync(join(ROOT, "contracts/product-theme-overrides.json"), "utf8"),
     ) as { allowedVariables: Record<string, string[]> }
-    expect(contract.allowedVariables.productTypography).toEqual(["--Product-Type-Scale"])
+    expect(contract.allowedVariables.productTypography).toEqual(["--Product-Type-Scale", "--Product-Type-Unit"])
   })
 })

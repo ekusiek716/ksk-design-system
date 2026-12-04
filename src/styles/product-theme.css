@@ -148,6 +148,24 @@
      別途上げる契約にしてある（stract-ui と同じ判断）。 */
   --Product-Type-Scale: 1;
 
+  /* ─── Product: 文字の基準単位（issue #870 / pita-diy#537 G1） ───
+     typo-* の font-size は calc(<数> * var(--Product-Type-Unit) * var(--Product-Type-Scale))。
+     既定 1px のままなら従来の px 指定と 1px も違わない。
+
+     消費側が `:root { --Product-Type-Unit: 0.0625rem; }`（= 1/16rem）を宣言すると、
+     ブラウザの文字サイズ設定（root の font-size）に typo-* が連動する。root 16px では
+     0.0625rem = 1px なので計算値は既定と同じで、root 200%（32px）では 2 倍になる。
+     余白・Control / Field の高さは元々 rem なので、有効にすると全体が同じ比率で伸び、
+     「余白だけ伸びて文字が大きくならず横スクロールが出る」崩れが起きない。
+
+     既定を rem にしない理由: root の font-size を 62.5% 等に変えている消費側では
+     文字が縮むため、opt-in にしてある。有効にするのは html の font-size を
+     上書きしていない（ブラウザ既定 16px の）プロダクトだけにすること。
+
+     Web 専用。React Native は Text の allowFontScaling（既定 true）で OS の
+     文字サイズ設定に元々追随しているため、この変数は不要・無効。 */
+  --Product-Type-Unit: 1px;
+
   /* ─── Nav: BottomTabBar / MobileTabBar の pill・中央アクション（issue #471） ───
      5 アイテム + 大きめ中央アクションのグロナビを組むプロダクトが、DS の内部
      マークアップ（`[data-slot="bottom-nav-pill"] > :is(a,button)` や

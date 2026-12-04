@@ -80,6 +80,11 @@
       "dsIssue": 863,
       "consumerIssue": "https://github.com/ekusiek716/pita-diy/issues/218",
       "fixPr": 864
+    },
+    {
+      "dsIssue": 870,
+      "consumerIssue": "https://github.com/ekusiek716/pita-diy/issues/537",
+      "fixPr": 871
     }
   ]
 }

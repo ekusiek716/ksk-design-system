@@ -327,6 +327,7 @@ Portal に載る要素（Dialog / Sheet / Popover / Toast 等）は DOM 上の�
 | Chip | `--Chip-Radius` | ピル | Chip の pill 角丸 |
 | Tabs | `--Control-Height-Md` / `--Control-Padding-X-{Sm,Md}` / `--Control-Radius` / `--Field-Radius` | 40px / 12・16px / ピル / 8px | TabsList / TabsTrigger（Control・Field を再利用） |
 | Typography | `--Product-Type-Scale` | 1 | `typo-*`（`src/styles/typography.css`）の font-size 全体 |
+| Typography | `--Product-Type-Unit` | 1px | `typo-*` の font-size の基準単位（`0.0625rem` で root の文字サイズに連動） |
 
 - **Control と Field はスケールが別**。ksk のフィールドは元々ボタンより背が高く（Input は 48px、
   Button の既定は 40px）、横 padding も狭い。片方に畳むとどちらかの実寸が変わるので分けている。
@@ -355,11 +356,26 @@ Portal に載る要素（Dialog / Sheet / Popover / Toast 等）は DOM 上の�
   `--Surface-Secondary` を駆動するので、本文×背景が WCAG AA（4.5:1）を満たすか light / dark 両方で
   実測すること。DS の `scripts/check-contrast.mjs` は DS 既定パレットしか見ていない。
 - **`--Product-Type-Scale`**（issue #371/#372 の stract-ui からの逆輸入）は `typo-*` の font-size に
-  `calc(<px> * var(--Product-Type-Scale, 1))` として一律で掛かる乗数。line-height は unitless、
+  `calc(<数> * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1))` として一律で掛かる乗数。line-height は unitless、
   letter-spacing は em のため font-size の変化に自動で連動し、別途スケールしない。
   **Control / Field の高さ・padding には掛からない**（意図的な分離。文字だけ拡大して枠が追従しないと
   窮屈になるため、拡大するプロダクトは `--Control-Height-*` / `--Field-Height-*` も別途上げる契約）。
   Web のみが対象で、React Native（`src/tokens/native/scales.ts`）には効かない。
+- **`--Product-Type-Unit`**（issue #870 / pita-diy#537 G1）は `typo-*` の font-size の基準単位。
+  既定 `1px` では従来の px 指定と同じで、ブラウザの「フォントサイズ」設定（root の font-size）を
+  上げても文字は大きくならない（rem の余白・Control / Field だけが伸び、横スクロールの原因になる）。
+  文字を root に連動させたいプロダクトは、preset の後に次の 1 行を足す:
+
+  ```css
+  :root { --Product-Type-Unit: 0.0625rem; } /* = 1/16rem。root 16px では 1px と同じ */
+  ```
+
+  root 200%（32px）で `typo-*` が 2 倍になり、line-height（比率）・letter-spacing（em）・rem の余白・
+  Control / Field の高さも同じ比率で伸びる（ブラウザのズームと同じつり合い）。`--Product-Type-Scale` とは
+  掛け算で併用できる。既定を rem にしないのは、html の font-size を `62.5%` 等に上書きしている
+  プロダクトで文字が縮むため。そうしたプロダクトでは有効にしない。`0.0625rem` 以外の値は入れない
+  （倍率は `--Product-Type-Scale` の役割。em は入れ子で複利になる）。React Native は `Text` の
+  `allowFontScaling`（既定 true）で OS の文字サイズ設定に元々追随しているため対象外。
 
 ## Components
 

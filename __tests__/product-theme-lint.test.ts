@@ -47,6 +47,11 @@ describe("P049 の判定ロジック", () => {
     expect(findings).toEqual([])
   })
 
+  it("--Product-Type-Unit（root 連動の有効化・issue #870）の宣言は違反にしない", () => {
+    const findings = inspectProductThemeOverrides(`:root { --Product-Type-Unit: 0.0625rem; }`, contract)
+    expect(findings).toEqual([])
+  })
+
   it("許可リスト外の DS 内部変数の上書きを検出する", () => {
     const findings = inspectProductThemeOverrides(
       `:root { --Hover-Primary-Button: red; --Z-Modal: 1; --glass-blur: 2px; }`,
