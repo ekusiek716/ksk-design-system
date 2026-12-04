@@ -160,7 +160,16 @@ export function ListItem({
         trailing
       )}
       {showChevron && (
-        <RNText style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}>›</RNText>
+        // 遷移を示す飾り。読み上げから隠す（隠さないと名前の無い押せる行が「タイトル, 説明, ›」と読まれる。
+        // iOS は accessibilityElementsHidden の子を読み上げ名の組み立てから外す。SettingsListRow と同じ）
+        <RNText
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}
+        >
+          ›
+        </RNText>
       )}
     </>
   )
