@@ -65,6 +65,21 @@ describe("CompactFilePicker: 押すボタンに見出しと説明を結ぶ", () 
     expect(bare.hasAttribute("aria-describedby")).toBe(false)
   })
 
+  it("同じ画面に 2 つ置いても、それぞれのボタンが自分の見出しを指す（id を渡しても衝突しない）", () => {
+    act(() =>
+      root.render(
+        <>
+          <CompactFilePicker id="file" label="ロゴ" />
+          <CompactFilePicker label="バックアップ" loading />
+        </>,
+      ),
+    )
+    const [first, second] = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-slot="button"]'))
+    expect(description(first)).toBe("ロゴ")
+    expect(description(second)).toBe("バックアップ")
+    expect(first.getAttribute("aria-describedby")).not.toBe(second.getAttribute("aria-describedby"))
+  })
+
   it("見えない file input の label 結び付きは従来どおり", () => {
     render(<CompactFilePicker id="logo-file" label="ロゴ" />)
     expect(host.querySelector("label")?.htmlFor).toBe("logo-file")
