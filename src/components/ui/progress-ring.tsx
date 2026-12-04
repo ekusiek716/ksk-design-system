@@ -187,7 +187,9 @@ function ProgressRing({
 
   const radius = (px - stroke) / 2
   const circumference = 2 * Math.PI * radius
-  const clamped = Math.min(100, Math.max(0, value))
+  // NaN・±Infinity は 0 として描く。そのままだと stroke-dashoffset=NaN が無視されて輪が満タンになり、
+  // ラベルも「NaN%」になっていた（native ProgressRing の clampProgressValue と同じ扱い）
+  const clamped = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
   const dashOffset = circumference * (1 - clamped / 100)
 
   return (
