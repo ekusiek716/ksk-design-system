@@ -26,6 +26,32 @@ const SIZE = {
   md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md w-10" },
 } as const
 
+// 文言ではなく文字コードの表なので、コードポイントで持つ（日本語直書きの検査対象外。combobox.tsx と同じ）。
+const FULLWIDTH_DIGIT_0 = 0xff10 // ０（〜 ９ = 0xff19）
+const NUMERIC_SYMBOL_MAP: Record<number, string> = {
+  0xff0b: "+", // ＋
+  0xff0c: ",", // ，
+  0xff0d: "-", // －
+  0xff0e: ".", // ．
+  0x2212: "-", // − 数学のマイナス
+  0x30fc: "-", // ー IME で「-」キーが変わる長音
+  0x3002: ".", // 。 IME で「.」キーが変わる句点
+  0xff61: ".", // ｡ 半角の句点
+}
+
+/**
+ * 日本語入力（IME）が ON のまま打った数字を半角にそろえる。
+ * 対象は全角の数字・符号・小数点・桁区切りと、IME で「-」「.」キーが変わる「ー」「。」だけ。
+ * NFKC は使わない（丸数字・上付き・分数まで数字に変え、無効として元に戻るはずの入力が別の値で確定するため）。
+ */
+function toHalfWidthNumber(str: string) {
+  return Array.from(str, (c) => {
+    const code = c.charCodeAt(0)
+    if (code >= FULLWIDTH_DIGIT_0 && code <= FULLWIDTH_DIGIT_0 + 9) return String(code - FULLWIDTH_DIGIT_0)
+    return NUMERIC_SYMBOL_MAP[code] ?? c
+  }).join("")
+}
+
 function NumberInput({
   value = 0,
   onChange,
@@ -51,7 +77,7 @@ function NumberInput({
   const [focused, setFocused] = React.useState(false)
 
   const commit = (str: string) => {
-    const num = parseFloat(str.replace(/[^0-9.-]/g, ""))
+    const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
     if (isNaN(num)) { setRaw(String(value)); return }
     const clamped = Math.min(max, Math.max(min, num))
     setRaw(String(clamped))
