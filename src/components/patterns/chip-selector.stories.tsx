@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react"
-import { expect, userEvent, waitFor } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import * as React from "react"
+import { Button } from "../ui/button"
 import { ChipSelector } from "./chip-selector"
 
 const meta: Meta<typeof ChipSelector> = {
@@ -311,5 +312,63 @@ export const WrappedRowsDoNotOverlap: Story = {
         await expect(verticallyOverlaps && horizontallyOverlaps).toBe(false)
       }
     }
+  },
+}
+
+/**
+ * 選択中を控えめな見た目にする（issue #858）。primary ボタンと同じ画面の絞り込みは
+ * `selectedAppearance="subtle"`（Button の secondary-switch と同じ面・文字・枠）。
+ * 既定の `primary` は Brand 色の塗りのまま（既存の画面は変わらない）。
+ */
+export const SubtleSelection: Story = {
+  tags: ["interaction"],
+  render: () => {
+    const [kinds, setKinds] = React.useState<string[]>(["video", "short"])
+    const [group, setGroup] = React.useState<string | null>("all")
+    return (
+      <div className="space-y-4 p-4">
+        <Button size="sm">すべて再生</Button>
+        <ChipSelector
+          selectionMode="multiple"
+          aria-label="種別"
+          size="sm"
+          selectedAppearance="subtle"
+          options={[
+            { label: "動画", value: "video" },
+            { label: "Shorts", value: "short" },
+            { label: "ライブ", value: "live" },
+          ]}
+          value={kinds}
+          onChange={setKinds}
+        />
+        <ChipSelector
+          selectionMode="single"
+          aria-label="グループ"
+          size="sm"
+          selectedAppearance="subtle"
+          options={[
+            { label: "すべて", value: "all" },
+            { label: "音楽", value: "music" },
+            { label: "ゲーム", value: "game" },
+          ]}
+          value={group}
+          onChange={setGroup}
+        />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const bg = (el: Element) => getComputedStyle(el).backgroundColor
+    const primaryButton = within(canvasElement).getByRole("button", { name: "すべて再生" })
+    const selected = canvasElement.querySelector('button[aria-pressed="true"]')!
+    const radio = canvasElement.querySelector('button[aria-checked="true"]')!
+    // 選択中のチップは primary ボタンと同じ塗りにならない
+    await expect(bg(selected)).not.toBe(bg(primaryButton))
+    await expect(bg(radio)).not.toBe(bg(primaryButton))
+    // 切り替えても選択の意味論（aria-pressed / aria-checked）は変わらない
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "ライブ" }))
+    await waitFor(() =>
+      expect(within(canvasElement).getByRole("button", { name: "ライブ" })).toHaveAttribute("aria-pressed", "true"),
+    )
   },
 }

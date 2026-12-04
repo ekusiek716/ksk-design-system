@@ -1689,7 +1689,9 @@
         "size=xs / sm/md/lg は before 擬似要素で縦 44px を確保するため、置き場所の親に min-h-11 が必要",
         "touch device では selected 切替時の color transition を走らせない",
         "Android tap highlight は DS 側で抑制するため consumer CSS で上書きしない",
-        "removable の削除ボタンは横44px + 縦44px hit areaを確保する"
+        "removable の削除ボタンは横44px + 縦44px hit areaを確保する",
+        "selectedAppearance（issue #858）で選択中の見た目を選ぶ。\"primary\"（既定）は Brand 色の塗り + 白文字（Button default と同じ面）、\"subtle\" は Button variant=\"secondary-switch\" と同じ淡い面 + ブランド文字 + 枠（native は Button secondary と同じ）。画面に primary ボタンがある絞り込み・トグルは subtle にする（contracts/composition.json の ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。サイズ・色の選択タイルなど主な操作に近い選択は primary のまま。className の ! 付き上書きで選択中の色を戻さない",
+        "選択中の塗りを subtle にしても aria-pressed / aria-checked の意味論は変わらない（選択状態は見た目ではなく selected で表す）"
       ],
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
@@ -2053,7 +2055,8 @@
         "Do not patch selected flicker in consumer CSS; Chip handles Android tap highlight and touch transition behavior.",
         "PillToggle は 2〜4 択の segmented control 専用。5択以上・折り返しが要る単一選択はこの selectionMode=\"single\" を使う(issue #418)。",
         "グループ名は aria-labelledby（見出しの id）か aria-label で渡す(issue #666)。単一選択の radiogroup は名前が必須で、どちらも無いと開発ビルドで console.warn する。id / aria-describedby もルートへ渡せる。native は accessibilityLabel / accessibilityLabelledBy",
-        "FormField as=\"group\" の中では aria-label / aria-labelledby を省いてよい。単一選択（radiogroup）はラベルを aria-labelledby で結ぶ（radiogroup は名前必須・外側の group の名前は継承されない。issue #741）。複数選択（role=group）は結ばず外側の group が名前を持つ（issue #734）。明示した指定が優先"
+        "FormField as=\"group\" の中では aria-label / aria-labelledby を省いてよい。単一選択（radiogroup）はラベルを aria-labelledby で結ぶ（radiogroup は名前必須・外側の group の名前は継承されない。issue #741）。複数選択（role=group）は結ばず外側の group が名前を持つ（issue #734）。明示した指定が優先",
+        "selectedAppearance=\"subtle\"（issue #858）で選択中を Button secondary-switch と同じ淡い面 + 枠にできる（既定 \"primary\" は Brand 色の塗り）。primary ボタンと同じ画面の絞り込み（種別・グループの切り替え）は subtle にする。subtle は選択・未選択とも outline の枠を持つので、切り替えでチップの幅が動かない。native も同名の prop"
       ]
     },
     {
@@ -2521,7 +2524,8 @@
       "sizes": [],
       "accessibility": [],
       "rules": [
-        "key を isActive に紐付けない。isActive を切り替えても同一の button を保ち、フォーカスと aria-pressed の変化を維持する (issue #784)"
+        "key を isActive に紐付けない。isActive を切り替えても同一の button を保ち、フォーカスと aria-pressed の変化を維持する (issue #784)",
+        "selectedAppearance=\"subtle\"（issue #858）で絞り込み中を Button secondary-switch と同じ淡い面 + 枠にできる（既定 \"primary\" は Brand 色の塗り）。primary ボタンと同じ画面に並べるときは subtle。native の FilterChip は ChipProps を継承するので同名の prop を受ける"
       ]
     },
     {

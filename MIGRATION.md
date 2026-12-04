@@ -7,6 +7,7 @@ patch / minor は原則破壊変更なし、自動アップグレード可（例
 
 以下は次回リリースに入る予定の変更です。consumerへの展開・アプリ配布は別工程で、次回のまとめ展開で反映します。
 
+- **機能追加: Chip / ChipSelector / FilterChip で選択中の見た目を選べるようにした（#858）**: `selectedAppearance?: "primary" | "subtle"` を追加（web・native とも）。既定は `"primary"` で、これまでどおり Brand 色の塗り + 白文字なので、渡さない既存の画面は変わりません。`"subtle"` は `Button variant="secondary-switch"`（native は `Button variant="secondary"`）と同じ淡いブランド面 + ブランド文字 + 枠で、primary ボタンと同じ画面に並ぶ絞り込みでも ctaHierarchy（目立つ塗りは主な操作 1 つだけ）を守れます。`className` の `!` 付き上書きや、`Button` を並べた独自のトグル（P033 の例外）で選択中の色を戻している箇所は、この prop に置き換えられます。`subtle` の `ChipSelector` / `FilterChip` は選択・未選択とも outline の枠を持つので、切り替えで幅が動きません。この変更だけでは `SubNav variant="chip"` の選択中の塗りは変わりません。
 - **機能追加: native の `ThemeProvider` にブランド色（10 段）を渡せるようにした（#866）**: `brandRamp`（50〜900）、ダーク用の `brandRampDark`、解決済みテーマを渡す `customTheme`、それを作る `createBrandTheme(ramp, { base, brandDark })` を `ksk-design-system/native/ui` に追加しました。Brand から決まるライト・ダーク各 15 項目（`surface.accent-primary*`・`text/object/border.accent-primary`・`brand.*`・`hover/active.*-button`・`focus.high-emphasis`）だけを PC 版の `semantic.css` と同じ対応で差し替えます。`initialName` / `initialMode` の動きと、新しい props を渡さない既存の呼び出しは変わらないので、導入時の作業は不要です。アプリ側で `themes` に独自テーマを書き足していた回避（`themes.xxx = …`）は、リリース後に `brandRamp`（必要なら `brandRampDark`）へ置き換えて外せます。
 
 ## v2.23.0 の導入注意

@@ -4,6 +4,7 @@
  */
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react"
+import { Button } from "../ui/button"
 import { FilterChip } from "./filter-chip"
 
 const meta: Meta<typeof FilterChip> = {
@@ -42,6 +43,24 @@ export const Toggle: Story = {
         isActive={active}
         onClick={() => setActive((a) => !a)}
       />
+    )
+  },
+}
+
+/** 絞り込み中を控えめな見た目にする（issue #858）。primary ボタンのある画面向け。既定は `primary` のまま */
+export const SubtleToggle: Story = {
+  render: () => {
+    const [hideShorts, setHideShorts] = React.useState(true)
+    return (
+      <div className="flex items-center gap-2">
+        <Button size="sm">すべて再生</Button>
+        <FilterChip
+          label="Shorts を隠す"
+          selectedAppearance="subtle"
+          isActive={hideShorts}
+          onClick={() => setHideShorts((v) => !v)}
+        />
+      </div>
     )
   },
 }

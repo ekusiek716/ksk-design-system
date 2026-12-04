@@ -30,7 +30,14 @@ export {
 
 // Phase 1: Display
 export { Avatar, type AvatarProps, type AvatarSize } from "./Avatar"
-export { Chip, type ChipProps, type ChipVariant, type ChipSize, type ChipShape } from "./Chip"
+export {
+  Chip,
+  type ChipProps,
+  type ChipVariant,
+  type ChipSize,
+  type ChipShape,
+  type ChipSelectedAppearance,
+} from "./Chip"
 export { Tag, type TagProps, type TagTone, type TagVariant } from "./Tag"
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner"
 export { EmojiIcon, type EmojiIconProps, type EmojiIconSize } from "./EmojiIcon"

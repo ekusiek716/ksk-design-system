@@ -219,6 +219,7 @@
 @source inline("bg-[var(--Overlay-Medium)]");
 @source inline("bg-[var(--Success-Base)]");
 @source inline("bg-[var(--Surface-Accent-Primary-Light)]");
+@source inline("bg-[var(--Surface-Accent-Primary-Light)]!");
 @source inline("bg-[var(--Surface-Accent-Primary-Subtle)]");
 @source inline("bg-[var(--Surface-Caution)]");
 @source inline("bg-[var(--Surface-Caution-Strong)]");
@@ -264,6 +265,7 @@
 @source inline("border-[3px]");
 @source inline("border-[rgba(255,255,255,0.25)]");
 @source inline("border-[var(--Border-Accent-Primary)]");
+@source inline("border-[var(--Border-Accent-Primary)]!");
 @source inline("border-[var(--Border-Caution)]");
 @source inline("border-[var(--Border-Control,var(--Border-Medium-Emphasis))]");
 @source inline("border-[var(--Border-High-Emphasis)]");
@@ -613,6 +615,7 @@
 @source inline("hover:bg-[var(--Hover-Primary-Button)]");
 @source inline("hover:bg-[var(--Hover-Primary-Button)]!");
 @source inline("hover:bg-[var(--Hover-Secondary-Button)]");
+@source inline("hover:bg-[var(--Hover-Secondary-Button)]!");
 @source inline("hover:bg-[var(--Hover-Success-Button)]");
 @source inline("hover:bg-[var(--Hover-Tertiary-Button)]");
 @source inline("hover:bg-[var(--Hover-Warning-Button)]");
@@ -1280,6 +1283,7 @@
 @source inline("text-[var(--Object-Medium-Emphasis)]");
 @source inline("text-[var(--Object-Success)]");
 @source inline("text-[var(--Text-Accent-Primary)]");
+@source inline("text-[var(--Text-Accent-Primary)]!");
 @source inline("text-[var(--Text-Caution)]");
 @source inline("text-[var(--Text-Disable)]");
 @source inline("text-[var(--Text-Disable)]!");

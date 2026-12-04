@@ -78,13 +78,31 @@ const chipVariants = cva(
   }
 )
 
+/** 選択中の見た目（issue #858）。`Chip` の `selectedAppearance` を参照 */
+type ChipSelectedAppearance = "primary" | "subtle"
+
 interface ChipProps
   extends Omit<React.ComponentProps<"button">, "children">,
     VariantProps<typeof chipVariants> {
   /** リンクとして使う場合の URL。指定時は `<a>` でレンダリング */
   href?: string
-  /** 選択状態。true で Brand 色 + 白文字へ強調 */
+  /**
+   * 選択状態。true で `selectedAppearance` の見た目へ強調する（既定は Brand 色の塗り + 白文字）。
+   * 画面に primary ボタンがあるときの絞り込みは `selectedAppearance="subtle"` にする
+   * （ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+   */
   selected?: boolean
+  /**
+   * 選択中の見た目（issue #858）。
+   * - `"primary"`（既定）: Brand 色の塗り + 白文字。`Button variant="default"` と同じ面。主な操作に近い選択（サイズ・色の選択タイル等）向け
+   * - `"subtle"`: 淡いブランド面 + ブランド文字 + 枠。`Button variant="secondary-switch"` と同じ面・文字・枠。
+   *   primary ボタンと同じ画面に並ぶ絞り込み・トグル（contracts/composition.json の ctaHierarchy の secondary-switch）向け
+   *
+   * `selected` が false / 未指定のときは見た目に影響しない。
+   *
+   * @default "primary"
+   */
+  selectedAppearance?: ChipSelectedAppearance
   /** 売り切れ状態（斜線オーバーレイ + disabled） */
   soldOut?: boolean
   /** 削除可能（× ボタン表示） */
@@ -123,6 +141,7 @@ function Chip({
   shape,
   href,
   selected,
+  selectedAppearance = "primary",
   soldOut = false,
   removable,
   onRemove,
@@ -182,9 +201,13 @@ function Chip({
     </>
   )
 
-  // 選択時は Brand-Primary を強調表示 (CTA / PillRow と一貫)
-  const selectedStyles = selected &&
-    "bg-[var(--Brand-Primary)]! text-[var(--Text-on-Inverse)]! hover:bg-[var(--Hover-Primary-Button)]! active:bg-[var(--Active-Primary-Button)]! border-[var(--Brand-Primary)]! shadow-sm hover:shadow focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]"
+  // 選択時の見た目。primary は Brand-Primary の塗り (CTA / PillRow と一貫)。
+  // subtle は Button の secondary-switch と同じ面・文字・枠（issue #858）。枠は 1px の実 border にする
+  // （forced-colors でも選択中の輪郭が残る）。影は付けない（primary の塗りだけが持つ立体感）。
+  const isSubtle = selectedAppearance === "subtle"
+  const selectedStyles = selected && (isSubtle
+    ? "bg-[var(--Surface-Accent-Primary-Light)]! text-[var(--Text-Accent-Primary)]! hover:bg-[var(--Hover-Secondary-Button)]! border border-[var(--Border-Accent-Primary)]!"
+    : "bg-[var(--Brand-Primary)]! text-[var(--Text-on-Inverse)]! hover:bg-[var(--Hover-Primary-Button)]! active:bg-[var(--Active-Primary-Button)]! border-[var(--Brand-Primary)]! shadow-sm hover:shadow focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]")
 
   const soldOutStyles = isSoldOut &&
     "border border-[var(--Text-Disable)] bg-[var(--Surface-Secondary)]! text-[var(--Text-Disable)]! cursor-not-allowed"
@@ -217,8 +240,10 @@ function Chip({
       "rounded-r-none",
       // × を本体ラベル直後に寄せるため右パディングを詰める
       actualSize !== "tile" && "pr-1",
-      variant === "outline" && "border-r-0",
       selectedStyles,
+      // selectedStyles（subtle の枠幅）より後ろに置く。tailwind-merge は後ろの枠幅クラスで
+      // 前の右辺なしを消すため、先に書くと × との継ぎ目に枠が二重に出る
+      (variant === "outline" || (selected && isSubtle)) && "border-r-0",
       soldOutStyles,
     )
 
@@ -262,7 +287,9 @@ function Chip({
             !selected && variant === "filled" && "bg-[var(--Surface-Secondary)] text-[var(--Text-Medium-Emphasis)] hover:bg-[var(--Surface-Tertiary)] hover:text-[var(--Text-High-Emphasis)]",
             !selected && variant === "accent" && "bg-[var(--Surface-Accent-Primary-Light)] text-[var(--Text-Accent-Primary)] hover:bg-[var(--Hover-Secondary-Button)]",
             !selected && variant === "outline" && "border border-l-0 border-[var(--Border-Control,var(--Border-Medium-Emphasis))] bg-transparent text-[var(--Text-Medium-Emphasis)] hover:bg-[var(--Surface-Secondary)] hover:text-[var(--Text-High-Emphasis)]",
-            selected && "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Primary-Button)] hover:text-[var(--Text-on-Inverse)]",
+            selected && !isSubtle && "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Primary-Button)] hover:text-[var(--Text-on-Inverse)]",
+            // subtle: 本体と同じ淡い面を継ぎ目なく延長し、枠は本体の右辺を省いた分だけ左辺なしで続ける
+            selected && isSubtle && "border border-l-0 border-[var(--Border-Accent-Primary)] bg-[var(--Surface-Accent-Primary-Light)] text-[var(--Text-Accent-Primary)] hover:bg-[var(--Hover-Secondary-Button)]",
             removeButtonSize,
             actualSize !== "tile" && "[@media(hover:hover)_and_(pointer:fine)]:w-[max(2rem,var(--Chip-Remove-Width))] [@media(any-pointer:coarse)]:min-w-11",
             removeButtonShape,
@@ -324,4 +351,4 @@ function Chip({
 }
 
 export { Chip, chipVariants }
-export type { ChipProps }
+export type { ChipProps, ChipSelectedAppearance }
