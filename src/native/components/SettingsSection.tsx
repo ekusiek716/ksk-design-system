@@ -186,6 +186,8 @@ export function SettingsListRow({
         <RNText
           accessibilityElementsHidden
           importantForAccessibility="no"
+          // react-native-web は上の 2 つを無視するので、Web でも効く aria-hidden を併記する
+          aria-hidden
           style={[resolveTypo("label.md"), { color: theme.object["low-emphasis"] }]}
         >
           ›
