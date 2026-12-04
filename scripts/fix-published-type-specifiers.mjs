@@ -26,7 +26,7 @@ const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..")
 const typesDir = process.argv[2] ?? join(rootDir, "dist", "types")
 
 // `from "./x"` / `import("./x")` / `import "./x"`。相対 specifier（. か .. で始まるもの）だけが対象。
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{1,2}(?:\/[^"'\n]*)?)\2/g
+export const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{1,2}(?:\/[^"'\n]*)?)\2/g
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -54,11 +54,21 @@ export function resolveSpecifier(fromFile, specifier) {
 }
 
 // JSDoc の使用例（`import { t } from "./i18n"` 等）は書き換え対象ではない。コメントの範囲を先に求めて除く。
-const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+// 文字列リテラルの中の `//` や `/*`（`type S = "a/*"` など）をコメントと取り違えないよう、
+// 文字列とコメントを左から順に一続きで切り出し、コメントだけを範囲として返す。
+const STRING_OR_COMMENT = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+
+export function commentRanges(source) {
+  const ranges = []
+  for (const match of source.matchAll(STRING_OR_COMMENT)) {
+    if (match[0].startsWith("/")) ranges.push([match.index, match.index + match[0].length])
+  }
+  return ranges
+}
 
 export function rewriteFile(file, source) {
   const unresolved = []
-  const comments = [...source.matchAll(COMMENT)].map((m) => [m.index, m.index + m[0].length])
+  const comments = commentRanges(source)
   const next = source.replace(SPECIFIER, (match, head, quote, specifier, offset) => {
     if (comments.some(([start, end]) => offset >= start && offset < end)) return match
     const resolved = resolveSpecifier(file, specifier)

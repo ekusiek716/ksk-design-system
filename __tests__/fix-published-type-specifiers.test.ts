@@ -77,6 +77,24 @@ describe("fix-published-type-specifiers", () => {
     expect(read("a.d.ts")).toBe(source)
   })
 
+  it("単一引用符・export type・import type・typeof import() も書き換える", () => {
+    write("a.d.ts", "export type { X } from './b';\nimport type Y from './b';\nexport type T = typeof import('./b');\n")
+    write("b.d.ts", "export type X = 1;\ndeclare const y: 1;\nexport default y;\n")
+    expect(run().status).toBe(0)
+    expect(read("a.d.ts")).toBe(
+      "export type { X } from './b.js';\nimport type Y from './b.js';\nexport type T = typeof import('./b.js');\n",
+    )
+  })
+
+  it("文字列リテラルの中の /* や // をコメントと取り違えず、その後ろの import も書き換える", () => {
+    write("a.d.ts", 'export type S = "a/*"; export * from "./b"; export type U = "*/";\nexport type V = "http://x"; export * from "./b";\n')
+    write("b.d.ts", "")
+    expect(run().status).toBe(0)
+    expect(read("a.d.ts")).toBe(
+      'export type S = "a/*"; export * from "./b.js"; export type U = "*/";\nexport type V = "http://x"; export * from "./b.js";\n',
+    )
+  })
+
   it("二度流しても結果が変わらない", () => {
     write("a.d.ts", 'export * from "./b";\n')
     write("b.d.ts", "")
@@ -84,6 +102,13 @@ describe("fix-published-type-specifiers", () => {
     const once = read("a.d.ts")
     expect(run().status).toBe(0)
     expect(read("a.d.ts")).toBe(once)
+  })
+
+  it(".js 付きでも対応する .d.ts が無ければ失敗する", () => {
+    write("a.d.ts", 'export * from "./nothing.js";\n')
+    const result = run()
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain("./nothing.js")
   })
 
   it("解決できない相対 import が一つでもあれば、何も書き換えずに失敗する", () => {
