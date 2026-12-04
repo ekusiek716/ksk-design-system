@@ -56,7 +56,7 @@ function render(node: React.ReactElement) {
 
 const buttons = () => Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))
 
-describe("native SearchBar の消去ボタン", () => {
+describe("native SearchBar の読み上げ（消去ボタン・飾りの絵文字）", () => {
   it("入力があるとき、ボタンとして名前付きで読み上げられる", () => {
     render(<SearchBar value="りんご" onChange={() => {}} />)
     const found = buttons()
@@ -78,6 +78,14 @@ describe("native SearchBar の消去ボタン", () => {
     })
     expect(onChange).toHaveBeenCalledWith("")
     expect(onClear).toHaveBeenCalledTimes(1)
+  })
+
+  it("飾りの虫眼鏡は読み上げから隠す（入力欄の前で「虫眼鏡」と読まれない）", () => {
+    render(<SearchBar value="" onChange={() => {}} />)
+    const glyph = Array.from(container.querySelectorAll<HTMLElement>("*")).find(
+      (el) => el.children.length === 0 && el.textContent === "🔍",
+    )!
+    expect(glyph.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
   it("検索欄そのものの読み上げ名は変えない（呼び出し側の accessibilityLabel が入力欄に付く）", () => {

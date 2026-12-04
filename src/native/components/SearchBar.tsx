@@ -44,7 +44,16 @@ export function SearchBar({
         borderRadius: scales.borderRadius.full,
       }}
     >
-      <RNText style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}>🔍</RNText>
+      {/* 飾りの絵文字。読み上げから隠す（隠さないと入力欄の前で「虫眼鏡」と読まれる） */}
+      <RNText
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+        style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}
+      >
+        🔍
+      </RNText>
       <TextInput
         value={value}
         onChangeText={onChange}
