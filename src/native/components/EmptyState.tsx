@@ -26,6 +26,33 @@ export function EmptyState({
   ...accessibilityProps
 }: EmptyStateProps) {
   const { theme, scales } = useTheme()
+  // 絵は飾り。読み上げから隠す（隠さないと見出しの前に「閉じた郵便受け」など絵文字の名前が読まれる）。
+  // Web の EmptyState も icon を IconBadge（aria-hidden）で隠している。
+  // icon={false} 等で何も描かないときは包みも置かない（空の View が gap ぶんの余白を作るため）。
+  const iconSlot =
+    icon === false || icon === true || icon === "" ? null : (
+      <View
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        {icon ?? (
+          <View
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 32,
+              backgroundColor: theme.surface.secondary,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <RNText style={{ fontSize: 28, color: theme.text["low-emphasis"] }}>📭</RNText>
+          </View>
+        )}
+      </View>
+    )
   // hint だけ渡された場合も読み上げ対象にする（accessible が付かないと
   // hint はスクリーンリーダーに届かない）。
   const grouped = accessibilityLabel !== undefined || accessibilityHint !== undefined
@@ -45,20 +72,7 @@ export function EmptyState({
         {...accessibilityProps}
         style={{ alignItems: "center", gap: scales.spacing.scale[3] }}
       >
-        {icon ?? (
-          <View
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: 32,
-              backgroundColor: theme.surface.secondary,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <RNText style={{ fontSize: 28, color: theme.text["low-emphasis"] }}>📭</RNText>
-          </View>
-        )}
+        {iconSlot}
         <RNText
           style={[resolveTypo("heading.md"), { color: theme.text["high-emphasis"], textAlign: "center" }]}
         >
