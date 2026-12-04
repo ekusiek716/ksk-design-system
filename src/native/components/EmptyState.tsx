@@ -12,6 +12,10 @@ import { resolveTypo } from "../typography"
 export interface EmptyStateProps extends AccessibilityProps {
   title: string
   description?: string
+  /**
+   * 見出しの上の絵。飾りとして読み上げから隠す（Web の EmptyState と同じ）。
+   * 意味は title / description に書く。未指定（undefined / null）は既定の絵文字、false で絵なし。
+   */
   icon?: React.ReactNode
   action?: React.ReactNode
 }
@@ -36,6 +40,8 @@ export function EmptyState({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
+        // 包みを内側の列と同じ幅にし、icon の配置（alignSelf・割合の幅）の基準を従来と同じに保つ
+        style={{ alignSelf: "stretch", alignItems: "center" }}
       >
         {icon ?? (
           <View

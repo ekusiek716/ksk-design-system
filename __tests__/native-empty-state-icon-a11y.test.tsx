@@ -77,10 +77,15 @@ describe("native EmptyState の絵の読み上げ", () => {
     expect(glyph.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
-  it("icon={false} のときは絵も包みも置かない（見出しが先頭の子のまま）", () => {
-    render(<EmptyState title="まだありません" icon={false} />)
+  it.each([false, true, ""] as const)("icon=%j のときは絵も包みも置かない（余白を変えない）", (icon) => {
+    render(<EmptyState title="まだありません" icon={icon} />)
     expect(leafWithText("📭")).toBeUndefined()
     expect(container.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it("icon={null} は従来どおり既定の絵文字（隠した状態で）", () => {
+    render(<EmptyState title="まだありません" icon={null} />)
+    expect(leafWithText("📭")!.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
   it("見出し・説明・操作は隠さない", () => {
