@@ -377,7 +377,7 @@
       "excludePaths": [".stories."],
       "excludeLines": ["ksk-ds-allow-custom-ui"],
       "message": "Button を複数並べた独自 toggle 禁止",
-      "fix": "PillToggle / RadioGroup / Tabs を使用。例外は ksk-ds-allow-custom-ui コメントで理由を残す"
+      "fix": "PillToggle / RadioGroup / Tabs を使用。複数選択の絞り込み・件数が決まらない単一選択・単独の入り切りは ChipSelector / FilterChip（primary ボタンと同じ画面では selectedAppearance=\"subtle\" で選択中を secondary-switch の見た目にする）。例外は ksk-ds-allow-custom-ui コメントで理由を残す"
     },
     {
       "id": "P034",

@@ -64,6 +64,10 @@ const GUTTER_CLASS = {
  *
  * DS 既存の `commerce/FilterBar`（filters/sortOptions 統合型）とは別 API・別用途。
  * 本コンポーネントは children に任意の Chip 群を渡すシンプルな横スクロールラッパー。
+ *
+ * 選択中のチップの見た目は既定で primary ボタンと同じ Brand 色の塗り。同じ画面に primary ボタンがある
+ * 絞り込みでは、チップ側に `selectedAppearance="subtle"`（淡い面 + 枠。`Button variant="secondary-switch"`
+ * と同じ）を渡す（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ・issue #858）。
  */
 function ChipFilterBar({
   children,

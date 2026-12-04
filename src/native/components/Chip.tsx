@@ -7,6 +7,12 @@ import { webAriaFromState } from "../web-aria"
 export type ChipVariant = "filled" | "accent" | "outline"
 export type ChipSize = "sm" | "md" | "lg"
 export type ChipShape = "pill" | "square"
+/**
+ * 選択中の見た目（issue #858・Web の `selectedAppearance` と同じ語彙）。
+ * - `"primary"`（既定）: Brand 色の塗り + 白文字。`Button variant="primary"` と同じ面
+ * - `"subtle"`: 淡いブランド面 + ブランド文字 + 枠。`Button variant="secondary"` と同じ面・文字・枠
+ */
+export type ChipSelectedAppearance = "primary" | "subtle"
 
 export interface ChipProps extends Omit<PressableProps, "children" | "style"> {
   variant?: ChipVariant
@@ -19,6 +25,13 @@ export interface ChipProps extends Omit<PressableProps, "children" | "style"> {
    * 「押されていないトグルボタン」と読み上げられる。Web 版 Chip と同じ挙動。
    */
   selected?: boolean
+  /**
+   * 選択中の見た目（issue #858）。既定は `"primary"`（Brand 色の塗り）。primary ボタンと同じ画面に並ぶ
+   * 絞り込み・トグルは `"subtle"`（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+   * `selected` が false / 未指定のときは見た目に影響しない。
+   * @default "primary"
+   */
+  selectedAppearance?: ChipSelectedAppearance
   disabled?: boolean
   count?: number
   removable?: boolean
@@ -34,6 +47,7 @@ export function Chip({
   size = "md",
   shape = "pill",
   selected: selectedProp,
+  selectedAppearance = "primary",
   disabled = false,
   count,
   removable = false,
@@ -43,7 +57,7 @@ export function Chip({
   accessibilityState,
   ...rest
 }: ChipProps) {
-  const { theme, scales } = useTheme()
+  const { theme, scales, mode } = useTheme()
 
   const palette = {
     filled: { bg: theme.surface.secondary, fg: theme.text["high-emphasis"], border: "transparent" },
@@ -76,9 +90,20 @@ export function Chip({
   const webState =
     selectedProp === undefined ? { ...state, selected: accessibilityState?.selected } : state
 
-  const bg = selected ? theme.brand.primary : palette.bg
-  const fg = selected ? theme.text["on-inverse"] : disabled ? theme.text.disable : palette.fg
-  const border = selected ? theme.brand.primary : palette.border
+  // 選択中の面。subtle は Button の secondary（Web の secondary-switch）と同じ面・文字・枠。
+  // ダークの accent 文字は淡い面の上で 4.5:1 に届かないので、Button と同じく high-emphasis にする（#537）。
+  const selectedPalette =
+    selectedAppearance === "subtle"
+      ? {
+          bg: theme.surface["accent-primary-light"],
+          fg: mode === "dark" ? theme.text["high-emphasis"] : theme.text["accent-primary"],
+          border: theme.border["accent-primary"],
+        }
+      : { bg: theme.brand.primary, fg: theme.text["on-inverse"], border: theme.brand.primary }
+
+  const bg = selected ? selectedPalette.bg : palette.bg
+  const fg = selected ? selectedPalette.fg : disabled ? theme.text.disable : palette.fg
+  const border = selected ? selectedPalette.border : palette.border
 
   return (
     <View style={{ flexDirection: "row", alignSelf: "flex-start" }}>

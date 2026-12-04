@@ -65,7 +65,8 @@ function classifyToken(token) {
 // （このプロジェクトの規約では生値は別途 lint 対象だが、本チェックの目的は
 // 「色指定が一切ない」ケースの検出であり、生値の是非は別チェックの責務）。
 function isColorToken(token) {
-  const stripped = token.replace(/^([\w-]+:)+/, "")
+  // 末尾の `!` は important 修飾子（border-[var(--X)]!）。色指定としては同じ扱い。
+  const stripped = token.replace(/^([\w-]+:)+/, "").replace(/!$/, "")
   if (/^border(-[trblxy])?-\[.+\](\/\d+)?$/.test(stripped)) return true
   if (/^border(-[trblxy])?-transparent$/.test(stripped)) return true
   if (/^border(-[trblxy])?-current$/.test(stripped)) return true

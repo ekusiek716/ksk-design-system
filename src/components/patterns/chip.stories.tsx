@@ -4,7 +4,8 @@
  */
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react"
-import { expect, within } from "storybook/test"
+import { expect, userEvent, within } from "storybook/test"
+import { Button } from "../ui/button"
 import { Chip } from "./chip"
 
 const meta: Meta<typeof Chip> = {
@@ -24,6 +25,7 @@ const meta: Meta<typeof Chip> = {
       options: ["pill", "rounded", "square"],
     },
     selected: { control: "boolean" },
+    selectedAppearance: { control: "inline-radio", options: ["primary", "subtle"] },
     removable: { control: "boolean" },
     soldOut: { control: "boolean" },
     href: { control: "text" },
@@ -76,6 +78,58 @@ export const Selected: Story = {
       <Chip>未選択</Chip>
     </div>
   ),
+}
+
+/**
+ * 選択中の見た目（issue #858）。既定の `primary` は Button の default と同じ Brand 色の塗り、
+ * `subtle` は Button の secondary-switch と同じ面・文字・枠。primary ボタンのある画面の絞り込みは
+ * `subtle` にして、目立つ塗りを主な操作 1 つに保つ（ctaHierarchy）。
+ */
+export const SelectedSubtle: Story = {
+  tags: ["interaction"],
+  render: function Render() {
+    const [on, setOn] = React.useState(false)
+    return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm">すべて再生</Button>
+        <Button size="sm" variant="secondary-switch">参考: secondary-switch</Button>
+      </div>
+      <div className="flex flex-wrap gap-x-2">
+        <Chip selected selectedAppearance="subtle" data-testid="subtle">動画</Chip>
+        <Chip selected selectedAppearance="subtle" count={12} variant="outline">Shorts</Chip>
+        <Chip selected selectedAppearance="subtle" removable onRemove={() => {}}>削除できる</Chip>
+        <Chip selectedAppearance="subtle">未選択</Chip>
+        <Chip selected data-testid="primary">primary（既定）</Chip>
+        <Chip selected={on} selectedAppearance="subtle" onClick={() => setOn((v) => !v)} data-testid="toggle">切り替え</Chip>
+      </div>
+    </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const subtle = canvas.getByTestId("subtle")
+    const primary = canvas.getByTestId("primary")
+    const reference = canvas.getByRole("button", { name: "参考: secondary-switch" })
+    const defaultButton = canvas.getByRole("button", { name: "すべて再生" })
+    const bg = (el: Element) => getComputedStyle(el).backgroundColor
+    const color = (el: Element) => getComputedStyle(el).color
+    const border = (el: Element) => getComputedStyle(el).borderTopColor
+    // subtle は secondary-switch と同じ面・文字・枠で、primary ボタンの塗りとは別
+    await expect(bg(subtle)).toBe(bg(reference))
+    await expect(color(subtle)).toBe(color(reference))
+    await expect(border(subtle)).toBe(border(reference))
+    await expect(bg(subtle)).not.toBe(bg(defaultButton))
+    // 既定（primary）は従来どおり default ボタンと同じ塗り
+    await expect(bg(primary)).toBe(bg(defaultButton))
+    await expect(subtle).toHaveAttribute("aria-pressed", "true")
+    // 既定の variant（filled）のままでも、選択を切り替えて幅が動かない（未選択のうちから透明の枠を持つ）
+    const toggle = canvas.getByTestId("toggle")
+    const before = toggle.getBoundingClientRect().width
+    await userEvent.click(toggle)
+    await expect(toggle).toHaveAttribute("aria-pressed", "true")
+    await expect(toggle.getBoundingClientRect().width).toBe(before)
+  },
 }
 
 export const Removable: Story = {

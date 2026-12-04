@@ -35,9 +35,10 @@ const NAKED_BORDER_WIDTH = /^border(-[tblrxy])?(-\[\d+(?:\.\d+)?px\])?$/
 //   border-transparent / border-current / border-white|black/inherit,
 //   側指定付き（border-l-[var] / border-t-transparent）,
 //   状態接頭辞付き（hover:/focus*:/aria-*:/data-[...]:/group-*:/peer-*:/[&...]: 等）,
-//   不透明度サフィックス（border-[var(...)]/20 / border-white/10）。
+//   不透明度サフィックス（border-[var(...)]/20 / border-white/10）,
+//   important 修飾子（border-[var(...)]!。#858 の Chip subtle が使う）。
 const BORDER_COLOR =
-  /(^|:)border(-[tblrxy])?-(\[(?!\d+(?:\.\d+)?px\])[^\]]*\]|transparent|current|inherit|white|black)(\/\d+)?$/
+  /(^|:)border(-[tblrxy])?-(\[(?!\d+(?:\.\d+)?px\])[^\]]*\]|transparent|current|inherit|white|black)(\/\d+)?!?$/
 
 // クラス結合ユーティリティ（この呼び出しの引数は className 断片とみなして再帰する）。
 const CLASS_UTILS = new Set([

@@ -1,4 +1,6 @@
 import { Chip } from "@/components/patterns/chip"
+// 公開する型宣言に @/ を残さない（dist/types は consumer から @/ を解決できない）ので型だけ相対で読む
+import type { ChipSelectedAppearance } from "./chip"
 import { cn } from "@/lib/utils"
 
 export interface FilterChipProps {
@@ -10,6 +12,12 @@ export interface FilterChipProps {
   isActive?: boolean
   /** クリック時のコールバック。active なときも呼ばれる（再タップで off にしたい場合は外側で判断）。 */
   onClick: () => void
+  /**
+   * 絞り込み中（`isActive`）の見た目（issue #858）。`"primary"`（既定）は Brand 色の塗り + 白文字、
+   * `"subtle"` は `Button variant="secondary-switch"` と同じ淡い面 + ブランド文字 + 枠。
+   * primary ボタンと同じ画面に並べるときは `"subtle"`（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+   */
+  selectedAppearance?: ChipSelectedAppearance
   className?: string
 }
 
@@ -17,7 +25,7 @@ export interface FilterChipProps {
  * FilterChip — FilterBar の中で使う「絞り込み中かどうか」をトグルするチップ。
  *
  * - 非 active: outline スタイル、label のみ
- * - active: filled (Brand 色)、`value` 指定時は "ラベル: 値"
+ * - active: filled (Brand 色。`selectedAppearance="subtle"` なら淡い面 + 枠)、`value` 指定時は "ラベル: 値"
  * - 再タップ時は親が onClick で off に戻す想定（onRemove は廃止 — `◯` と `×` が
  *   視覚的に混乱するためフィードバックを受け統一）
  *
@@ -29,12 +37,14 @@ export interface FilterChipProps {
  * そのまま支援技術に伝わる。Chip は selected を props から毎回描くだけで
  * 状態を持たないので、作り直さなくても見た目は正しく切り替わる（issue #784）。
  */
-export function FilterChip({ label, value, isActive, onClick, className }: FilterChipProps) {
+export function FilterChip({ label, value, isActive, onClick, selectedAppearance = "primary", className }: FilterChipProps) {
   return (
     <Chip
       size="lg"
       selected={!!isActive}
-      variant={isActive ? "filled" : "outline"}
+      selectedAppearance={selectedAppearance}
+      // subtle は絞り込み中・解除中とも outline の枠を持たせる（切り替えで幅が 2px 動かない）
+      variant={isActive && selectedAppearance === "primary" ? "filled" : "outline"}
       onClick={onClick}
       className={cn("flex-shrink-0", className)}
     >

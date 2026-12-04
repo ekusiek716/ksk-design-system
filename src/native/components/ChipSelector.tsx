@@ -1,7 +1,7 @@
 import React from "react"
 import { View } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
-import { Chip } from "./Chip"
+import { Chip, type ChipSelectedAppearance } from "./Chip"
 
 export interface ChipSelectorOption {
   value: string
@@ -55,6 +55,11 @@ export interface ChipSelectorProps {
   accessibilityLabel?: string
   /** 見出し要素の nativeID（Android の accessibilityLabelledBy・Web の `aria-labelledby` と対） */
   accessibilityLabelledBy?: string
+  /**
+   * 選択中の見た目（issue #858）。`"primary"`（既定）は Brand 色の塗り、`"subtle"` は淡いブランド面 + 枠。
+   * primary ボタンと同じ画面に置く絞り込みは `"subtle"`（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+   */
+  selectedAppearance?: ChipSelectedAppearance
 }
 
 export function ChipSelector({
@@ -65,6 +70,7 @@ export function ChipSelector({
   selectionMode,
   accessibilityLabel,
   accessibilityLabelledBy,
+  selectedAppearance = "primary",
 }: ChipSelectorProps) {
   const { scales } = useTheme()
   // selectionMode があればそれが正本。無ければ従来の multiple から導出する（非破壊）
@@ -110,6 +116,7 @@ export function ChipSelector({
           <Chip
             key={o.value}
             selected={selected}
+            selectedAppearance={selectedAppearance}
             disabled={o.disabled}
             count={o.count}
             accessibilityRole={isRadio ? "radio" : undefined}

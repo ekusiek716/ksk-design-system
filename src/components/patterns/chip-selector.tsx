@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Chip } from "@/components/patterns/chip"
+// 公開する型宣言に @/ を残さない（dist/types は consumer から @/ を解決できない）ので型だけ相対で読む
+import type { ChipSelectedAppearance } from "./chip"
 import { FormFieldGroupLabelContext } from "@/lib/form-field-group-context"
 
 interface ChipSelectorOption<T extends string = string> {
@@ -88,6 +90,12 @@ type ChipSelectorProps<T extends string = string> =
        * `disabled: true` で渡すので、`{...control}` を展開すると行と一緒に止まる。
        */
       disabled?: boolean
+      /**
+       * 選択中の見た目（issue #858）。`"primary"`（既定）は Brand 色の塗り + 白文字、`"subtle"` は
+       * `Button variant="secondary-switch"` と同じ淡い面 + ブランド文字 + 枠。primary ボタンと同じ画面に置く
+       * 絞り込みは `"subtle"` にする（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+       */
+      selectedAppearance?: ChipSelectedAppearance
       /** 単一選択では無効（複数選択時のみ有効） */
       max?: never
       /** @deprecated `selectionMode` を使うこと。単一選択では指定できない */
@@ -127,6 +135,12 @@ type ChipSelectorProps<T extends string = string> =
        * `disabled: true` で渡すので、`{...control}` を展開すると行と一緒に止まる。
        */
       disabled?: boolean
+      /**
+       * 選択中の見た目（issue #858）。`"primary"`（既定）は Brand 色の塗り + 白文字、`"subtle"` は
+       * `Button variant="secondary-switch"` と同じ淡い面 + ブランド文字 + 枠。primary ボタンと同じ画面に置く
+       * 絞り込みは `"subtle"` にする（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+       */
+      selectedAppearance?: ChipSelectedAppearance
       max?: never
       multiple?: never
     }
@@ -175,6 +189,12 @@ type ChipSelectorProps<T extends string = string> =
        * `disabled: true` で渡すので、`{...control}` を展開すると行と一緒に止まる。
        */
       disabled?: boolean
+      /**
+       * 選択中の見た目（issue #858）。`"primary"`（既定）は Brand 色の塗り + 白文字、`"subtle"` は
+       * `Button variant="secondary-switch"` と同じ淡い面 + ブランド文字 + 枠。primary ボタンと同じ画面に置く
+       * 絞り込みは `"subtle"` にする（ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。
+       */
+      selectedAppearance?: ChipSelectedAppearance
     }
 
 /**
@@ -217,6 +237,7 @@ function ChipSelector<T extends string = string>({
   "aria-describedby": ariaDescribedby,
   id,
   disabled: groupDisabled = false,
+  selectedAppearance = "primary",
 }: ChipSelectorProps<T>) {
   // selectionMode が指定されていればそれが正本。未指定なら従来の multiple から導出するので、
   // 既存の呼び出しは 1 行も変えずに同じ DOM / 同じ挙動になる（issue #352）。
@@ -387,8 +408,11 @@ function ChipSelector<T extends string = string>({
           <Chip
             key={opt.value}
             size={size}
-            variant={selected ? "accent" : "outline"}
+            // subtle は選択・未選択とも outline の枠（既定の見た目）を持たせる。単一選択では切り替えで幅が動かない
+            // （複数選択は選択中だけ × が付くので幅は変わる）
+            variant={selected && selectedAppearance === "primary" ? "accent" : "outline"}
             selected={selected}
+            selectedAppearance={selectedAppearance}
             disabled={disabled}
             removable={selected && isMultiple}
             onRemove={() => {
