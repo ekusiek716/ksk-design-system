@@ -4,6 +4,7 @@ import { useTheme } from "../theme/ThemeProvider"
 import { useSafeAreaInsets } from "../theme/SafeAreaInsetsProvider"
 import { resolveSheetListMaxHeight } from "../sheet-list-max-height"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 import { Sheet } from "./Sheet"
 import { Separator } from "./Separator"
 
@@ -32,6 +33,9 @@ export function DropdownFilter({ label, options, value, onChange }: DropdownFilt
     <>
       <Pressable
         onPress={() => setOpen(true)}
+        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）
+        accessibilityRole="button"
+        accessibilityLabel={selected ? `${label}: ${selected.label}` : label}
         style={({ pressed }) => ({
           flexDirection: "row",
           alignItems: "center",
@@ -77,6 +81,11 @@ export function DropdownFilter({ label, options, value, onChange }: DropdownFilt
               onChange?.(undefined)
               setOpen(false)
             }}
+            // どれが選択中かを「✓」の文字ではなく状態で伝える（MultiSelect の行 #799 と同じ考え方）
+            accessibilityRole="radio"
+            accessibilityLabel="すべて"
+            accessibilityState={{ checked: !active }}
+            {...webAriaFromState("radio", { checked: !active })}
             style={({ pressed }) => ({
               paddingVertical: scales.spacing.scale[3],
               backgroundColor: pressed ? theme.surface.secondary : "transparent",
@@ -94,6 +103,10 @@ export function DropdownFilter({ label, options, value, onChange }: DropdownFilt
                   onChange?.(o.value)
                   setOpen(false)
                 }}
+                accessibilityRole="radio"
+                accessibilityLabel={o.count !== undefined ? `${o.label} ${o.count}` : o.label}
+                accessibilityState={{ checked: value === o.value }}
+                {...webAriaFromState("radio", { checked: value === o.value })}
                 style={({ pressed }) => ({
                   paddingVertical: scales.spacing.scale[3],
                   flexDirection: "row",

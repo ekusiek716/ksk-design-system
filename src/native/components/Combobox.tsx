@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react"
 import { Pressable, Text as RNText, View, FlatList } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 import { Sheet } from "./Sheet"
 import { Input } from "./Input"
 
@@ -45,6 +46,9 @@ export function Combobox({
       <Pressable
         onPress={() => !disabled && setOpen(true)}
         disabled={disabled}
+        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）
+        accessibilityRole="button"
+        accessibilityLabel={selected ? selected.label : placeholder}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -100,6 +104,11 @@ export function Combobox({
                     setQuery("")
                     setOpen(false)
                   }}
+                  // どれが選択中かを「✓」の文字ではなく状態で伝える（MultiSelect の行 #799 と同じ考え方）
+                  accessibilityRole="radio"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ checked: value === item.value }}
+                  {...webAriaFromState("radio", { checked: value === item.value })}
                   style={({ pressed }) => ({
                     paddingVertical: scales.spacing.scale[3],
                     paddingHorizontal: scales.spacing.scale[2],
