@@ -26,6 +26,18 @@ const SIZE = {
   md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md w-10" },
 } as const
 
+/**
+ * 日本語入力（IME）が ON のまま打った数字を半角にそろえる。
+ * 全角の数字・小数点・マイナス（NFKC）に加え、IME で「-」キーが変わる長音「ー」と、
+ * 数学のマイナス「−」もマイナスとして扱う（数値欄ではほかの意味を持たないため）。
+ */
+// 文言ではなく文字コードの表なので、コードポイントで持つ（日本語直書きの検査対象外。combobox.tsx と同じ）。
+const MINUS_LIKE = new RegExp(`[${String.fromCharCode(0x2212, 0x30fc)}]`, "g") // − / ー
+
+function toHalfWidthNumber(str: string) {
+  return str.normalize("NFKC").replace(MINUS_LIKE, "-")
+}
+
 function NumberInput({
   value = 0,
   onChange,
@@ -51,7 +63,7 @@ function NumberInput({
   const [focused, setFocused] = React.useState(false)
 
   const commit = (str: string) => {
-    const num = parseFloat(str.replace(/[^0-9.-]/g, ""))
+    const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
     if (isNaN(num)) { setRaw(String(value)); return }
     const clamped = Math.min(max, Math.max(min, num))
     setRaw(String(clamped))
