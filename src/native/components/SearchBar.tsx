@@ -44,7 +44,16 @@ export function SearchBar({
         borderRadius: scales.borderRadius.full,
       }}
     >
-      <RNText style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}>🔍</RNText>
+      {/* 飾りの絵文字。読み上げから隠す（隠さないと入力欄の前で「虫眼鏡」と読まれる） */}
+      <RNText
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+        style={[resolveTypo("label.md"), { color: theme.text["low-emphasis"] }]}
+      >
+        🔍
+      </RNText>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -72,6 +81,9 @@ export function SearchBar({
             onClear?.()
           }}
           hitSlop={8}
+          // 中身は「×」の文字だけなので、role と名前を部品側で持つ（無いと「×」としか読まれない）
+          accessibilityRole="button"
+          accessibilityLabel="入力をクリア"
         >
           <View
             style={{
