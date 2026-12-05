@@ -51,6 +51,8 @@ function pickStatusViewProps(rest: Record<string, unknown>): Record<string, unkn
       key === "role" ||
       key === "testID" ||
       key === "nativeID" ||
+      key === "id" ||
+      key === "onAccessibilityAction" ||
       key === "onLayout"
     ) {
       picked[key] = value

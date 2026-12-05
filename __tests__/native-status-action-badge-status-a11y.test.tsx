@@ -108,7 +108,7 @@ describe("native StatusActionBadge（表示だけ）の読み上げ", () => {
     expect(badge.getAttribute("aria-label")).toBe("同期済み")
   })
 
-  it("testID・accessibilityHint も表示だけのバッジに届く", () => {
+  it("testID も表示だけのバッジに届く", () => {
     const badge = render(
       <StatusActionBadge asStatus label="5" testID="streak-badge" accessibilityHint="毎日 1 問で増えます" />
     )
