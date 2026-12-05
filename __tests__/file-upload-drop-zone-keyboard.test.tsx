@@ -74,7 +74,8 @@ describe("FileUpload のドロップ枠のキーボード操作", () => {
   it("disabled のときは aria-disabled を出し、Enter / Space で何もしない", () => {
     const { zone, click } = mount({ disabled: true })
     expect(zone.getAttribute("aria-disabled")).toBe("true")
-    key(zone, " ")
+    // フォーカスが残っていても、Space でページはスクロールさせない
+    expect(key(zone, " ")).toBe(true)
     key(zone, "Enter")
     expect(click).not.toHaveBeenCalled()
   })
