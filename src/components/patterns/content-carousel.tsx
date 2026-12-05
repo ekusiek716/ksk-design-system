@@ -2,6 +2,7 @@ import * as React from "react"
 import {
   CarouselControls,
   useCarouselController,
+  usePrefersReducedMotion,
 } from "@/components/patterns/_internal/carousel-primitives"
 import { cn } from "@/lib/utils"
 import { useKskLabels } from "../ui/ksk-labels"
@@ -17,21 +18,6 @@ interface ContentCarouselProps extends React.ComponentProps<"div"> {
   nextLabel?: string
   /** 自動送りの間隔（ms）。0 で無効。 */
   autoPlay?: number
-}
-
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = React.useState(false)
-
-  React.useEffect(() => {
-    if (typeof window.matchMedia !== "function") return
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const update = () => setReduced(media.matches)
-    update()
-    media.addEventListener?.("change", update)
-    return () => media.removeEventListener?.("change", update)
-  }, [])
-
-  return reduced
 }
 
 /**
@@ -61,12 +47,15 @@ function ContentCarousel({
   const ariaLabel = ariaLabelProp ?? defaultLabels.contentCarouselRegion
   const normalizedSlides = React.Children.toArray(slides)
   const total = normalizedSlides.length
-  const [interactionPaused, setInteractionPaused] = React.useState(false)
+  // ホバーとフォーカスは別々に持つ。1 つの旗で兼ねると、フォーカスが中に残ったまま
+  // マウスが離れたとき（矢印をクリックしてから外へ動かす等）に自動送りが再開する。
+  const [hovered, setHovered] = React.useState(false)
+  const [focusWithin, setFocusWithin] = React.useState(false)
   const prefersReducedMotion = usePrefersReducedMotion()
   const { active, goTo, next, previous, scrollRef } = useCarouselController({
     total,
     autoPlay,
-    paused: interactionPaused || prefersReducedMotion,
+    paused: hovered || focusWithin || prefersReducedMotion,
   })
 
   if (!total) return null
@@ -87,23 +76,23 @@ function ContentCarousel({
   }
 
   const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
-    setInteractionPaused(true)
+    setHovered(true)
     onMouseEnter?.(event)
   }
 
   const handleMouseLeave = (event: React.MouseEvent<HTMLDivElement>) => {
-    setInteractionPaused(false)
+    setHovered(false)
     onMouseLeave?.(event)
   }
 
   const handleFocusCapture = (event: React.FocusEvent<HTMLDivElement>) => {
-    setInteractionPaused(true)
+    setFocusWithin(true)
     onFocusCapture?.(event)
   }
 
   const handleBlurCapture = (event: React.FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
-      setInteractionPaused(false)
+      setFocusWithin(false)
     }
     onBlurCapture?.(event)
   }
