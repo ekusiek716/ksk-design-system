@@ -25,7 +25,15 @@ export function Prose({ sections }: ProseProps) {
     <View style={{ gap: scales.spacing.scale[6] }}>
       {sections.map((section, sectionIndex) => (
         <View key={sectionIndex} style={{ gap: scales.spacing.scale[2] }}>
-          <RNText style={[resolveTypo("heading.md"), { color: theme.text["high-emphasis"] }]}>
+          {/*
+            節の見出しは読み上げの「見出し」にする（VoiceOver のローター・TalkBack の見出し移動で節を飛ばせる）。
+            aria-level は Web ビルド（react-native-web）で Web 版 Prose と同じ h2 にするため。iOS / Android は無視する。
+          */}
+          <RNText
+            accessibilityRole="header"
+            aria-level={2}
+            style={[resolveTypo("heading.md"), { color: theme.text["high-emphasis"] }]}
+          >
             {section.title}
           </RNText>
           {section.body.map((paragraph, paragraphIndex) => (
