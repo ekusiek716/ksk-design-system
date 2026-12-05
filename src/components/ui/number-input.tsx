@@ -81,11 +81,19 @@ function NumberInput({
   const incrementLabel = incrementLabelProp ?? defaultLabels.numberInputIncrement
   const [raw, setRaw] = React.useState(String(value))
   const [focused, setFocused] = React.useState(false)
-  // フォーカス後に利用者が打ったか。打っていなければ ↑↓ は value（親が途中で変えた値を含む）から増減する
-  const editedRef = React.useRef(false)
+  // フォーカス後に利用者が打ったか。打っていなければ ↑↓・確定は value（親が途中で変えた値を含む）から
+  const [edited, setEdited] = React.useState(false)
+  // フォーカス中に親が value を変えた（フォームのリセット等）とき、打っていなければ表示中の raw も
+  // 新しい value にそろえる。そろえないと古い raw が表示され、確定（blur / Enter）で親の更新を上書きする。
+  // NaN でも止まるよう Object.is で比べる
+  const [prevValue, setPrevValue] = React.useState(value)
+  if (!Object.is(prevValue, value)) {
+    setPrevValue(value)
+    if (focused && !edited) setRaw(String(value))
+  }
 
   const commit = (str: string) => {
-    editedRef.current = false
+    setEdited(false)
     const num = parseTypedNumber(str)
     if (num === null) { setRaw(String(value)); return }
     const clamped = Math.min(max, Math.max(min, num))
@@ -95,14 +103,14 @@ function NumberInput({
 
   // base: 増減の起点。ボタンは確定済みの value、キーボードの ↑↓ は打っている途中の値（keyboardBase）
   const increment = (base = value) => {
-    editedRef.current = false
+    setEdited(false)
     const next = Math.min(max, base + step)
     setRaw(String(next))
     onChange?.(next)
   }
 
   const decrement = (base = value) => {
-    editedRef.current = false
+    setEdited(false)
     const next = Math.max(min, base - step)
     setRaw(String(next))
     onChange?.(next)
@@ -113,7 +121,7 @@ function NumberInput({
   const keyboardBase = () => {
     // 打っていなければ value のまま。raw と value の比較で判断しない: 親がフォーカス中に value を
     // 変えた（フォームのリセット等）とき、フォーカス時に写した古い raw を打った値と取り違えるため
-    if (!focused || !editedRef.current) return value
+    if (!focused || !edited) return value
     const typed = parseTypedNumber(raw)
     return typed === null ? value : Math.min(max, Math.max(min, typed))
   }
@@ -157,8 +165,8 @@ function NumberInput({
         value={displayValue}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(e) => { editedRef.current = true; setRaw(e.target.value) }}
-        onFocus={(e) => { editedRef.current = false; setFocused(true); setRaw(String(value)); onFocus?.(e) }}
+        onChange={(e) => { setEdited(true); setRaw(e.target.value) }}
+        onFocus={(e) => { setEdited(false); setFocused(true); setRaw(String(value)); onFocus?.(e) }}
         onBlur={(e) => { setFocused(false); commit(e.target.value); onBlur?.(e) }}
         onKeyDown={(e) => {
           onKeyDown?.(e)

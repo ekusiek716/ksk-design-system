@@ -150,4 +150,30 @@ describe("NumberInput: 打っている途中の ↑↓", () => {
     press(input, "ArrowDown")
     expect(onChange).toHaveBeenLastCalledWith(39)
   })
+
+  it("フォーカス中に親が value を変えたら（打っていなければ）、表示も新しい値になり、確定で古い値に戻さない", () => {
+    const onChange = vi.fn()
+    act(() => root.render(<NumberInput value={3} onChange={onChange} />))
+    const input = host.querySelector<HTMLInputElement>('[data-slot="number-input"] input')!
+    act(() => input.focus())
+    act(() => root.render(<NumberInput value={10} onChange={onChange} />))
+    expect(input.value).toBe("10")
+    act(() => input.blur())
+    expect(onChange).not.toHaveBeenCalledWith(3)
+  })
+
+  it("打った後に親が value を変えても、打った値は消さない", () => {
+    const onChange = vi.fn()
+    act(() => root.render(<NumberInput value={3} onChange={onChange} />))
+    const input = host.querySelector<HTMLInputElement>('[data-slot="number-input"] input')!
+    act(() => input.focus())
+    typeInto(input, "15")
+    act(() => root.render(<NumberInput value={10} onChange={onChange} />))
+    expect(input.value).toBe("15")
+  })
+
+  it("value が NaN でも描画が止まらない", () => {
+    const { input } = setup({}, Number.NaN)
+    expect(input).toBeTruthy()
+  })
 })
