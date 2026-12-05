@@ -122,6 +122,7 @@ describe("TimePicker: 選択肢の読み上げ", () => {
   it("見た目の選択表示（data-selected）と aria-pressed が一致する", () => {
     render(<TimePicker value="07:05" minuteStep={5} />)
     open()
+    expect(groups()).toHaveLength(2)
     for (const g of groups()) {
       for (const b of optionsIn(g)) {
         expect(b.getAttribute("aria-pressed")).toBe(b.getAttribute("data-selected"))
