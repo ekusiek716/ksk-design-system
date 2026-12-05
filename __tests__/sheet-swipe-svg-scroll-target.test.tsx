@@ -96,6 +96,26 @@ describe("Sheet swipeToClose: SVG の上から始めた下方向ドラッグ", (
     }
   )
 
+  it("マウスでも、本文がスクロール途中なら SVG の上からの下方向ドラッグで閉じない", () => {
+    const onOpenChange = vi.fn()
+    const content = mountBottom(onOpenChange, 400)
+    const icon = content.querySelector('[data-testid="row-icon-path"]')!
+    // jsdom には PointerEvent が無いので MouseEvent に pointerType を後付けする。
+    const fire = (type: string, y: number, buttons: number) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: y, button: 0, buttons })
+      Object.defineProperty(ev, "pointerType", { value: "mouse" })
+      Object.defineProperty(ev, "pointerId", { value: 1 })
+      act(() => {
+        icon.dispatchEvent(ev)
+      })
+    }
+    fire("pointerdown", 100, 1)
+    for (let i = 1; i <= 5; i++) fire("pointermove", 100 + 50 * i, 1)
+    fire("pointerup", 350, 0)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(content.style.transform).toBe("translate3d(0, 0px, 0)")
+  })
+
   it("比較: 同じ行の文字の上からでも閉じない（従来どおり）", () => {
     const onOpenChange = vi.fn()
     const content = mountBottom(onOpenChange, 400)
