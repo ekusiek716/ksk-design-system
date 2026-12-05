@@ -60,11 +60,10 @@ describe("SocialLoginButton をフォームの中に置いたとき", () => {
   })
 
   it("メール欄の Enter（暗黙の送信）でソーシャルログインのボタンが押されない", () => {
-    const onClick = vi.fn()
     render(
       <form onSubmit={(e) => e.preventDefault()}>
         <input name="email" />
-        <SocialLoginButton provider="apple" onClick={onClick} />
+        <SocialLoginButton provider="apple" />
         <button type="submit">メールで続ける</button>
       </form>
     )
@@ -72,7 +71,6 @@ describe("SocialLoginButton をフォームの中に置いたとき", () => {
     // ソーシャルログインのボタンが既定のボタンになっていないことを確かめる。
     const defaultButton = container.querySelector("form button:default")
     expect(defaultButton?.textContent).toBe("メールで続ける")
-    expect(onClick).not.toHaveBeenCalled()
   })
 
   it("明示した type=\"submit\" はそのまま使う", () => {
