@@ -33,6 +33,32 @@ export interface StatusActionBadgeProps extends Omit<PressableProps, "children" 
   style?: StyleProp<ViewStyle>
 }
 
+/**
+ * 表示だけのバッジ（View）へ渡す props を rest から選ぶ。rest は Pressable の props なので、
+ * 押下系（onPressIn・onLongPress・android_ripple 等）は View へ渡さず、読み上げ・テスト用の
+ * props だけを通す。
+ */
+function pickStatusViewProps(rest: Record<string, unknown>): Record<string, unknown> {
+  const picked: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(rest)) {
+    // 明示の undefined（accessibilityLabel={undefined} 等）で既定の名前を消さない
+    if (value === undefined) continue
+    if (
+      key.startsWith("accessibility") ||
+      key.startsWith("aria-") ||
+      key === "accessible" ||
+      key === "importantForAccessibility" ||
+      key === "role" ||
+      key === "testID" ||
+      key === "nativeID" ||
+      key === "onLayout"
+    ) {
+      picked[key] = value
+    }
+  }
+  return picked
+}
+
 export function StatusActionBadge({
   state = "idle",
   label,
@@ -128,8 +154,20 @@ export function StatusActionBadge({
     // （web には role を出さない）ため、aria-label だけが残り axe の aria-prohibited-attr
     // に引っかかる。role="status" を併記して web でも有効な role を出す（バッジは状態表示
     // なので意味的にも妥当）
+    // accessible: iOS は accessible でない View の accessibilityLabel を読まない（子の文字を
+    // 1 つずつ読む）。1 つの要素にして名前で読む。名前の既定は label、件数があれば件数も足す
+    // （1 つの要素にすると子の件数は読まれなくなるため）。
+    // 呼び出し側の accessibilityLabel 等（資格アプリの「連続学習 5 日」など）は後ろで上書きする。
+    const statusLabel = count != null && count > 0 ? `${label} ${count > 99 ? "99+" : count}` : label
     return (
-      <View accessibilityRole="text" role="status" accessibilityLabel={label} style={baseStyle}>
+      <View
+        accessible
+        accessibilityRole="text"
+        role="status"
+        accessibilityLabel={statusLabel}
+        {...pickStatusViewProps(rest)}
+        style={baseStyle}
+      >
         {content}
       </View>
     )
