@@ -381,7 +381,8 @@ function Celebration({
           {/*
             actions があるカードは accessible={false}。RN の Pressable は省略時 accessible=true で、
             iOS はそれを isAccessibilityElement にし、中の actions のボタンを VoiceOver から見せない。
-            actions が無いカードは従来どおり 1 つの要素として読む。閉じる面（「閉じる」）は兄弟に別にある。
+            actions が無いカードは従来どおり 1 つの要素として読む。タップで閉じられるとき（onTapDismiss / interactive）は、
+            閉じる面（「閉じる」）が中身と兄弟並びで別にある。
           */}
           <Pressable
             onPress={canTapDismiss ? handleTapDismiss : undefined}

@@ -12,7 +12,7 @@
  *
  * 包みの Pressable を accessible={false} にする。全面で閉じる包み（CoachMarkOverlay・CelebrationDialog）は、
  * 読み上げ中に閉じる操作を VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
- * Celebration は閉じる面（「閉じる」）が中身と兄弟並びなので、カードの包みだけ外す
+ * Celebration は閉じる面（タップで閉じられるときの「閉じる」）が中身と兄弟並びなので、カードの包みだけ外す
  * （actions が無いカードは従来どおり 1 つの要素として読む）。
  *
  * react-native は react-native-web に差し替え、Modal を素の div に、Pressable を
