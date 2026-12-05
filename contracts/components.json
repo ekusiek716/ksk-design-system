@@ -3109,7 +3109,8 @@
         "scroll-snap",
         "dots",
         "arrows",
-        "autoPlay"
+        "autoPlay",
+        "interaction and reduced-motion autoplay pause"
       ],
       "props": {
         "regionLabel": "string (既定 \"画像カルーセル\") — role=\"region\" スクロール領域の aria-label（issue #428）",

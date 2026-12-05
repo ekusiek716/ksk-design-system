@@ -47,12 +47,15 @@ function ContentCarousel({
   const ariaLabel = ariaLabelProp ?? defaultLabels.contentCarouselRegion
   const normalizedSlides = React.Children.toArray(slides)
   const total = normalizedSlides.length
-  const [interactionPaused, setInteractionPaused] = React.useState(false)
+  // ホバーとフォーカスは別々に持つ。1 つの旗で兼ねると、フォーカスが中に残ったまま
+  // マウスが離れたとき（矢印をクリックしてから外へ動かす等）に自動送りが再開する。
+  const [hovered, setHovered] = React.useState(false)
+  const [focusWithin, setFocusWithin] = React.useState(false)
   const prefersReducedMotion = usePrefersReducedMotion()
   const { active, goTo, next, previous, scrollRef } = useCarouselController({
     total,
     autoPlay,
-    paused: interactionPaused || prefersReducedMotion,
+    paused: hovered || focusWithin || prefersReducedMotion,
   })
 
   if (!total) return null
@@ -73,23 +76,23 @@ function ContentCarousel({
   }
 
   const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
-    setInteractionPaused(true)
+    setHovered(true)
     onMouseEnter?.(event)
   }
 
   const handleMouseLeave = (event: React.MouseEvent<HTMLDivElement>) => {
-    setInteractionPaused(false)
+    setHovered(false)
     onMouseLeave?.(event)
   }
 
   const handleFocusCapture = (event: React.FocusEvent<HTMLDivElement>) => {
-    setInteractionPaused(true)
+    setFocusWithin(true)
     onFocusCapture?.(event)
   }
 
   const handleBlurCapture = (event: React.FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
-      setInteractionPaused(false)
+      setFocusWithin(false)
     }
     onBlurCapture?.(event)
   }

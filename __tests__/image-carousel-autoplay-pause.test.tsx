@@ -14,12 +14,15 @@
  *
  * 固定する契約: ContentCarousel と同じく、ホバー中・フォーカス中・reduced motion
  * では送らない。離れたら再開する。何も無ければ従来どおり送る。
+ * ホバーとフォーカスは別々に見る（フォーカスが中に残ったままマウスが離れても再開しない）。
+ * この最後の点は ContentCarousel にも同じ不具合があったので、あわせて固定する。
  */
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ImageCarousel } from "../src/components/patterns/commerce/image-carousel"
+import { ContentCarousel } from "../src/components/patterns/content-carousel"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -108,6 +111,29 @@ describe("ImageCarousel の自動送りの停止", () => {
     expect(scrollTo).toHaveBeenCalled()
   })
 
+  it("フォーカスが中に残ったままマウスが離れても、再開しない", () => {
+    const { carousel, scrollTo } = mount()
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/one"]')!
+    act(() => link.focus())
+    act(() => {
+      carousel.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }))
+    })
+    act(() => {
+      carousel.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }))
+    })
+    act(() => vi.advanceTimersByTime(3000))
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it("カルーセルの中でフォーカスが移る間は、再開しない", () => {
+    const { viewport, scrollTo } = mount()
+    act(() => viewport.focus())
+    act(() => container.querySelector<HTMLAnchorElement>('a[href="/one"]')!.focus())
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="スライド 2"]')!.focus())
+    act(() => vi.advanceTimersByTime(3000))
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
   it("reduced motion では自動で送らない", () => {
     stubReducedMotion(true)
     const { scrollTo } = mount()
@@ -115,15 +141,51 @@ describe("ImageCarousel の自動送りの停止", () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
-  it("呼び出し側の onMouseEnter / onFocusCapture も呼ばれる", () => {
+  it("呼び出し側の onMouseEnter / onMouseLeave / onFocusCapture / onBlurCapture も呼ばれる", () => {
     const onMouseEnter = vi.fn()
+    const onMouseLeave = vi.fn()
     const onFocusCapture = vi.fn()
-    const { carousel } = mount({ onMouseEnter, onFocusCapture })
+    const onBlurCapture = vi.fn()
+    const { carousel } = mount({ onMouseEnter, onMouseLeave, onFocusCapture, onBlurCapture })
     act(() => {
       carousel.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }))
     })
-    act(() => container.querySelector<HTMLAnchorElement>('a[href="/one"]')!.focus())
+    act(() => {
+      carousel.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }))
+    })
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/one"]')!
+    act(() => link.focus())
+    act(() => link.blur())
     expect(onMouseEnter).toHaveBeenCalledTimes(1)
+    expect(onMouseLeave).toHaveBeenCalledTimes(1)
     expect(onFocusCapture).toHaveBeenCalledTimes(1)
+    expect(onBlurCapture).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("ContentCarousel: フォーカスが中に残ったままマウスが離れても、再開しない", () => {
+  it("スライドにフォーカス → マウスが通り抜けても送らない", () => {
+    act(() =>
+      root.render(
+        <ContentCarousel
+          slides={[<article key="a">A</article>, <article key="b">B</article>]}
+          autoPlay={1000}
+        />,
+      ),
+    )
+    const carousel = container.querySelector<HTMLElement>('[data-slot="content-carousel"]')!
+    const viewport = carousel.firstElementChild as HTMLDivElement
+    const scrollTo = vi.fn()
+    viewport.scrollTo = scrollTo
+    const slide = viewport.querySelector<HTMLElement>("[data-slide]")!
+    act(() => slide.focus())
+    act(() => {
+      carousel.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }))
+    })
+    act(() => {
+      carousel.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }))
+    })
+    act(() => vi.advanceTimersByTime(3000))
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 })
