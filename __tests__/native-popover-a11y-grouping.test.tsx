@@ -17,6 +17,8 @@
  * react-native は react-native-web に差し替え、Modal を素の div に、Pressable を
  * 「RN と同じく accessible の既定を true にした」div に置き換えて、iOS の規則
  * （accessibility element の子孫は読み上げに出ない）で項目に届くかを確かめる。
+ * 限界: 確かめているのは accessible の指定どおりに組まれているかまで。iOS / Android の実機の
+ * 読み上げ（View が省かれないこと、TalkBack の止まり方）はここでは再現しない。
  */
 import * as React from "react"
 import { act } from "react"
