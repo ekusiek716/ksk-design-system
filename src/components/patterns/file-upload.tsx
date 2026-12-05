@@ -118,11 +118,17 @@ function FileUpload({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-label={dragLabel}
+        aria-disabled={disabled || undefined}
         onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true) }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         onClick={() => !disabled && inputRef.current?.click()}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") inputRef.current?.click() }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return
+          // div の role="button" なので、Space の既定の動き（ページのスクロール）を止める
+          e.preventDefault()
+          if (!disabled) inputRef.current?.click()
+        }}
         className={cn(
           "flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-[var(--Border-Control,var(--Border-Medium-Emphasis))] border-dashed p-8 cursor-pointer transition-colors",
           dragging
