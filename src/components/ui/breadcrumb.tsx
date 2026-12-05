@@ -64,7 +64,8 @@ function BreadcrumbSeparator({ children, className, ...props }: React.ComponentP
 
 /**
  * パンくずの省略記号（…）。飾りの点（svg）は読み上げから隠し、`label` の文言を sr-only で読ませる。
- * メニューを開くボタン（DropdownMenuTrigger 等）の中に置けば、その文言がボタンの名前になる。
+ * メニューを開くボタン（DropdownMenuTrigger 等）の中に置けば、その文言がボタンの名前になる
+ * （ボタン側で別に sr-only の名前を足すと二重に読まれるので、名前は `label` で渡す）。
  * 全体を読み上げから隠したいときは `aria-hidden` を渡す。
  *
  * @param label 読み上げ名（sr-only）。省略時は KskLabelsProvider の `breadcrumbEllipsis`（Provider 無しは "その他"。locale="en" で "More"）
