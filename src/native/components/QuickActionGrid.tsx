@@ -84,6 +84,11 @@ export interface ActionTileProps extends AccessibilityProps {
 
 export interface QuickActionGridProps {
   columns?: 2 | 3 | 4
+  /**
+   * タイルの間隔（行の間・列の間）。@default 12
+   * 列の間はセルの右余白で取るため、`style` に `gap` / `columnGap` を渡さないこと
+   * （列の幅が足りなくなり、columns より少ない列で折り返す）。
+   */
   gap?: number
   /**
    * 配下 `ActionTile` の選択意味論（issue #318）。
