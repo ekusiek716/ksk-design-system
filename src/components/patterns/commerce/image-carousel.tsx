@@ -4,6 +4,7 @@ import { useKskLabels } from "../../ui/ksk-labels"
 import {
   CarouselControls,
   useCarouselController,
+  usePrefersReducedMotion,
 } from "@/components/patterns/_internal/carousel-primitives"
 
 // 画像カルーセルのプロパティ定義
@@ -12,6 +13,10 @@ interface ImageCarouselProps extends React.ComponentProps<"div"> {
   aspectRatio?: "square" | "video" | "banner"
   showDots?: boolean
   showArrows?: boolean
+  /**
+   * 自動送りの間隔（ms）。0 で無効。ContentCarousel と同じく、ホバー中・フォーカス中・
+   * prefers-reduced-motion のときは送らない（離れたら再開）。
+   */
   autoPlay?: number
   /** スクロール領域 (role="region") の aria-label。省略時は KskLabelsProvider の `imageCarouselRegion`（Provider 無しは "画像カルーセル"。locale="en" で "Image carousel"） */
   regionLabel?: string
@@ -32,14 +37,23 @@ function ImageCarousel({
   previousLabel,
   nextLabel,
   className,
+  onMouseEnter,
+  onMouseLeave,
+  onFocusCapture,
+  onBlurCapture,
   ...props
 }: ImageCarouselProps) {
   const defaultLabels = useKskLabels()
   const regionLabel = regionLabelProp ?? defaultLabels.imageCarouselRegion
   const total = images.length
+  // 操作中（ホバー・フォーカス）と reduced motion では自動送りを止める（ContentCarousel と同じ）。
+  // 止めないと、キーボードで移ったスライドの中のリンクが次のスライドへ送られて画面の外へ流れる。
+  const [interactionPaused, setInteractionPaused] = React.useState(false)
+  const prefersReducedMotion = usePrefersReducedMotion()
   const { active, goTo, next, previous, scrollRef } = useCarouselController({
     total,
     autoPlay,
+    paused: interactionPaused || prefersReducedMotion,
   })
 
   // アスペクト比のクラス
@@ -52,11 +66,37 @@ function ImageCarousel({
 
   if (!total) return null
 
+  const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
+    setInteractionPaused(true)
+    onMouseEnter?.(event)
+  }
+
+  const handleMouseLeave = (event: React.MouseEvent<HTMLDivElement>) => {
+    setInteractionPaused(false)
+    onMouseLeave?.(event)
+  }
+
+  const handleFocusCapture = (event: React.FocusEvent<HTMLDivElement>) => {
+    setInteractionPaused(true)
+    onFocusCapture?.(event)
+  }
+
+  const handleBlurCapture = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setInteractionPaused(false)
+    }
+    onBlurCapture?.(event)
+  }
+
   return (
     <div
       data-slot="image-carousel"
       className={cn("group/carousel relative", className)}
       {...props}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onFocusCapture={handleFocusCapture}
+      onBlurCapture={handleBlurCapture}
     >
       {/* スライドコンテナ。矢印/ドットが無い構成でもキーボードで横スクロール
           できるようにする（axe: scrollable-region-focusable）。 */}

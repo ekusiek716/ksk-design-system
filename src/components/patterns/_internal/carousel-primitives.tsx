@@ -3,6 +3,22 @@ import { ArrowLeft2, ArrowRight2 } from "iconsax-reactjs"
 import { cn } from "@/lib/utils"
 import { formatKskLabel, useKskLabels } from "../../ui/ksk-labels"
 
+/** prefers-reduced-motion: reduce の間 true。自動送りを止めるのに使う。 */
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = React.useState(false)
+
+  React.useEffect(() => {
+    if (typeof window.matchMedia !== "function") return
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setReduced(media.matches)
+    update()
+    media.addEventListener?.("change", update)
+    return () => media.removeEventListener?.("change", update)
+  }, [])
+
+  return reduced
+}
+
 interface UseCarouselControllerOptions {
   total: number
   autoPlay: number
@@ -140,4 +156,4 @@ function CarouselControls({
   )
 }
 
-export { CarouselControls, useCarouselController }
+export { CarouselControls, useCarouselController, usePrefersReducedMotion }

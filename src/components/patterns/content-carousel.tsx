@@ -2,6 +2,7 @@ import * as React from "react"
 import {
   CarouselControls,
   useCarouselController,
+  usePrefersReducedMotion,
 } from "@/components/patterns/_internal/carousel-primitives"
 import { cn } from "@/lib/utils"
 import { useKskLabels } from "../ui/ksk-labels"
@@ -17,21 +18,6 @@ interface ContentCarouselProps extends React.ComponentProps<"div"> {
   nextLabel?: string
   /** 自動送りの間隔（ms）。0 で無効。 */
   autoPlay?: number
-}
-
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = React.useState(false)
-
-  React.useEffect(() => {
-    if (typeof window.matchMedia !== "function") return
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const update = () => setReduced(media.matches)
-    update()
-    media.addEventListener?.("change", update)
-    return () => media.removeEventListener?.("change", update)
-  }, [])
-
-  return reduced
 }
 
 /**
