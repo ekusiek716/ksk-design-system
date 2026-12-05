@@ -34,6 +34,9 @@ export function DropdownMenu({ open, onClose, anchor, items }: DropdownMenuProps
                 onClose()
               }}
               disabled={it.disabled}
+              // 押せることを読み上げで伝える。iOS は "menuitem" に trait を割り当てないので button。
+              // 無効の状態は Pressable が disabled から accessibilityState.disabled を付ける
+              accessibilityRole="button"
               style={({ pressed }) => ({
                 paddingVertical: scales.spacing.scale[2],
                 paddingHorizontal: scales.spacing.scale[3],
