@@ -1208,14 +1208,20 @@ function findScrollableAncestor(
   start: EventTarget | null,
   root: HTMLElement | null
 ): HTMLElement | null {
-  let node = start instanceof HTMLElement ? start : null
+  // 押した場所が SVG（リストのアイコン・ボタンの中の絵）でも祖先をたどれるよう
+  // Element から始め、スクロールを読むのは HTMLElement だけにする。HTMLElement
+  // からしか始めないと、SVG の上から始めた操作はスクロール領域が見つからず
+  // 「先頭」と扱われ、スクロール途中の本文を戻そうとした下方向の操作でシートが閉じた。
+  let node: Element | null = start instanceof Element ? start : null
   while (node) {
-    const overflowY = getComputedStyle(node).overflowY
-    if (
-      (overflowY === "auto" || overflowY === "scroll") &&
-      node.scrollHeight > node.clientHeight + 1
-    ) {
-      return node
+    if (node instanceof HTMLElement) {
+      const overflowY = getComputedStyle(node).overflowY
+      if (
+        (overflowY === "auto" || overflowY === "scroll") &&
+        node.scrollHeight > node.clientHeight + 1
+      ) {
+        return node
+      }
     }
     if (node === root) break
     node = node.parentElement
