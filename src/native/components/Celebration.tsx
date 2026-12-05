@@ -378,8 +378,14 @@ function Celebration({
 
       {showMessage && (
         <Animated.View style={{ opacity, transform: [{ scale: pop }] }}>
+          {/*
+            actions があるカードは accessible={false}。RN の Pressable は省略時 accessible=true で、
+            iOS はそれを isAccessibilityElement にし、中の actions のボタンを VoiceOver から見せない。
+            actions が無いカードは従来どおり 1 つの要素として読む。閉じる面（「閉じる」）は兄弟に別にある。
+          */}
           <Pressable
             onPress={canTapDismiss ? handleTapDismiss : undefined}
+            accessible={actions ? false : undefined}
             style={[
               {
                 width: "100%",
@@ -437,7 +443,7 @@ function Celebration({
               </RNText>
             )}
             {actions && (
-              <Pressable onPress={() => {}} style={{ marginTop: scales.spacing.scale[4], width: "100%" }}>
+              <Pressable onPress={() => {}} accessible={false} style={{ marginTop: scales.spacing.scale[4], width: "100%" }}>
                 {actions}
               </Pressable>
             )}
