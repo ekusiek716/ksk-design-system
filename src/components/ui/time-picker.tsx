@@ -41,40 +41,55 @@ const clockIcon = (
 )
 
 function TimePickerColumn({
+  label,
   items,
   selected,
   onSelect,
 }: {
+  /** 列の見出し（「時」「分」）。列の group の名前にもする */
+  label: string
   items: number[]
   selected: number
   onSelect: (v: number) => void
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
+  const labelId = React.useId()
 
   React.useEffect(() => {
     const el = ref.current?.querySelector(`[data-selected="true"]`) as HTMLElement | null
     el?.scrollIntoView({ block: "center", behavior: "smooth" })
   }, [selected])
 
+  // 選択中は背景色だけでなく aria-pressed でも伝える。数字だけでは時か分か分からないので、
+  // 見出しを名前に持つ group でまとめる（読み上げ: 「時、グループ / 09、切り替えボタン、オン」）
   return (
-    <div ref={ref} className="flex flex-col overflow-y-auto h-48 scrollbar-hide snap-y snap-mandatory">
-      {items.map((v) => (
-        <button
-          key={v}
-          type="button"
-          data-selected={v === selected}
-          onClick={() => onSelect(v)}
-          className={cn(
-            "shrink-0 h-10 flex items-center justify-center rounded-lg typo-body-md transition-colors snap-center",
-            v === selected
-              ? "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)]"
-              : "text-[var(--Text-High-Emphasis)] hover:bg-[var(--Surface-Secondary)]"
-          )}
-        >
-          {pad2(v)}
-        </button>
-      ))}
-    </div>
+    <>
+      <div id={labelId} className="typo-label-xs text-[var(--Text-Low-Emphasis)] text-center mb-1">{label}</div>
+      <div
+        ref={ref}
+        role="group"
+        aria-labelledby={labelId}
+        className="flex flex-col overflow-y-auto h-48 scrollbar-hide snap-y snap-mandatory"
+      >
+        {items.map((v) => (
+          <button
+            key={v}
+            type="button"
+            data-selected={v === selected}
+            aria-pressed={v === selected}
+            onClick={() => onSelect(v)}
+            className={cn(
+              "shrink-0 h-10 flex items-center justify-center rounded-lg typo-body-md transition-colors snap-center",
+              v === selected
+                ? "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)]"
+                : "text-[var(--Text-High-Emphasis)] hover:bg-[var(--Surface-Secondary)]"
+            )}
+          >
+            {pad2(v)}
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -140,14 +155,12 @@ function TimePicker({
         <div className="flex gap-2 items-start">
           {/* Hour column */}
           <div className="flex-1">
-            <div className="typo-label-xs text-[var(--Text-Low-Emphasis)] text-center mb-1">{defaultLabels.timePickerHour}</div>
-            <TimePickerColumn items={hours} selected={currentH} onSelect={handleH} />
+            <TimePickerColumn label={defaultLabels.timePickerHour} items={hours} selected={currentH} onSelect={handleH} />
           </div>
           <div className="flex items-center justify-center h-48 typo-heading-md text-[var(--Text-Low-Emphasis)] select-none pt-6">:</div>
           {/* Minute column */}
           <div className="flex-1">
-            <div className="typo-label-xs text-[var(--Text-Low-Emphasis)] text-center mb-1">{defaultLabels.timePickerMinute}</div>
-            <TimePickerColumn items={minutes} selected={currentM} onSelect={handleM} />
+            <TimePickerColumn label={defaultLabels.timePickerMinute} items={minutes} selected={currentM} onSelect={handleM} />
           </div>
         </div>
       </PopoverContent>
