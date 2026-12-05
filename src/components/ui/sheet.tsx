@@ -2148,6 +2148,10 @@ function SwipeToCloseSideDrawer({
 // - On release, snap to nearest point; if past min*0.5 and dismissible, close
 // ============================================================================
 
+/** snap 版の ↑/↓（段の切り替え）を受け取らない要素。既定の動きで ↑/↓ を使う。 */
+const SNAP_ARROW_KEY_EXCLUDED_SELECTOR =
+  'input,textarea,select,[contenteditable]:not([contenteditable="false"])'
+
 interface SnapBottomSheetContentProps
   extends Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "autoFocus"> {
   snapCtx: SheetSnapContextValue
@@ -2344,6 +2348,16 @@ function SnapBottomSheetContent({
   // Optional ↑/↓ keyboard navigation between snaps when the sheet has focus
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
+    // 中の部品が使う ↑/↓ を奪わない:
+    // - 処理済み（NumberInput の増減・RadioGroup / Tabs / Slider の移動など）
+    // - 入力欄・テキストエリア・select（カーソル移動や選択の既定の動き）
+    // - DOM 上シートの外（Select 等の Portal の中。React のツリーではここへ伝わる）
+    if (e.defaultPrevented) return
+    const target = e.target as HTMLElement
+    if (target !== e.currentTarget) {
+      if (!e.currentTarget.contains(target)) return
+      if (target.closest(SNAP_ARROW_KEY_EXCLUDED_SELECTOR)) return
+    }
     const currentIdx = snapRatios.findIndex((r) => r === activeRatio)
     if (currentIdx === -1) return
     const next =
