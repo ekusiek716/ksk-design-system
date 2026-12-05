@@ -21,7 +21,13 @@ export function CoachMarkOverlay({ open, onClose, highlight, children }: CoachMa
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1 }}>
+      {/*
+        包みの Pressable 2 つ（背景をタップで閉じる・中のタップを止める）は accessible={false}。
+        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+        中の子を VoiceOver から見せない（「次へ」などのボタンに届かない。Popover #890 と同じ）。
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+      */}
+      <Pressable onPress={onClose} accessible={false} onAccessibilityEscape={onClose} style={{ flex: 1 }}>
         {highlight ? (
           <>
             <View
@@ -81,7 +87,7 @@ export function CoachMarkOverlay({ open, onClose, highlight, children }: CoachMa
           <View style={{ flex: 1, backgroundColor: overlay }} />
         )}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 80, alignItems: "center" }}>
-          <Pressable onPress={() => {}}>{children}</Pressable>
+          <Pressable onPress={() => {}} accessible={false}>{children}</Pressable>
         </View>
       </Pressable>
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}

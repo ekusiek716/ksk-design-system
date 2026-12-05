@@ -85,9 +85,17 @@ export function CelebrationDialog({
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => onOpenChange(false)}>
+      {/*
+        包みの Pressable 2 つ（背景をタップで閉じる・カード内のタップを止める）は accessible={false}。
+        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+        中の子を VoiceOver から見せない（actions のボタンに届かない。Popover #890・Dialog #892 と同じ）。
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+      */}
       <Pressable
         testID={testID}
         onPress={() => onOpenChange(false)}
+        accessible={false}
+        onAccessibilityEscape={() => onOpenChange(false)}
         style={{
           flex: 1,
           backgroundColor: theme.overlay.dark,
@@ -111,6 +119,7 @@ export function CelebrationDialog({
         </View>
         <Pressable
           onPress={() => {}}
+          accessible={false}
           style={{
             width: "100%",
             maxWidth: 360,
