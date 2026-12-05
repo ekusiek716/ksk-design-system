@@ -63,6 +63,8 @@ function render(node: React.ReactElement) {
   })
 }
 
+// 項目は役割に頼らず探す（react-native-web の Pressable は tabindex を持つ）。役割は各テストで確かめる
+const items = () => Array.from(container.querySelectorAll<HTMLElement>('[data-testid="popover"] [tabindex]'))
 const buttons = () => Array.from(container.querySelectorAll<HTMLElement>('[data-testid="popover"] [role="button"]'))
 
 describe("native DropdownMenu の項目の読み上げ", () => {
@@ -77,7 +79,8 @@ describe("native DropdownMenu の項目の読み上げ", () => {
         ]}
       />,
     )
-    expect(buttons().map((b) => b.textContent)).toEqual(["編集", "削除"])
+    expect(items().map((b) => b.textContent)).toEqual(["編集", "削除"])
+    expect(buttons()).toEqual(items())
   })
 
   it("無効の項目は aria-disabled、有効な項目には付かない", () => {
@@ -91,7 +94,9 @@ describe("native DropdownMenu の項目の読み上げ", () => {
         ]}
       />,
     )
-    const [edit, share] = buttons()
+    const [edit, share] = items()
+    expect(edit.getAttribute("role")).toBe("button")
+    expect(share.getAttribute("role")).toBe("button")
     expect(edit.getAttribute("aria-disabled")).not.toBe("true")
     expect(share.getAttribute("aria-disabled")).toBe("true")
   })
@@ -110,7 +115,7 @@ describe("native DropdownMenu の項目の読み上げ", () => {
         ]}
       />,
     )
-    const [edit, share] = buttons()
+    const [edit, share] = items()
     act(() => share.click())
     expect(onSelectDisabled).not.toHaveBeenCalled()
     act(() => edit.click())
