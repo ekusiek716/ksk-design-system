@@ -69,7 +69,8 @@ export interface SheetProps {
    * scrim タップや下方向スワイプで閉じれるか。default true。
    * false の場合、スワイプダウンは最小 snap まで戻る（rubber-band）。
    * 通常版（snapPoints なし）・snap 版のどちらでも scrim タップに効く（#823）。
-   * Android の戻るボタン（Modal の onRequestClose）は対象外で、常に onClose を呼ぶ。
+   * Android の戻るボタン（Modal の onRequestClose）と、通常版での VoiceOver の
+   * 「戻る」ジェスチャは対象外で、常に onClose を呼ぶ。
    */
   dismissible?: boolean
   /**
@@ -233,7 +234,7 @@ function PlainSheet({
         gap: scales.spacing.scale[3],
       }}
     >
-      <Pressable onPress={() => {}} style={shrinkWhenBottom}>
+      <Pressable onPress={() => {}} accessible={false} style={shrinkWhenBottom}>
         {side === "bottom" && (
           <View
             style={{
@@ -265,8 +266,19 @@ function PlainSheet({
       onRequestClose={onClose}
     >
       {/* dismissible={false} のときは scrim タップで閉じない（snap 版と同じ。#823） */}
+      {/*
+        包みの Pressable 2 つ（scrim をタップで閉じる・パネル内のタップを止める）は accessible={false}。
+        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+        中の子を VoiceOver から見せない（Sheet 全体が 1 つの要素になり、中のボタンや入力欄に
+        届かない。Popover #890 と同じ）。
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+        Android の戻る（Modal の onRequestClose）と同じく常に onClose を呼ぶ
+        （dismissible は scrim タップだけに効く）。
+      */}
       <Pressable
         onPress={dismissible ? onClose : () => {}}
+        accessible={false}
+        onAccessibilityEscape={onClose}
         style={{ flex: 1, backgroundColor: theme.overlay.dark, ...align[side] }}
       >
         {/* iOS overlays the keyboard; Android Modal already uses adjustResize (#791).

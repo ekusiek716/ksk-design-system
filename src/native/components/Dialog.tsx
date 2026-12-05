@@ -15,7 +15,10 @@ export interface DialogProps {
   description?: string
   footer?: React.ReactNode
   children?: React.ReactNode
-  /** タップで閉じるか */
+  /**
+   * 背景のタップで閉じるか。Android の戻るボタン（Modal の onRequestClose）と
+   * VoiceOver の「戻る」ジェスチャは対象外で、常に onClose を呼ぶ。
+   */
   dismissOnBackdrop?: boolean
   /**
    * パネルの配置。既定 "center"（従来の挙動）。
@@ -56,8 +59,19 @@ export function Dialog({
 
   return (
     <Modal visible={open} transparent={!isFullscreen} animationType="fade" onRequestClose={onClose}>
+      {/*
+        包みの Pressable 2 つ（背景をタップで閉じる・中のタップを止める）は accessible={false}。
+        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+        中の子を VoiceOver から見せない（Dialog 全体が 1 つの要素になり、フッターのボタンや
+        入力欄に届かない。Popover #890 と同じ）。
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+        Android の戻る（Modal の onRequestClose）と同じく常に onClose を呼ぶ
+        （dismissOnBackdrop は背景タップだけに効く）。
+      */}
       <Pressable
         onPress={() => dismissOnBackdrop && !isFullscreen && onClose()}
+        accessible={false}
+        onAccessibilityEscape={onClose}
         style={{
           flex: 1,
           backgroundColor: isFullscreen ? theme.surface.primary : theme.overlay.dark,
@@ -79,6 +93,7 @@ export function Dialog({
       >
         <Pressable
           onPress={() => {}}
+          accessible={false}
           style={{
             width: "100%",
             // Dark primary matches the scrim over a primary screen; lift floating panels (#529).
