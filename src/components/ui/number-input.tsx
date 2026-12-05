@@ -52,6 +52,12 @@ function toHalfWidthNumber(str: string) {
   }).join("")
 }
 
+/** 打った文字を数に読む。読めなければ null（確定時は元の値に戻す・↑↓ は確定済みの値から増減する） */
+function parseTypedNumber(str: string): number | null {
+  const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
+  return isNaN(num) ? null : num
+}
+
 function NumberInput({
   value = 0,
   onChange,
@@ -77,23 +83,31 @@ function NumberInput({
   const [focused, setFocused] = React.useState(false)
 
   const commit = (str: string) => {
-    const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
-    if (isNaN(num)) { setRaw(String(value)); return }
+    const num = parseTypedNumber(str)
+    if (num === null) { setRaw(String(value)); return }
     const clamped = Math.min(max, Math.max(min, num))
     setRaw(String(clamped))
     onChange?.(clamped)
   }
 
-  const increment = () => {
-    const next = Math.min(max, value + step)
+  // base: 増減の起点。ボタンは確定済みの value、キーボードの ↑↓ は打っている途中の値（keyboardBase）
+  const increment = (base = value) => {
+    const next = Math.min(max, base + step)
     setRaw(String(next))
     onChange?.(next)
   }
 
-  const decrement = () => {
-    const next = Math.max(min, value - step)
+  const decrement = (base = value) => {
+    const next = Math.max(min, base - step)
     setRaw(String(next))
     onChange?.(next)
+  }
+
+  // フォーカス中に ↑↓ を押したら、打っている途中の値から増減する（打った値を捨てて value から
+  // 増減しない）。打った値は確定時と同じく範囲に収めてから使う。数として読めない入力なら value から。
+  const keyboardBase = () => {
+    const typed = focused ? parseTypedNumber(raw) : null
+    return typed === null ? value : Math.min(max, Math.max(min, typed))
   }
 
   const displayValue = focused ? raw : (format ? format(value) : String(value))
@@ -118,7 +132,7 @@ function NumberInput({
         type="button"
         tabIndex={-1}
         disabled={disabled || value <= min}
-        onClick={decrement}
+        onClick={() => decrement()}
         aria-label={decrementLabel}
         className={btnBase}
       >
@@ -145,8 +159,8 @@ function NumberInput({
           // blur / 増減に横取りさせない（issue #301 と同一原因。全角数字入力時に起きる）。
           if (isImeComposing(e)) return
           if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-          if (e.key === "ArrowUp") { e.preventDefault(); increment() }
-          if (e.key === "ArrowDown") { e.preventDefault(); decrement() }
+          if (e.key === "ArrowUp") { e.preventDefault(); increment(keyboardBase()) }
+          if (e.key === "ArrowDown") { e.preventDefault(); decrement(keyboardBase()) }
         }}
         className={cn(
           "text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
@@ -159,7 +173,7 @@ function NumberInput({
         type="button"
         tabIndex={-1}
         disabled={disabled || value >= max}
-        onClick={increment}
+        onClick={() => increment()}
         aria-label={incrementLabel}
         className={btnBase}
       >
