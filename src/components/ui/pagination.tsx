@@ -237,8 +237,9 @@ function PaginationEllipsis({ className, label: labelProp, ...props }: Paginatio
   const defaultLabels = useKskLabels()
   const label = labelProp ?? defaultLabels.paginationEllipsis
   return (
-    <span aria-hidden data-slot="pagination-ellipsis" className={cn("flex size-10 items-center justify-center text-[var(--Text-Medium-Emphasis)]", className)} {...props}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /><circle cx="13" cy="8" r="1" fill="currentColor" /></svg>
+    // 隠すのは飾りの点だけ。外側に aria-hidden を付けると中の sr-only の読み上げ名（label）まで消える
+    <span data-slot="pagination-ellipsis" className={cn("flex size-10 items-center justify-center text-[var(--Text-Medium-Emphasis)]", className)} {...props}>
+      <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /><circle cx="13" cy="8" r="1" fill="currentColor" /></svg>
       <span className="sr-only">{label}</span>
     </span>
   )
