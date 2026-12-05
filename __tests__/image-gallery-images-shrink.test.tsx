@@ -104,6 +104,28 @@ describe("ImageGallery: images が減ったときの表示中の位置", () => {
     expect(counterText()).toBe("2 / 3")
   })
 
+  it("減ったあとに画像を押すと、onImageClick には収めた位置が渡る", () => {
+    const clicked: number[] = []
+    const renderWithClick = (images: GalleryImage[]) =>
+      act(() => {
+        root.render(<ImageGallery images={images} onImageClick={(i) => clicked.push(i)} />)
+      })
+    renderWithClick(THREE)
+    click("次の画像")
+    click("次の画像")
+    renderWithClick(THREE.slice(0, 2))
+    // メインの画像を押す主操作のボタン（aria-label は表示中の画像の名前）
+    click("画像 2")
+    expect(clicked).toEqual([1])
+  })
+
+  it("images が空になっても落ちない", () => {
+    render(THREE)
+    click("次の画像")
+    render([])
+    expect(mainImage()).toBeNull()
+  })
+
   it("1 枚に減ると、その 1 枚を表示する", () => {
     render(THREE)
     click("次の画像")
