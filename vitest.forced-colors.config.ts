@@ -19,6 +19,9 @@ import { playwright } from "@vitest/browser-playwright"
  * `layout-geometry.test.tsx`（画面幅 390 / 960px・敵対的な親・prefers-reduced-motion）も
  * 置いており、この設定でまとめて実行される。
  *
+ * native 部品（src/native）の実寸も同じ設定で測る。react-native は Storybook と同じく
+ * react-native-web に差し替える（例: `native-quick-action-grid-columns.test.tsx`）。
+ *
  * 実行: `npm run test:forced-colors`
  */
 export default defineConfig({
@@ -26,6 +29,7 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "react-native-web"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "react-native": "react-native-web",
     },
   },
   plugins: [react(), tailwindcss()],
