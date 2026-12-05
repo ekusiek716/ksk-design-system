@@ -2148,9 +2148,17 @@ function SwipeToCloseSideDrawer({
 // - On release, snap to nearest point; if past min*0.5 and dismissible, close
 // ============================================================================
 
-/** snap 版の ↑/↓（段の切り替え）を受け取らない要素。既定の動きで ↑/↓ を使う。 */
-const SNAP_ARROW_KEY_EXCLUDED_SELECTOR =
-  'input,textarea,select,[contenteditable]:not([contenteditable="false"])'
+/**
+ * snap 版の ↑/↓（段の切り替え）を受け取らない要素。既定の動きで ↑/↓ を使う
+ * （文字入力のカーソル移動・radio / range の値の変更・select の選択）。
+ * checkbox やボタン型の input はボタンと同じく段の切り替えを受け取る。
+ */
+const SNAP_ARROW_KEY_EXCLUDED_SELECTOR = [
+  'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="file"]):not([type="color"])',
+  "textarea",
+  "select",
+  '[contenteditable]:not([contenteditable="false"])',
+].join(",")
 
 interface SnapBottomSheetContentProps
   extends Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "autoFocus"> {

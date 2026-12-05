@@ -14,7 +14,8 @@
  *
  * 固定する契約:
  *  - シート自身・中のボタンにフォーカスがあるときは、従来どおり ↑/↓ で段が変わる
- *  - 中の入力欄・テキストエリアで押した ↑/↓ では段を変えず、既定の動き（カーソル移動）も止めない
+ *  - 中の入力欄・テキストエリア・select・編集できる要素で押した ↑/↓ では段を変えず、既定の動きも止めない
+ *    （checkbox はボタンと同じく段を切り替える）
  *  - 中の部品が処理済み（preventDefault 済み）の ↑/↓ でも段を変えない
  *  - DOM 上シートの外（Portal の中）で押した ↑/↓ でも段を変えない
  */
@@ -51,6 +52,14 @@ function Harness() {
         <input data-testid="text" aria-label="メモ" defaultValue="abc" />
         <textarea data-testid="area" aria-label="本文" defaultValue={"1行目\n2行目"} />
         <button type="button" data-testid="button">ボタン</button>
+        <input type="checkbox" data-testid="checkbox" aria-label="同意" />
+        <select data-testid="select" aria-label="並び順" defaultValue="a">
+          <option value="a">A</option>
+          <option value="b">B</option>
+        </select>
+        <div data-testid="editable" contentEditable suppressContentEditableWarning>
+          編集できる文
+        </div>
         {createPortal(
           <div data-testid="portaled" tabIndex={0}>
             Portal の中の選択肢
@@ -130,6 +139,19 @@ describe("Sheet snapPoints の ↑/↓ は中の部品が使うキー入力を�
     mount(<Harness />)
     expect(key(byTestId("button"), "ArrowUp")).toBe(true)
     expect(latestSnap).toBe(0.9)
+  })
+
+  it("中のチェックボックスで押した ↑/↓ は、ボタンと同じく段を切り替える", () => {
+    mount(<Harness />)
+    expect(key(byTestId("checkbox"), "ArrowUp")).toBe(true)
+    expect(latestSnap).toBe(0.9)
+  })
+
+  it("select・編集できる要素で押した ↑/↓ では段を変えず、既定の動きも止めない", () => {
+    mount(<Harness />)
+    expect(key(byTestId("select"), "ArrowUp")).toBe(false)
+    expect(key(byTestId("editable"), "ArrowUp")).toBe(false)
+    expect(latestSnap).toBe(0.4)
   })
 
   it("Portal の中（DOM 上シートの外）で押した ↑/↓ では段を変えない", () => {
