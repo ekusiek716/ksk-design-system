@@ -19,7 +19,14 @@ export function Popover({ open, onClose, anchor, children }: PopoverProps) {
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1 }}>
+      {/*
+        包みの Pressable 2 つ（外側をタップで閉じる・中のタップを止める）は accessible={false}。
+        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+        中の子を VoiceOver から見せない（Popover 全体が 1 つの要素になり、DropdownMenu の項目を選べない）。
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+        Android の戻るは Modal の onRequestClose。
+      */}
+      <Pressable onPress={onClose} accessible={false} onAccessibilityEscape={onClose} style={{ flex: 1 }}>
         <View
           style={{
             position: "absolute",
@@ -38,7 +45,7 @@ export function Popover({ open, onClose, anchor, children }: PopoverProps) {
             elevation: 6,
           }}
         >
-          <Pressable onPress={() => {}}>{children}</Pressable>
+          <Pressable onPress={() => {}} accessible={false}>{children}</Pressable>
         </View>
       </Pressable>
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}
