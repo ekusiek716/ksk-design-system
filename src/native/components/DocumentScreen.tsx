@@ -32,7 +32,17 @@ export function DocumentScreen({ title, lastUpdated, onBack, children }: Documen
   return (
     <Screen header={onBack ? <AppHeader onBack={onBack} centered={false} /> : undefined}>
       <View style={{ gap: scales.spacing.scale[1] }}>
-        <RNText style={[resolveTypo("heading.2xl"), { color: theme.text["high-emphasis"] }]}>{title}</RNText>
+        {/*
+          画面タイトルは読み上げの「見出し」にする（Prose の節の見出しの親）。
+          aria-level は Web ビルド（react-native-web）で Web 版 DocumentPage と同じ h1 にするため。
+        */}
+        <RNText
+          accessibilityRole="header"
+          aria-level={1}
+          style={[resolveTypo("heading.2xl"), { color: theme.text["high-emphasis"] }]}
+        >
+          {title}
+        </RNText>
         {lastUpdated && (
           <RNText style={[resolveTypo("prose-meta"), { color: theme.text["low-emphasis"] }]}>
             最終更新日：{lastUpdated}
