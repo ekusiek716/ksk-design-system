@@ -52,6 +52,12 @@ function toHalfWidthNumber(str: string) {
   }).join("")
 }
 
+/** 打った文字を数に読む。読めなければ null（確定時は元の値に戻す・↑↓ は確定済みの値から増減する） */
+function parseTypedNumber(str: string): number | null {
+  const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
+  return isNaN(num) ? null : num
+}
+
 function NumberInput({
   value = 0,
   onChange,
@@ -75,25 +81,49 @@ function NumberInput({
   const incrementLabel = incrementLabelProp ?? defaultLabels.numberInputIncrement
   const [raw, setRaw] = React.useState(String(value))
   const [focused, setFocused] = React.useState(false)
+  // フォーカス後に利用者が打ったか。打っていなければ ↑↓・確定は value（親が途中で変えた値を含む）から
+  const [edited, setEdited] = React.useState(false)
+  // フォーカス中に親が value を変えた（フォームのリセット等）とき、打っていなければ表示中の raw も
+  // 新しい value にそろえる。そろえないと古い raw が表示され、確定（blur / Enter）で親の更新を上書きする。
+  // NaN でも止まるよう Object.is で比べる
+  const [prevValue, setPrevValue] = React.useState(value)
+  if (!Object.is(prevValue, value)) {
+    setPrevValue(value)
+    if (focused && !edited) setRaw(String(value))
+  }
 
   const commit = (str: string) => {
-    const num = parseFloat(toHalfWidthNumber(str).replace(/[^0-9.-]/g, ""))
-    if (isNaN(num)) { setRaw(String(value)); return }
+    setEdited(false)
+    const num = parseTypedNumber(str)
+    if (num === null) { setRaw(String(value)); return }
     const clamped = Math.min(max, Math.max(min, num))
     setRaw(String(clamped))
     onChange?.(clamped)
   }
 
-  const increment = () => {
-    const next = Math.min(max, value + step)
+  // base: 増減の起点。ボタンは確定済みの value、キーボードの ↑↓ は打っている途中の値（keyboardBase）
+  const increment = (base = value) => {
+    setEdited(false)
+    const next = Math.min(max, base + step)
     setRaw(String(next))
     onChange?.(next)
   }
 
-  const decrement = () => {
-    const next = Math.max(min, value - step)
+  const decrement = (base = value) => {
+    setEdited(false)
+    const next = Math.max(min, base - step)
     setRaw(String(next))
     onChange?.(next)
+  }
+
+  // フォーカス中に ↑↓ を押したら、打っている途中の値から増減する（打った値を捨てて value から
+  // 増減しない）。打った値は確定時と同じく範囲に収めてから使う。数として読めない入力なら value から。
+  const keyboardBase = () => {
+    // 打っていなければ value のまま。raw と value の比較で判断しない: 親がフォーカス中に value を
+    // 変えた（フォームのリセット等）とき、フォーカス時に写した古い raw を打った値と取り違えるため
+    if (!focused || !edited) return value
+    const typed = parseTypedNumber(raw)
+    return typed === null ? value : Math.min(max, Math.max(min, typed))
   }
 
   const displayValue = focused ? raw : (format ? format(value) : String(value))
@@ -118,7 +148,7 @@ function NumberInput({
         type="button"
         tabIndex={-1}
         disabled={disabled || value <= min}
-        onClick={decrement}
+        onClick={() => decrement()}
         aria-label={decrementLabel}
         className={btnBase}
       >
@@ -135,8 +165,8 @@ function NumberInput({
         value={displayValue}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(e) => setRaw(e.target.value)}
-        onFocus={(e) => { setFocused(true); setRaw(String(value)); onFocus?.(e) }}
+        onChange={(e) => { setEdited(true); setRaw(e.target.value) }}
+        onFocus={(e) => { setEdited(false); setFocused(true); setRaw(String(value)); onFocus?.(e) }}
         onBlur={(e) => { setFocused(false); commit(e.target.value); onBlur?.(e) }}
         onKeyDown={(e) => {
           onKeyDown?.(e)
@@ -145,8 +175,8 @@ function NumberInput({
           // blur / 増減に横取りさせない（issue #301 と同一原因。全角数字入力時に起きる）。
           if (isImeComposing(e)) return
           if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-          if (e.key === "ArrowUp") { e.preventDefault(); increment() }
-          if (e.key === "ArrowDown") { e.preventDefault(); decrement() }
+          if (e.key === "ArrowUp") { e.preventDefault(); increment(keyboardBase()) }
+          if (e.key === "ArrowDown") { e.preventDefault(); decrement(keyboardBase()) }
         }}
         className={cn(
           "text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
@@ -159,7 +189,7 @@ function NumberInput({
         type="button"
         tabIndex={-1}
         disabled={disabled || value >= max}
-        onClick={increment}
+        onClick={() => increment()}
         aria-label={incrementLabel}
         className={btnBase}
       >
