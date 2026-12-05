@@ -317,7 +317,10 @@ export function QuickActionGrid({
         {
           flexDirection: "row",
           flexWrap: "wrap",
-          gap,
+          // 列の間はセルの paddingRight で取る。ここで列方向の gap も足すと、
+          // 「100 / columns %」のセル columns 個 + 列の gap が 100% を超え、
+          // 1 列少なく折り返す（columns=3 が 2 列になる）。行の間だけ gap を使う。
+          rowGap: gap,
         },
         style,
       ]}
