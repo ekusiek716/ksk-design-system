@@ -106,7 +106,10 @@ function NumberInput({
   // フォーカス中に ↑↓ を押したら、打っている途中の値から増減する（打った値を捨てて value から
   // 増減しない）。打った値は確定時と同じく範囲に収めてから使う。数として読めない入力なら value から。
   const keyboardBase = () => {
-    const typed = focused ? parseTypedNumber(raw) : null
+    // 打っていない（フォーカス時に入れた値のまま）なら value のまま。読み直すと範囲外の value や
+    // "1e-7" のような表記で、打っていないのに起点が変わる
+    if (!focused || raw === String(value)) return value
+    const typed = parseTypedNumber(raw)
     return typed === null ? value : Math.min(max, Math.max(min, typed))
   }
 

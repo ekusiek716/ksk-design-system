@@ -94,10 +94,19 @@ describe("NumberInput: 打っている途中の ↑↓", () => {
     typeInto(input, "150")
     press(input, "ArrowUp")
     expect(onChange).toHaveBeenLastCalledWith(100)
+  })
+
+  it("打った値が min より小さければ、min に収めてから減らす（min=0 に -20 と打って ↓ → 0）", () => {
+    const { onChange, input } = setup({ min: 0 })
     typeInto(input, "-20")
-    act(() => root.render(<Controlled initial={3} onChange={onChange} min={0} max={100} />))
     press(input, "ArrowDown")
     expect(onChange).toHaveBeenLastCalledWith(0)
+  })
+
+  it("打っていなければ、範囲外の value でも従来どおり value から増減する（ボタンと同じ）", () => {
+    const { onChange, input } = setup({ min: 0 }, -5)
+    press(input, "ArrowUp")
+    expect(onChange).toHaveBeenLastCalledWith(-4)
   })
 
   it("数として読めない入力（abc）なら、従来どおり確定済みの値から増減する", () => {
