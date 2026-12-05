@@ -52,10 +52,16 @@ function ImageGallery({
   const nextLabel = nextLabelProp ?? defaultLabels.imageGalleryNext
   const imageLabel =
     imageLabelProp ?? ((i: number) => formatKskLabel(defaultLabels.imageGalleryImage, { index: i + 1 }))
-  const [active, setActive] = React.useState(0)
+  const [activeState, setActive] = React.useState(0)
+  // images が減っても（写真の削除・別の商品への切り替え等）範囲の外を指さないよう、
+  // 表示中の位置は常に最後の画像までに収める。
+  // 記録している位置もその場で直す（減ったあとに増えても、元の位置へ飛ばない）。
+  const lastIndex = Math.max(0, images.length - 1)
+  if (activeState > lastIndex) setActive(lastIndex)
+  const active = Math.min(activeState, lastIndex)
 
-  const handlePrev = () => setActive((i) => Math.max(0, i - 1))
-  const handleNext = () => setActive((i) => Math.min(images.length - 1, i + 1))
+  const handlePrev = () => setActive((i) => Math.max(0, Math.min(i, lastIndex) - 1))
+  const handleNext = () => setActive((i) => Math.min(lastIndex, i + 1))
 
   // Touch swipe
   const touchStart = React.useRef<number | null>(null)
