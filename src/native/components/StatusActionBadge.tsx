@@ -43,6 +43,7 @@ export function StatusActionBadge({
   asStatus = false,
   style,
   onPress,
+  disabled,
   ...rest
 }: StatusActionBadgeProps) {
   const { theme, scales } = useTheme()
@@ -135,13 +136,18 @@ export function StatusActionBadge({
     )
   }
 
+  // 読み込み中は押下を止める（Web 版の disabled={disabled || loading} と同じ）。止めないと
+  // 再試行・同期の処理中にもう一度押せて、onPress が二重に呼ばれる。syncing は止めない（Web と同じ）。
+  const isDisabled = Boolean(disabled) || loading
+  const a11yState = { busy: loading || state === "syncing", disabled: isDisabled }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy: loading || state === "syncing" }}
+      accessibilityState={a11yState}
       // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）
-      {...webAriaFromState("button", { busy: loading || state === "syncing" })}
+      {...webAriaFromState("button", a11yState)}
+      disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [baseStyle, pressed && { opacity: 0.82 }]}
       {...rest}
