@@ -9,7 +9,8 @@
  * `<TooltipProvider delayDuration={200}>` で指定した表示の遅延が効かず、
  * ホバーした瞬間に出ていた（pawly の filter-bar が該当）。
  * Provider 間で共有される「続けてホバーしたら遅延なしで出す」挙動
- * （skipDelayDuration）も、Tooltip ごとに別の Provider になるため効かなかった。
+ * （skipDelayDuration）も、Tooltip ごとに別の Provider になるため効かなかった
+ * （jsdom では pointerleave の判定が矩形 0 で落ちるため、こちらはテストしない）。
  *
  * ここで固定すること:
  *   1. 外側の TooltipProvider の delayDuration が効く
@@ -98,6 +99,28 @@ describe("Tooltip と外側の TooltipProvider", () => {
       vi.advanceTimersByTime(150)
     })
     expect(isOpen("a")).toBe(true)
+  })
+
+  it("外側に Provider があっても、Tooltip の delayDuration の指定が優先される", () => {
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={200}>
+          <Tooltip delayDuration={50}>
+            <TooltipTrigger>trigger-p</TooltipTrigger>
+            <TooltipContent>content-p</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>,
+      )
+    })
+    hover(trigger("p"))
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
+    expect(isOpen("p")).toBe(false)
+    act(() => {
+      vi.advanceTimersByTime(40)
+    })
+    expect(isOpen("p")).toBe(true)
   })
 
   it("Provider が無い単体の Tooltip は、従来どおり遅延なしで出る", () => {

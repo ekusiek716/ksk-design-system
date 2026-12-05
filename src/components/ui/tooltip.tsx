@@ -19,6 +19,8 @@ function TooltipProvider({ delayDuration = 0, ...props }: React.ComponentProps<t
  * Tooltip は TooltipProvider 無しでも単体で動く（その場合は遅延なしで出る）。
  * 外側に TooltipProvider があればそれを使い、自前の Provider は挟まない。
  * 挟むと内側の Provider が外側の delayDuration / skipDelayDuration を上書きしてしまう。
+ * 判定するのは DS の TooltipProvider だけ。radix-ui の Tooltip.Provider を直接置いても
+ * 外側の Provider とはみなされない（従来どおり自前の Provider を挟む）。
  */
 function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   const hasProvider = React.useContext(TooltipProviderPresenceContext)
