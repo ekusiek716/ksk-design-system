@@ -63,16 +63,18 @@ function BreadcrumbSeparator({ children, className, ...props }: React.ComponentP
 }
 
 /**
- * 注意: 親の span が `aria-hidden="true"`（従来どおり）なので、中の sr-only のテキストは実際には
- * 読み上げられない。文言は将来 aria-hidden を外したときのためのもので、今の挙動は変えていない。
+ * パンくずの省略記号（…）。飾りの点（svg）は読み上げから隠し、`label` の文言を sr-only で読ませる。
+ * メニューを開くボタン（DropdownMenuTrigger 等）の中に置けば、その文言がボタンの名前になる。
+ * 全体を読み上げから隠したいときは `aria-hidden` を渡す。
  *
  * @param label 読み上げ名（sr-only）。省略時は KskLabelsProvider の `breadcrumbEllipsis`（Provider 無しは "その他"。locale="en" で "More"）
  */
 function BreadcrumbEllipsis({ className, label, ...props }: React.ComponentProps<"span"> & { label?: string }) {
   const defaultLabels = useKskLabels()
   return (
-    <span role="presentation" aria-hidden="true" data-slot="breadcrumb-ellipsis" className={cn("flex size-9 items-center justify-center", className)} {...props}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /><circle cx="13" cy="8" r="1" fill="currentColor" /></svg>
+    // 隠すのは飾りの点だけ。外側に aria-hidden を付けると中の sr-only の読み上げ名（label）まで消える
+    <span role="presentation" data-slot="breadcrumb-ellipsis" className={cn("flex size-9 items-center justify-center", className)} {...props}>
+      <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /><circle cx="13" cy="8" r="1" fill="currentColor" /></svg>
       <span className="sr-only">{label ?? defaultLabels.breadcrumbEllipsis}</span>
     </span>
   )
