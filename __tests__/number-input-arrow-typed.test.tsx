@@ -131,4 +131,23 @@ describe("NumberInput: 打っている途中の ↑↓", () => {
     act(() => input.blur())
     expect(onChange).toHaveBeenLastCalledWith(16)
   })
+
+  it("フォーカス中に親が value を変えたら（打っていなければ）、新しい value から増減する", () => {
+    const onChange = vi.fn()
+    act(() => root.render(<NumberInput value={3} onChange={onChange} />))
+    const input = host.querySelector<HTMLInputElement>('[data-slot="number-input"] input')!
+    act(() => input.focus())
+    act(() => root.render(<NumberInput value={10} onChange={onChange} />))
+    press(input, "ArrowUp")
+    expect(onChange).toHaveBeenLastCalledWith(11)
+  })
+
+  it("↑ の後に続けて打ち直した値からも増減する", () => {
+    const { onChange, input } = setup()
+    typeInto(input, "15")
+    press(input, "ArrowUp")
+    typeInto(input, "40")
+    press(input, "ArrowDown")
+    expect(onChange).toHaveBeenLastCalledWith(39)
+  })
 })
