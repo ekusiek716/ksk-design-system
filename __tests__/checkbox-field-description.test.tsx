@@ -1,0 +1,61 @@
+/** @vitest-environment jsdom */
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { CheckboxField } from "../src/components/ui/checkbox-field"
+
+// CheckboxField の description は <Label> の外に描かれ、チェックボックスとも aria-describedby で
+// 結ばれていなかった。読み上げでは「同意する、チェックボックス」だけになり、補足（例: 「規約は〜」）が
+// 一切読まれなかった。error と同じく aria-describedby で結ぶ。
+const host = (ui: React.ReactElement) => {
+  const el = document.createElement("div")
+  el.innerHTML = renderToStaticMarkup(ui)
+  return el
+}
+
+/** aria-describedby が指す要素の文字を、並び順につないだもの。 */
+function description(el: Element) {
+  const ids = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)
+  return ids.map((id) => el.ownerDocument.getElementById(id)?.textContent ?? `<missing ${id}>`).join(" / ")
+}
+
+function mount(ui: React.ReactElement) {
+  const el = host(ui)
+  document.body.appendChild(el)
+  return { el, checkbox: el.querySelector('[role="checkbox"]')!, cleanup: () => el.remove() }
+}
+
+describe("CheckboxField: description を読み上げに結ぶ", () => {
+  it("description をチェックボックスの説明として結ぶ", () => {
+    const { checkbox, cleanup } = mount(<CheckboxField label="同意する" description="規約は設定から読めます" />)
+    expect(description(checkbox)).toBe("規約は設定から読めます")
+    cleanup()
+  })
+
+  it("error と description の両方があるときは、エラー → 説明の順に結ぶ", () => {
+    const { checkbox, cleanup } = mount(
+      <CheckboxField label="同意する" description="規約は設定から読めます" error="同意が必要です" />,
+    )
+    expect(description(checkbox)).toBe("同意が必要です / 規約は設定から読めます")
+    expect(checkbox.getAttribute("aria-invalid")).toBe("true")
+    cleanup()
+  })
+
+  it("呼び出し側の aria-describedby を捨てずに後ろへつなぐ", () => {
+    const { checkbox, cleanup } = mount(
+      <>
+        <p id="extra">外の補足</p>
+        <CheckboxField label="同意する" error="同意が必要です" aria-describedby="extra" />
+      </>,
+    )
+    expect(description(checkbox)).toBe("同意が必要です / 外の補足")
+    cleanup()
+  })
+
+  it("description も error も無ければ aria-describedby を付けない", () => {
+    const { checkbox, cleanup } = mount(<CheckboxField label="同意する" />)
+    expect(checkbox.hasAttribute("aria-describedby")).toBe(false)
+    cleanup()
+  })
+})

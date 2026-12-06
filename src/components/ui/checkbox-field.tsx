@@ -32,11 +32,15 @@ function CheckboxField({
   error,
   className,
   id,
+  "aria-describedby": ariaDescribedby,
   ...props
 }: CheckboxFieldProps) {
   const generatedId = React.useId()
   const fieldId = id ?? generatedId
   const errorId = error ? `${fieldId}-error` : undefined
+  const descriptionId = description ? `${fieldId}-description` : undefined
+  // ラベルの外に描く説明・エラーは、結ばないと読み上げに出ない。エラー → 説明 → 呼び出し側の順に結ぶ
+  const describedBy = [errorId, descriptionId, ariaDescribedby].filter(Boolean).join(" ") || undefined
 
   return (
     <div data-slot="checkbox-field" className={cn("flex flex-col gap-1.5", className)}>
@@ -45,8 +49,8 @@ function CheckboxField({
           id={fieldId}
           className="mt-0.5"
           aria-invalid={!!error || undefined}
-          aria-describedby={errorId}
           {...props}
+          aria-describedby={describedBy}
         />
         <div className={cn("flex flex-col gap-0.5", props.disabled && "opacity-60")}>
           <Label
@@ -56,7 +60,7 @@ function CheckboxField({
             {label}
           </Label>
           {description && (
-            <span className="typo-body-xs text-[var(--Text-Medium-Emphasis)]">
+            <span id={descriptionId} className="typo-body-xs text-[var(--Text-Medium-Emphasis)]">
               {description}
             </span>
           )}
