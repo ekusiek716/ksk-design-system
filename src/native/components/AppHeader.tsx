@@ -39,6 +39,10 @@ export function AppHeader({
       <Pressable
         onPress={onBack}
         hitSlop={8}
+        // 「‹」の記号だけでは読み上げで意味が伝わらないため、role と名前を部品が持つ。
+        // 「戻る」は Breadcrumb の backLabel の既定・Web の NavigationBar の既定文言と同じ語。
+        accessibilityRole="button"
+        accessibilityLabel="戻る"
         style={({ pressed }) => ({
           padding: scales.spacing.scale[1],
           borderRadius: scales.borderRadius.md,
