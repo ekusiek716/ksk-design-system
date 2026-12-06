@@ -35,6 +35,9 @@ export function Breadcrumb({ title, onBack, backLabel = "戻る", rightSlot }: B
           <Pressable
             onPress={onBack}
             hitSlop={8}
+            // 名前は backLabel だけにして、飾りの「‹」を読ませない
+            accessibilityRole="button"
+            accessibilityLabel={backLabel}
             style={({ pressed }) => ({
               padding: scales.spacing.scale[1],
               borderRadius: scales.borderRadius.md,
