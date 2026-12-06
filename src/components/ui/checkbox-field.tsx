@@ -38,7 +38,10 @@ function CheckboxField({
   const generatedId = React.useId()
   const fieldId = id ?? generatedId
   const errorId = error ? `${fieldId}-error` : undefined
-  const descriptionId = description ? `${fieldId}-description` : undefined
+  // `{description && …}` だと description={0} のとき「0」が説明の span の外に素で描かれ、
+  // 読み上げにも結ばれなかった。React が何も描かない値（null / undefined / 真偽値 / ""）だけを「無し」とする
+  const hasDescription = description != null && typeof description !== "boolean" && description !== ""
+  const descriptionId = hasDescription ? `${fieldId}-description` : undefined
   // ラベルの外に描く説明・エラーは、結ばないと読み上げに出ない。エラー → 説明 → 呼び出し側の順に結ぶ
   const describedBy = [errorId, descriptionId, ariaDescribedby].filter(Boolean).join(" ") || undefined
 
@@ -59,7 +62,7 @@ function CheckboxField({
           >
             {label}
           </Label>
-          {description && (
+          {hasDescription && (
             <span id={descriptionId} className="typo-body-xs text-[var(--Text-Medium-Emphasis)]">
               {description}
             </span>
