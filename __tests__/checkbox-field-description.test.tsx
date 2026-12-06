@@ -77,3 +77,25 @@ describe("CheckboxField: description を読み上げに結ぶ", () => {
     cleanup()
   })
 })
+
+describe("CheckboxField: description={0}", () => {
+  it("0 を説明の span の中に描き、チェックボックスの説明として結ぶ（素の「0」を外に出さない）", () => {
+    const { el, checkbox } = mount(<CheckboxField label="同意する" description={0} />)
+    expect(description(checkbox)).toBe("0")
+    const field = el.querySelector('[data-slot="checkbox-field"]')!
+    // 説明の span 以外に「0」というテキストノードが無い
+    const stray = Array.from(field.querySelectorAll("*"))
+      .flatMap((node) => Array.from(node.childNodes))
+      .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent === "0" && !(n.parentElement?.id ?? "").endsWith("-description"))
+    expect(stray).toEqual([])
+  })
+
+  it("真偽値 / 空文字は説明なし扱い（span も aria-describedby も出さない）", () => {
+    for (const value of [false, true, ""] as const) {
+      const { el, checkbox } = mount(<CheckboxField label="同意する" description={value} />)
+      expect(checkbox.hasAttribute("aria-describedby")).toBe(false)
+      expect(el.querySelector('[id$="-description"]')).toBeNull()
+      document.body.innerHTML = ""
+    }
+  })
+})
