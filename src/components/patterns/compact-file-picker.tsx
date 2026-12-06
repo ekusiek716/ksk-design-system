@@ -138,8 +138,29 @@ function ImageAttachmentPicker({
     removeLabelProp ??
     ((image: ImageAttachment) =>
       formatKskLabel(defaultLabels.imageAttachmentRemove, { name: image.name ?? defaultLabels.imageAttachmentLabel }))
+
+  // 削除ボタンを押すとそのボタンごと画像が消え、フォーカスが body へ落ちる。押したボタンに
+  // フォーカスがあったときだけ位置を覚え、画像が減った後にフォーカスが落ちていたら、
+  // 同じ位置（無ければ最後）の削除ボタン、画像が無くなったら「画像を追加」ボタンへ移す。
+  // 位置を id にする使い方では同じボタンが次の画像に引き継がれてフォーカスが残るので、動かさない。
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const pendingFocusIndexRef = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    const index = pendingFocusIndexRef.current
+    if (index === null) return
+    pendingFocusIndexRef.current = null
+    const rootEl = rootRef.current
+    const active = rootEl?.ownerDocument.activeElement
+    if (!rootEl || (active && active !== rootEl.ownerDocument.body)) return
+    const removeButtons = rootEl.querySelectorAll<HTMLButtonElement>('[data-image-attachment-remove=""]')
+    const target =
+      removeButtons[Math.min(index, removeButtons.length - 1)] ??
+      rootEl.querySelector<HTMLButtonElement>('[data-slot="compact-file-picker"] [data-slot="button"]')
+    target?.focus()
+  }, [images])
+
   return (
-    <div data-slot="image-attachment-picker" className={cn("flex flex-col gap-3", className)}>
+    <div ref={rootRef} data-slot="image-attachment-picker" className={cn("flex flex-col gap-3", className)}>
       <CompactFilePicker
         {...props}
         accept={accept}
@@ -157,7 +178,7 @@ function ImageAttachmentPicker({
               : "flex flex-col gap-2"
           )}
         >
-          {images.map((image) => (
+          {images.map((image, index) => (
             <li
               key={image.id}
               className={cn(
@@ -184,10 +205,15 @@ function ImageAttachmentPicker({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={removeLabel(image)}
+                  data-image-attachment-remove=""
                   className={cn(
                     previewVariant === "grid" && "absolute right-1 top-1 bg-[var(--Surface-Primary)]"
                   )}
-                  onClick={() => onRemove(image.id)}
+                  onClick={(event) => {
+                    const button = event.currentTarget
+                    pendingFocusIndexRef.current = button.ownerDocument.activeElement === button ? index : null
+                    onRemove(image.id)
+                  }}
                 >
                   <CloseCircle size={16} aria-hidden />
                 </Button>
