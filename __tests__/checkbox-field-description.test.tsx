@@ -90,8 +90,8 @@ describe("CheckboxField: description={0}", () => {
     expect(stray).toEqual([])
   })
 
-  it("false / 空文字は説明なし扱い（span も aria-describedby も出さない）", () => {
-    for (const value of [false, ""] as const) {
+  it("真偽値 / 空文字は説明なし扱い（span も aria-describedby も出さない）", () => {
+    for (const value of [false, true, ""] as const) {
       const { el, checkbox } = mount(<CheckboxField label="同意する" description={value} />)
       expect(checkbox.hasAttribute("aria-describedby")).toBe(false)
       expect(el.querySelector('[id$="-description"]')).toBeNull()
