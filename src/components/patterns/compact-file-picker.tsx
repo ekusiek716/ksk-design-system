@@ -138,8 +138,38 @@ function ImageAttachmentPicker({
     removeLabelProp ??
     ((image: ImageAttachment) =>
       formatKskLabel(defaultLabels.imageAttachmentRemove, { name: image.name ?? defaultLabels.imageAttachmentLabel }))
+
+  // 削除ボタンを押すとそのボタンごと画像が消え、フォーカスが body へ落ちる。押したボタンに
+  // フォーカスがあったときだけ、そのボタンと位置を覚えておく。画像が変わるたびに次のように判定する。
+  // - ボタンが外れた（＝画像が消えた）: フォーカスが body に落ちていれば、同じ位置（無ければ最後）の
+  //   削除ボタン、画像が無くなったら「画像を追加」ボタンへ移す
+  // - ボタンが残りフォーカスも持ったまま: 画像が減っていれば、位置を id にする使い方で同じボタンが
+  //   次の画像に引き継がれた（フォーカスは残っている）ので終わる。減っていなければ非同期で消すのを待つ
+  // - ボタンは残ったがフォーカスが他へ移った: 利用者の操作を優先して終わる
+  // 描画前に移すため layout effect にする（body にフォーカスがある 1 フレームを読み上げに見せない）。
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const pendingFocusRef = React.useRef<{ button: HTMLButtonElement; index: number; count: number } | null>(null)
+  React.useLayoutEffect(() => {
+    const pending = pendingFocusRef.current
+    const rootEl = rootRef.current
+    if (!pending || !rootEl) return
+    if (pending.button.isConnected) {
+      if (!pending.button.matches(":focus") || images.length < pending.count) pendingFocusRef.current = null
+      return
+    }
+    pendingFocusRef.current = null
+    const active = rootEl.ownerDocument.activeElement
+    if (active && active !== rootEl.ownerDocument.body) return
+    const removeButtons = rootEl.querySelectorAll<HTMLButtonElement>('[data-image-attachment-remove=""]')
+    const target =
+      removeButtons[Math.min(pending.index, removeButtons.length - 1)] ??
+      rootEl.querySelector<HTMLButtonElement>('[data-slot="compact-file-picker"] [data-slot="button"]')
+    // 「画像を追加」が押せない状態（loading / disabled）なら移し先が無く、body のままになる
+    target?.focus()
+  }, [images])
+
   return (
-    <div data-slot="image-attachment-picker" className={cn("flex flex-col gap-3", className)}>
+    <div ref={rootRef} data-slot="image-attachment-picker" className={cn("flex flex-col gap-3", className)}>
       <CompactFilePicker
         {...props}
         accept={accept}
@@ -157,7 +187,7 @@ function ImageAttachmentPicker({
               : "flex flex-col gap-2"
           )}
         >
-          {images.map((image) => (
+          {images.map((image, index) => (
             <li
               key={image.id}
               className={cn(
@@ -184,10 +214,18 @@ function ImageAttachmentPicker({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={removeLabel(image)}
+                  data-image-attachment-remove=""
                   className={cn(
                     previewVariant === "grid" && "absolute right-1 top-1 bg-[var(--Surface-Primary)]"
                   )}
-                  onClick={() => onRemove(image.id)}
+                  onClick={(event) => {
+                    const button = event.currentTarget
+                    // マウスで押してもフォーカスが入らないブラウザ（Safari）では何も覚えない
+                    pendingFocusRef.current = button.matches(":focus")
+                      ? { button, index, count: images.length }
+                      : null
+                    onRemove(image.id)
+                  }}
                 >
                   <CloseCircle size={16} aria-hidden />
                 </Button>
