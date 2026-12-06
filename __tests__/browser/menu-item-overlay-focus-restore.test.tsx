@@ -230,8 +230,11 @@ describe("メニューの項目から開いたオーバーレイを閉じたと�
     await mount(<Swap />)
     await wait(50)
     const trigger = await openFromKebab("pointer")
-    await userEvent.click(await page.getByRole("button", { name: "切り替え" }).element())
+    const swapButton = await page.getByRole("button", { name: "切り替え" }).element()
+    await userEvent.click(swapButton)
     await wait(200)
+    // Content が実際に付け替わった（古い Content の中身が DOM から外れた）
+    expect(swapButton.isConnected).toBe(false)
     await closeOverlay("pointer")
     await waitUntilGone("[role='dialog']")
     expect(document.activeElement).toBe(trigger)
