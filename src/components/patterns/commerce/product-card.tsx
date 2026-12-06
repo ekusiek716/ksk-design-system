@@ -258,7 +258,7 @@ function ProductCard({
               {ranking}
             </span>
           )}
-          <div className="absolute inset-x-1 bottom-1 z-[3] flex flex-wrap gap-1">
+          <div data-slot="product-card-tags" className="absolute inset-x-1 bottom-1 z-[3] flex flex-wrap gap-1">
             {discountPercent && (
               <TagBadge label={`${discountPercent}%OFF`} variant="caution" />
             )}

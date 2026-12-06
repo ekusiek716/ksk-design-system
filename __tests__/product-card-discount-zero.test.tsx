@@ -33,8 +33,7 @@ function render(ui: React.ReactElement) {
 
 /** 画像枠の中のタグの並び（割引率・tags を置く行） */
 function tagRow(): HTMLElement {
-  const img = container.querySelector("img")
-  const row = img?.parentElement?.querySelector<HTMLElement>(".bottom-1")
+  const row = container.querySelector<HTMLElement>('[data-slot="product-card-tags"]')
   if (!row) throw new Error("タグの並びが見つからない")
   return row
 }
@@ -58,9 +57,11 @@ describe("ProductCard の割引率のタグ", () => {
     expect(tagRow().textContent).toBe("20%OFF")
   })
 
-  it("0.5% 以上で 1% に丸まるときは「1%OFF」を出す", () => {
-    render(<ProductCard name="商品" imageUrl="/a.png" price={995} originalPrice={1000} />)
+  it("1% の割引は「1%OFF」、0.4% の割引はタグなし", () => {
+    render(<ProductCard name="商品" imageUrl="/a.png" price={990} originalPrice={1000} />)
     expect(tagRow().textContent).toBe("1%OFF")
+    render(<ProductCard name="商品" imageUrl="/a.png" price={996} originalPrice={1000} />)
+    expect(tagRow().textContent).toBe("")
   })
 
   it("割引なし（元値なし・元値が売値以下）はタグを出さない", () => {
