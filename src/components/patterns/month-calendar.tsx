@@ -220,6 +220,7 @@ function MonthCalendar({
   // 動けなかったとき（月の端で onMonthChange が無い・Home で同じ日）に予約を残すと、後で外のボタンが
   // 選択日を変えた瞬間にセルへフォーカスを奪っていた。タブストップが変わったときは次のように判定する。
   // - フォーカスが grid の外（body 以外）へ移っている: 利用者の操作を優先し、予約を消して何もしない
+  //   （body へ移る外のクリックは、grid の onBlur で先に消している）
   // - month 表示で月の端から出て、親がまだ月を変えていない（非同期）: 待つ
   // - それ以外: 予約を消し、今のタブストップへ移す（親が月と同時に選択日を別の日へ変えたときも、
   //   消えるセルから body へ落とさずに選択日のセルへ移す）
@@ -235,7 +236,7 @@ function MonthCalendar({
       return
     }
     // month 表示のタブストップは常に表示中の月の中なので、"YYYY-MM" が違う間はまだ月が変わっていない
-    if (pending.key !== activeKey && pending.waitsForMonth && pending.key.slice(0, 7) !== activeKey.slice(0, 7)) return
+    if (pending.waitsForMonth && pending.key.slice(0, 7) !== activeKey.slice(0, 7)) return
     pendingFocusRef.current = null
     grid.querySelector<HTMLElement>(`[data-date="${activeKey}"]`)?.focus()
   }, [activeKey])
@@ -342,6 +343,16 @@ function MonthCalendar({
       data-slot="month-calendar"
       className={cn("w-full", className)}
       {...props}
+      onBlur={(event) => {
+        // 利用者が grid の外へ離れたら予約を捨てる。Safari / macOS の Firefox はボタンを押しても
+        // ボタンにフォーカスを渡さず body になるので、タブストップが変わった時点の判定だけでは
+        // 「外を押した」と「消えたセルから落ちた」を区別できない。離れたときはセルがまだ DOM にある
+        const next = event.relatedTarget
+        if (event.target.isConnected && !(next instanceof Node && event.currentTarget.contains(next))) {
+          pendingFocusRef.current = null
+        }
+        props.onBlur?.(event)
+      }}
     >
       <div role="row" className="grid grid-cols-7 border-b border-[var(--Border-Low-Emphasis)]">
         {weekdayLabels.map((label, i) => {

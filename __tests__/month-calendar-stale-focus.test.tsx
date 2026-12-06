@@ -209,5 +209,59 @@ describe("MonthCalendar: 動けなかったキー操作の後に、外のボタ�
       expect(document.activeElement).toBe(next)
     },
   )
+
+  it.each([
+    ["今日 = 31 日", "2026-10-31"],
+    ["今日 = 16 日（無視したキー操作でタブストップが戻る）", "2026-10-16"],
+  ])(
+    "Safari のように外のボタンを押してもフォーカスが body になる環境でも、無視された後の予約で奪わない（%s）",
+    (_label, today) => {
+      function Ignore() {
+        const [month, setMonth] = React.useState("2026-10")
+        const [selected, setSelected] = React.useState<string | undefined>(undefined)
+        return (
+          <>
+            <button type="button" id="next" onClick={() => { setMonth("2026-11"); setSelected("2026-11-01") }}>
+              次の月
+            </button>
+            <MonthCalendar month={month} today={today} events={[]} selectedDate={selected} onSelectDay={setSelected} onMonthChange={() => {}} />
+          </>
+        )
+      }
+      act(() => root.render(<Ignore />))
+      act(() => cell("2026-10-31").focus())
+      key(cell("2026-10-31"), "ArrowRight") // 月の端。親は無視する
+      // マウスで外を押す: Safari はボタンにフォーカスを渡さず、セルのフォーカスが外れて body になる
+      act(() => (document.activeElement as HTMLElement).blur())
+      expect(document.activeElement).toBe(document.body)
+      act(() => host.querySelector<HTMLButtonElement>("#next")!.click())
+      expect(cell("2026-11-01").getAttribute("aria-selected")).toBe("true")
+      expect(document.activeElement).toBe(document.body)
+    },
+  )
+
+  it("無視された後にマウスで別のセルを押しても、grid の中の移動では予約を捨てず、外へ離れたら捨てる", () => {
+    function Ignore() {
+      const [month, setMonth] = React.useState("2026-10")
+      const [selected, setSelected] = React.useState<string | undefined>(undefined)
+      return (
+        <>
+          <button type="button" id="today" onClick={() => { setMonth("2026-11"); setSelected("2026-11-20") }}>
+            今日へ
+          </button>
+          <MonthCalendar month={month} today="2026-10-31" events={[]} selectedDate={selected} onSelectDay={setSelected} onMonthChange={() => {}} />
+        </>
+      )
+    }
+    act(() => root.render(<Ignore />))
+    act(() => cell("2026-10-31").focus())
+    key(cell("2026-10-31"), "ArrowRight")
+    act(() => cell("2026-10-20").focus())
+    act(() => cell("2026-10-20").click())
+    expect(document.activeElement).toBe(cell("2026-10-20"))
+    act(() => (document.activeElement as HTMLElement).blur())
+    act(() => host.querySelector<HTMLButtonElement>("#today")!.click())
+    expect(document.activeElement).toBe(document.body)
+  })
 })
 
