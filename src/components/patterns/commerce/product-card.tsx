@@ -124,10 +124,11 @@ function ProductCard({
   const defaultLabels = useKskLabels()
   const cartButtonLabel = cartButtonLabelProp ?? defaultLabels.productCardAddToCart
   const favoriteLabel = isFavorite ? defaultLabels.productCardFavoriteRemove : defaultLabels.productCardFavoriteAdd
-  // 割引率の計算
+  // 割引率の計算。0.5% 未満の割引（例: 1000 円 → 998 円）は丸めると 0 になる。
+  // 下の `{discountPercent && ...}` は数値の 0 を「0」の文字として描くので、0 はタグなし（null）に寄せる
   const discountPercent =
     originalPrice && originalPrice > price
-      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      ? Math.round(((originalPrice - price) / originalPrice) * 100) || null
       : null
 
   // カード全体のリンクまたはクリックエリア（stretched-link パターン）
