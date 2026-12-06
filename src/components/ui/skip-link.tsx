@@ -3,6 +3,11 @@ import { cn } from "@/lib/utils"
 import { useKskLabels } from "./ksk-labels"
 
 interface SkipLinkProps extends Omit<React.ComponentProps<"a">, "href"> {
+  /**
+   * 移動先（本文の landmark）の id。移動先は `tabIndex={-1}` の main を推奨。
+   * フォーカスできない要素（tabindex の無い div 等）でも、押したときだけ一時的に
+   * tabindex="-1" を付けてフォーカスを移す（フォーカスが外れたら外す）。
+   */
   targetId: string
   label?: string
 }
@@ -25,6 +30,19 @@ function SkipLink({
     if (!target) return
 
     event.preventDefault()
+    // 移動先がフォーカスできない要素（tabindex の無い div / main 等）だと focus() が効かず、
+    // 既定のリンク移動も止めているため、フォーカスがスキップリンクに残ってしまう。
+    // そのときだけ tabindex="-1" を付けてフォーカスし、外れたら付けた tabindex を外す。
+    if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1")
+      target.addEventListener(
+        "blur",
+        () => {
+          if (target.getAttribute("tabindex") === "-1") target.removeAttribute("tabindex")
+        },
+        { once: true },
+      )
+    }
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: "start" })
     window.history.replaceState(null, "", `#${encodeURIComponent(targetId)}`)
