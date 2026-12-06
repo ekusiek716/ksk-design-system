@@ -1252,7 +1252,8 @@
       "accessibility": [
         "aria-describedby 自動付与",
         "aria-invalid でエラー状態",
-        "FormLabel と FormControl が htmlFor/id で自動紐付け"
+        "FormLabel と FormControl が htmlFor/id で自動紐付け",
+        "FormLabel required は「*」を aria-hidden で描き、同じ FormItem の中の Input / Textarea（とそれを描く部品）が aria-required=true を自分に付ける（呼び出し側の aria-required / required が優先。Checkbox・Select 等の button には付かない）"
       ],
       "rules": [
         "useForm() の戻り値を Form に展開して渡す",

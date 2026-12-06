@@ -19,6 +19,11 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { FormFieldRequiredContext } from "@/lib/form-field-required-context"
+
+// SSR で useLayoutEffect の警告を出さないため（alert-dialog / sheet と同じ）
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
 /**
  * Form — react-hook-form 統合フォームラッパー
@@ -105,6 +110,11 @@ const useFormField = () => {
 
 type FormItemContextValue = {
   id: string
+  /**
+   * FormLabel の required を FormItem へ知らせる（内部用）。FormLabel と FormControl は兄弟なので、
+   * FormItem が受け取り、中の Input / Textarea へ FormFieldRequiredContext で渡す。
+   */
+  setLabelRequired?: (required: boolean) => void
 }
 
 const FormItemContext = React.createContext<FormItemContextValue>(
@@ -113,14 +123,23 @@ const FormItemContext = React.createContext<FormItemContextValue>(
 
 function FormItem({ className, ...props }: React.ComponentProps<"div">) {
   const id = React.useId()
+  // FormLabel required は「*」を aria-hidden で描くだけなので、そのままでは入力欄に必須が伝わらない。
+  // 中の Input / Textarea（とそれを描く部品）が aria-required="true" を自分に付ける（patterns の
+  // FormField と同じ仕組み。FormFieldRequiredContext の JSDoc）。FormControl の Slot で子へ注入しないのは、
+  // Checkbox・Select のトリガー等の button に付くと aria-required を持てない要素になるため。
+  // 外側の required が内側へ漏れないよう、required でないときも false を渡す。
+  const [labelRequired, setLabelRequired] = React.useState(false)
+  const itemContext = React.useMemo(() => ({ id, setLabelRequired }), [id])
 
   return (
-    <FormItemContext.Provider value={{ id }}>
-      <div
-        data-slot="form-item"
-        className={cn("grid gap-2", className)}
-        {...props}
-      />
+    <FormItemContext.Provider value={itemContext}>
+      <FormFieldRequiredContext.Provider value={labelRequired}>
+        <div
+          data-slot="form-item"
+          className={cn("grid gap-2", className)}
+          {...props}
+        />
+      </FormFieldRequiredContext.Provider>
     </FormItemContext.Provider>
   )
 }
@@ -132,6 +151,13 @@ function FormLabel({
   ...props
 }: React.ComponentProps<typeof LabelPrimitive.Root> & { required?: boolean }) {
   const { error, formItemId } = useFormField()
+  const { setLabelRequired } = React.useContext(FormItemContext)
+
+  useIsomorphicLayoutEffect(() => {
+    if (!setLabelRequired) return
+    setLabelRequired(required === true)
+    return () => setLabelRequired(false)
+  }, [required, setLabelRequired])
 
   return (
     <Label
