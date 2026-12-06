@@ -29,7 +29,7 @@ export function FileUpload({
   // description は hint にせず名前へ続ける: react-native-web は accessibilityHint を DOM に出さず、
   // aria-label を持つ button の中の文字も読まれないため、hint だと Web で「最大10MB」等の補足が消える
   const a11yState = { disabled: disabled || undefined }
-  const a11yLabel = description ? `${title}、${description}` : title
+  const a11yLabel = [title, description].filter(Boolean).join("、")
   return (
     <Pressable
       onPress={onPress}

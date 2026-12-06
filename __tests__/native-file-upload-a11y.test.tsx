@@ -8,7 +8,7 @@
  * - 名前が中の文字の連結になり、飾りの絵文字「📤」まで読まれる（iOS では「送信トレイ」等）
  * - Web ビルド（react-native-web）では、無効でも aria-disabled が出ない
  *   （react-native-web 0.21 は disabled / accessibilityState を aria-* に変換しない。issue #808）
- * DS の他のタッチ領域（CheckboxCard・StatusActionBadge）と同じく、role="button"・名前・無効の状態を
+ * DS の他の押せる部品（StatusActionBadge 等）と同じく、role="button"・名前・無効の状態を
  * 部品が持ち、絵文字は読み上げから外す。名前は「title、description」。description を hint にしないのは、
  * react-native-web が accessibilityHint を DOM に出さず、aria-label を持つ button の中の文字も読まれないため
  * （hint だと Web で補足が消える）。
