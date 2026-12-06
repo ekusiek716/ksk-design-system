@@ -503,6 +503,9 @@
 @source inline("forced-colors:data-[state=active]:text-[HighlightText]");
 @source inline("forced-colors:data-[state=checked]:bg-[Highlight]");
 @source inline("forced-colors:data-[state=checked]:text-[HighlightText]");
+@source inline("forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:-outline-offset-2");
+@source inline("forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:outline-2");
+@source inline("forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:outline-solid");
 @source inline("from-[var(--Brand-Primary)]");
 @source inline("gap-0");
 @source inline("gap-0.5");
@@ -599,6 +602,9 @@
 @source inline("h-screen");
 @source inline("has-[:focus-visible]:bg-[var(--Surface-Tertiary)]");
 @source inline("has-[:focus-visible]:bg-transparent");
+@source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[3px]");
+@source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[var(--Focus-High-Emphasis)]");
+@source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-inset");
 @source inline("has-[>[data-slot=card-overlay]:active]:scale-[0.98]");
 @source inline("has-[>[data-slot=card-overlay]:hover]:bg-[var(--Surface-Secondary)]");
 @source inline("has-[input[aria-invalid=true]]:border-[var(--Border-Caution)]");

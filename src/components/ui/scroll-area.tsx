@@ -2,13 +2,36 @@ import * as React from "react"
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 
+/**
+ * ScrollArea — 独自のスクロールバーを持つスクロール領域（Radix ScrollArea）。
+ *
+ * スクロールする要素（viewport）は Tab で止まり、矢印キーでスクロールできる。
+ * キーボードでフォーカスしたときのリングは Root の `::after` に描くので、
+ * className に `after:` のクラス（下端のぼかし等）を渡さないこと（リングと同じ疑似要素を取り合う）。
+ */
 function ScrollArea({ className, children, ...props }: React.ComponentProps<typeof ScrollAreaPrimitive.Root>) {
   return (
-    <ScrollAreaPrimitive.Root data-slot="scroll-area" className={cn("relative overflow-hidden", className)} {...props}>
+    <ScrollAreaPrimitive.Root
+      data-slot="scroll-area"
+      className={cn(
+        "relative overflow-hidden",
+        // フォーカスリングは Root の内側に重ねた疑似要素（::after）に描く。viewport は Root と
+        // 同じ大きさで、viewport 自身の外側のリング・forced-colors の outline は Root の
+        // overflow-hidden に全部切り取られて見えていなかった。viewport の内側（ring-inset）に
+        // 描くと、背景のある子（表・sticky の見出し等）に覆われる。疑似要素は子より前面に出て、
+        // pointer-events-none なのでスクロール・クリックを妨げない
+        "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:content-['']",
+        "has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[3px] has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-inset has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[var(--Focus-High-Emphasis)]",
+        // forced-colors では box-shadow（ring）が描かれないので、内側に向けた outline を出す（OS がシステム色に置き換える）
+        "forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:outline-2 forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:outline-solid forced-colors:has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:-outline-offset-2",
+        className
+      )}
+      {...props}
+    >
       {/* 実際にスクロールする要素はここ。キーボードでフォーカス・矢印キー操作
-          できるようにする（axe: scrollable-region-focusable）。 */}
+          できるようにする（axe: scrollable-region-focusable）。フォーカスの表示は上の Root の ::after */}
       <ScrollAreaPrimitive.Viewport
-        className="size-full rounded-[inherit] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]"
+        className="size-full rounded-[inherit] focus-visible:outline-hidden"
         tabIndex={0}
       >
         {children}
