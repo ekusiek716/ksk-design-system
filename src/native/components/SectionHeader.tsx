@@ -44,6 +44,9 @@ export function SectionHeader({ title, description, action, variant = "default" 
         <Pressable
           onPress={action.onPress}
           hitSlop={8}
+          // 名前は action.label だけにして、飾りの「›」を読ませない
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
           style={({ pressed }) => ({
             paddingVertical: scales.spacing.scale[1],
             paddingHorizontal: scales.spacing.scale[2],
