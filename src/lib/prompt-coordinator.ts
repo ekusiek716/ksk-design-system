@@ -137,9 +137,11 @@ export function PromptCoordinatorProvider({
     activeId: null,
   })
   const sequenceRef = React.useRef(0)
-  // 確定済みの state。remove が「表示中のものを閉じたか」を判定するのに使う
+  // 確定済みの state。remove が「表示中のものを閉じたか」を判定するのに使う。
+  // layout effect で写す: 子の passive effect（「順番が来たが出すものが無いので返す」等の
+  // release）より先に走らせないと、表示に切り替わった commit の中の release を取りこぼす。
   const committedStateRef = React.useRef(state)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     committedStateRef.current = state
   }, [state])
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)

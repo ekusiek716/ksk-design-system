@@ -9,7 +9,11 @@
  * 出ていた。閉じたダイアログの退場アニメーションと次のダイアログが重なる（ninshin-todo は
  * 招待・通知・コーチマーク・データ統合のシートをこの仕組みで順番に出している）。
  *
- * 直し方: 昇格のタイマーが既に待っているときは、request・抑制の解除で短くしない。
+ * 直し方:
+ * - 昇格のタイマーが既に待っているときは、request・抑制の解除で短くしない
+ * - 間隔を空けるのは「表示中のものを閉じたとき」だけにする。表示していない id の取り消し
+ *   （usePromptSlot はアンマウント時に必ず cancel する）で間隔のタイマーを張ると、上の直しと
+ *   合わさって直後の request が理由なく待たされるため（下の退行防止のテスト）
  */
 import * as React from "react"
 import { act } from "react"
@@ -152,6 +156,38 @@ describe("PromptCoordinator の表示間隔（gapMs）", () => {
     act(() => vi.advanceTimersByTime(1))
     expect(status("b")).toBe("queued")
     act(() => vi.advanceTimersByTime(299))
+    expect(status("b")).toBe("active")
+  })
+
+  it("順番が来た直後に子の effect で release しても（出すものが無いので返す）、次は gapMs 待つ", () => {
+    function SkipWhenActive({ id, priority }: { id: string; priority: number }) {
+      const slot = usePromptSlot(id, { priority })
+      const { active, release } = slot
+      React.useEffect(() => {
+        slots[id] = slot
+      })
+      React.useEffect(() => {
+        if (active) release()
+      }, [active, release])
+      return <span data-prompt={id} data-status={slot.status} />
+    }
+    act(() => {
+      root.render(
+        <PromptCoordinatorProvider gapMs={400}>
+          <SkipWhenActive id="a" priority={50} />
+          <Slot id="b" priority={30} />
+        </PromptCoordinatorProvider>,
+      )
+    })
+    act(() => {
+      slots.a.request()
+      slots.b.request()
+    })
+    act(() => vi.advanceTimersByTime(0))
+    act(() => vi.advanceTimersByTime(1))
+    expect(status("a")).toBe("idle")
+    expect(status("b")).toBe("queued")
+    act(() => vi.advanceTimersByTime(399))
     expect(status("b")).toBe("active")
   })
 
