@@ -25,6 +25,8 @@ export function PriceDisplay({
   const { theme, scales } = useTheme()
   const hasDiscount = typeof originalPrice === "number" && originalPrice > price
   const discountPct = hasDiscount ? Math.round((1 - price / originalPrice!) * 100) : 0
+  // 差が 0.5% 未満（例: 1000 円 → 998 円）は丸めると 0 になる。「0% OFF」は出さず、元値の取り消し線だけ残す
+  const showDiscountPct = hasDiscount && discountPct > 0
 
   const main =
     size === "lg" ? resolveTypo("heading.2xl") : size === "sm" ? resolveTypo("label.md") : resolveTypo("heading.lg")
@@ -39,7 +41,7 @@ export function PriceDisplay({
           flexWrap: "wrap",
         }}
       >
-        {hasDiscount && (
+        {showDiscountPct && (
           <RNText
             style={[
               resolveTypo("label.md"),
