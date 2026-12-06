@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { getActiveElement } from "@/lib/active-element"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { formatKskLabel, useKskLabels } from "../ui/ksk-labels"
 
@@ -87,6 +88,7 @@ const SIZE_CLASS: Record<FilterPillSize, string> = {
  * a11y:
  *   トリガーは `aria-expanded` / `aria-haspopup="dialog"` を部品側で持つ。
  *   クリアボタンには常に `aria-label`（既定 `{label}をクリア`）が付く。
+ *   クリアするとクリアボタンが消えるので、そのとき × にフォーカスがあればトリガーへ移す。
  *   タップ領域は sm でも 32px 高 + 44px 幅相当の padding を確保する。
  *
  * @example
@@ -126,18 +128,22 @@ function FilterPill({
   const restoreFocusAfterClearRef = React.useRef(false)
   const setClearButton = React.useCallback((node: HTMLButtonElement | null) => {
     if (node) {
+      // 付き直り（Activity / Suspense で隠れて戻る等）で、前の外れ方の印を持ち越さない
       clearButtonRef.current = node
+      restoreFocusAfterClearRef.current = false
       return
     }
     const prev = clearButtonRef.current
     clearButtonRef.current = null
-    if (prev != null && document.activeElement === prev) restoreFocusAfterClearRef.current = true
+    if (prev != null && getActiveElement(prev) === prev) restoreFocusAfterClearRef.current = true
   }, [])
   useIsomorphicLayoutEffect(() => {
     if (showClear || !restoreFocusAfterClearRef.current) return
     restoreFocusAfterClearRef.current = false
-    const active = document.activeElement
-    if (active == null || active === document.body) triggerRef.current?.focus()
+    const active = getActiveElement()
+    if (active == null || active === document.body || active === document.documentElement) {
+      triggerRef.current?.focus()
+    }
   }, [showClear])
 
   return (

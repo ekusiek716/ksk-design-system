@@ -6,7 +6,7 @@
  * クリアした後は、同じピルのトリガー（Popover を開くボタン）へ移す。
  */
 import * as React from "react"
-import { act } from "react"
+import { act, Activity, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
@@ -147,6 +147,41 @@ describe("FilterPill のクリア後のフォーカス", () => {
     })
     expect(clearButton()).toBeNull()
     expect(document.activeElement).toBe(trigger())
+  })
+
+  it("StrictMode でも、キーボードでクリアするとトリガーへ移る", () => {
+    act(() =>
+      root.render(
+        <StrictMode>
+          <Harness />
+        </StrictMode>,
+      ),
+    )
+    const clear = clearButton()!
+    act(() => clear.focus())
+    act(() => clear.click())
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it("× にフォーカスがあるまま Activity で隠れて戻った後、別の経路で値が消えても、トリガーへ飛ばない", () => {
+    function Hideable({ hidden, area }: { hidden: boolean; area?: string }) {
+      return (
+        <Activity mode={hidden ? "hidden" : "visible"}>
+          <FilterPill label="エリア" value={area} onClear={() => {}}>
+            <p>中身</p>
+          </FilterPill>
+        </Activity>
+      )
+    }
+    act(() => root.render(<Hideable hidden={false} area="東京" />))
+    act(() => clearButton()!.focus())
+    act(() => root.render(<Hideable hidden area="東京" />))
+    // 実ブラウザは display:none になった要素からフォーカスを外す（jsdom では手で外す）
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    act(() => root.render(<Hideable hidden={false} area="東京" />))
+    expect(document.activeElement).toBe(document.body)
+    act(() => root.render(<Hideable hidden={false} />))
+    expect(document.activeElement).toBe(document.body)
   })
 
   it("× を押した後に別の場所へ移ってから値が消えても、フォーカスを奪わない", () => {
