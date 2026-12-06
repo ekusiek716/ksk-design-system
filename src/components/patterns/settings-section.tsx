@@ -70,6 +70,10 @@ interface SettingsListRowProps
    * 結び付け（label / aria-labelledby / aria-describedby）は同じ。
    */
   controlLayout?: "inline" | "stacked"
+  /**
+   * 行全体を押せる <button> にする（onClick を渡したときも同じ）。そのとき、ほかに渡した props
+   * （aria-*・id・data-*・イベント）は <button> に付き、ref は HTMLButtonElement を指す。
+   */
   interactive?: boolean
   disabled?: boolean
   destructive?: boolean
