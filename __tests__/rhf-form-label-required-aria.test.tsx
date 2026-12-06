@@ -6,7 +6,7 @@
  * 「必須」と読まれない。FormItem の中の DS の Input / Textarea が aria-required="true" を自分に付ける。
  */
 import * as React from "react"
-import { act } from "react"
+import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { useForm } from "react-hook-form"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -15,6 +15,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "../src/components/ui/input"
 import { Textarea } from "../src/components/ui/textarea"
 import { Checkbox } from "../src/components/ui/checkbox"
+import { FormField as PatternsFormField } from "../src/components/patterns/form-field"
 
 let host: HTMLDivElement
 let root: Root
@@ -132,6 +133,73 @@ describe("RhfFormField の FormLabel required", () => {
   it("aria-required を持てない部品（Checkbox の button）には付けない", () => {
     act(() => root.render(<Harness control="checkbox" />))
     expect(field().tagName).toBe("BUTTON")
+    expect(field().hasAttribute("aria-required")).toBe(false)
+  })
+
+  it("StrictMode でも付き、required を外すと外れる", () => {
+    act(() => root.render(<StrictMode><Harness /></StrictMode>))
+    expect(field().getAttribute("aria-required")).toBe("true")
+    act(() => root.render(<StrictMode><Harness required={false} /></StrictMode>))
+    expect(field().hasAttribute("aria-required")).toBe(false)
+  })
+
+  it("FormLabel が複数あるとき、どれか 1 つが required なら付き、その 1 つを外すと外れる", () => {
+    function TwoLabels({ first, second }: { first?: boolean; second?: boolean }) {
+      const form = useForm<{ name: string }>({ defaultValues: { name: "" } })
+      return (
+        <Form {...form}>
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field: f }) => (
+              <FormItem>
+                <FormLabel required={first} className="sr-only">項目（読み上げ用）</FormLabel>
+                <FormLabel required={second}>項目</FormLabel>
+                <FormControl>
+                  <Input {...f} />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+        </Form>
+      )
+    }
+    act(() => root.render(<TwoLabels first />))
+    expect(field().getAttribute("aria-required")).toBe("true")
+    act(() => root.render(<TwoLabels first second />))
+    expect(field().getAttribute("aria-required")).toBe("true")
+    act(() => root.render(<TwoLabels second />))
+    expect(field().getAttribute("aria-required")).toBe("true")
+    act(() => root.render(<TwoLabels />))
+    expect(field().hasAttribute("aria-required")).toBe(false)
+  })
+
+  it("FormLabel の無い FormItem は、外側の patterns FormField の required をそのまま流す", () => {
+    function Nested({ withLabel }: { withLabel: boolean }) {
+      const form = useForm<{ name: string }>({ defaultValues: { name: "" } })
+      return (
+        <Form {...form}>
+          <PatternsFormField label="外側" required>
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field: f }) => (
+                <FormItem>
+                  {withLabel && <FormLabel>内側</FormLabel>}
+                  <FormControl>
+                    <Input {...f} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </PatternsFormField>
+        </Form>
+      )
+    }
+    act(() => root.render(<Nested withLabel={false} />))
+    expect(field().getAttribute("aria-required")).toBe("true")
+    // 必須でない FormLabel があれば、内側の欄としてその指定に従う
+    act(() => root.render(<Nested withLabel />))
     expect(field().hasAttribute("aria-required")).toBe(false)
   })
 
