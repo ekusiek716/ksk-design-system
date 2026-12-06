@@ -15,6 +15,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import axe from "axe-core"
+import { Dialog, DialogContent, DialogTitle } from "../src/components/ui/dialog"
 
 import { DropdownFilter } from "../src/components/ui/dropdown-filter"
 
@@ -183,6 +184,45 @@ describe("DropdownFilter のキー操作", () => {
     act(() => option("完了").click())
     expect(listbox()).toBeNull()
     expect(document.activeElement).toBe(outside)
+  })
+})
+
+describe("DropdownFilter を Dialog の中で使う", () => {
+  function InDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+    const [value, setValue] = React.useState<Key | "all">("all")
+    const [open, setOpen] = React.useState(true)
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          onOpenChange(next)
+          setOpen(next)
+        }}
+      >
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>絞り込み</DialogTitle>
+          <DropdownFilter<Key> label="状態" value={value} options={[...OPTIONS]} onSelect={setValue} />
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
+  it("一覧を開いて Esc を押すと、一覧だけが閉じ、Dialog は閉じない", () => {
+    const calls: boolean[] = []
+    act(() => root.render(<InDialog onOpenChange={(o) => calls.push(o)} />))
+    const t = document.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!
+    act(() => t.focus())
+    act(() => t.click())
+    const opt = document.querySelector<HTMLButtonElement>('[role="option"]')!
+    act(() => opt.focus())
+    keydown(opt, "Escape")
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
+    expect(calls).toEqual([])
+    expect(document.activeElement).toBe(t)
+
+    // 一覧が閉じた後の Esc は、これまでどおり Dialog を閉じる
+    keydown(t, "Escape")
+    expect(calls).toEqual([false])
   })
 })
 

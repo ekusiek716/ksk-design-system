@@ -79,35 +79,40 @@ function DropdownFilter<K extends string = string>({
     setOpen((v) => !v)
   }
 
-  const focusIsInPopup = () => {
-    const active = typeof document !== "undefined" ? document.activeElement : null
-    if (!active) return false
-    return Boolean(listRef.current?.contains(active)) || active === overlayRef.current
-  }
-
   /**
    * 一覧を閉じる。フォーカスが一覧（または外側の不可視ボタン）にあったときだけ、開いたボタンへ戻す。
-   * マウスで選んだ等でフォーカスが外にあるときは動かさない。呼び出し側が onSelect の中で
+   * フォーカスが一覧の外にあるとき（Safari などでマウスで選んだ場合）は動かさない。呼び出し側が onSelect の中で
    * フォーカスを別の場所へ移した場合も、それを上書きしない（判定を onSelect の後に行う）。
+   * ref と setState だけを使うので、描画をまたいで同じ関数を使える（Esc の listener から呼ぶ）。
    */
-  const close = () => {
-    const restore = focusIsInPopup()
+  const close = React.useCallback(() => {
+    const active = typeof document !== "undefined" ? document.activeElement : null
+    const restore =
+      active != null && (Boolean(listRef.current?.contains(active)) || active === overlayRef.current)
     setOpen(false)
     if (restore) btnRef.current?.focus()
-  }
+  }, [])
 
   const handleSelect = (key: K | "all") => {
     onSelect(key)
     close()
   }
 
-  // 開いているときだけ Esc で閉じる（閉じているときの Esc は外側のダイアログ等へ渡す）
-  const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (!open || event.key !== "Escape") return
-    event.preventDefault()
-    event.stopPropagation()
-    close()
-  }
+  // 開いている間だけ Esc で閉じる（閉じているときの Esc は外側のダイアログ等へ渡す）。
+  // window のキャプチャ段階で受けるのは、Radix の Dialog / Sheet が document のキャプチャ段階で
+  // Esc を受けて閉じるため。React の onKeyDown では間に合わず、一覧と一緒にシートごと閉じてしまう。
+  // フォーカスが body にある場合（Safari などでマウスで開いた）も、この方法なら効く。
+  React.useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+    window.addEventListener("keydown", onKeyDown, { capture: true })
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true })
+  }, [open, close])
 
   return (
     <div data-slot="dropdown-filter" data-active={isActive || undefined} className={cn("flex-shrink-0", className)}>
@@ -115,7 +120,6 @@ function DropdownFilter<K extends string = string>({
         ref={btnRef}
         type="button"
         onClick={handleOpen}
-        onKeyDown={handleKeyDown}
         aria-expanded={open}
         aria-haspopup="listbox"
         className={cn(
@@ -147,13 +151,11 @@ function DropdownFilter<K extends string = string>({
             aria-label={closeLabel}
             className="fixed inset-0 z-[var(--Z-Overlay)]"
             onClick={close}
-            onKeyDown={handleKeyDown}
           />
           <ul
             ref={listRef}
             role="listbox"
             aria-label={label}
-            onKeyDown={handleKeyDown}
             className="fixed z-[var(--Z-Popover)] bg-[var(--Surface-Primary)] border border-[var(--Border-Low-Emphasis)] rounded-2xl shadow-[var(--shadow-lg)] py-1 max-h-[60vh] overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-[var(--Motion-Duration-Fast)]"
             style={{ top: pos.top, left: Math.min(pos.left, (typeof window !== "undefined" ? window.innerWidth : 375) - 200), width: 200 }}
           >
