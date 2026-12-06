@@ -297,7 +297,7 @@ function SettingsListRow({
         // 押せない行（<div>）と同じく、渡された props（aria-*・id・data-*・ref・イベント）を付ける。
         // 以前はこの分岐だけ渡しておらず、黙って捨てていた。型は div の props なので button へ合わせて渡す。
         // DS が決める属性（data-slot・type・className・onClick・disabled）は後ろに置き、上書きさせない。
-        {...(props as React.ComponentProps<"button">)}
+        {...(props as unknown as React.ComponentProps<"button">)}
         data-slot="settings-list-row"
         data-destructive={destructive || undefined}
         type="button"
