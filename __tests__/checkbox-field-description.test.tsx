@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { CheckboxField } from "../src/components/ui/checkbox-field"
 
@@ -20,10 +20,14 @@ function description(el: Element) {
   return ids.map((id) => el.ownerDocument.getElementById(id)?.textContent ?? `<missing ${id}>`).join(" / ")
 }
 
+afterEach(() => {
+  document.body.innerHTML = ""
+})
+
 function mount(ui: React.ReactElement) {
   const el = host(ui)
   document.body.appendChild(el)
-  return { el, checkbox: el.querySelector('[role="checkbox"]')!, cleanup: () => el.remove() }
+  return { el, checkbox: el.querySelector('[role="checkbox"]')!, cleanup: () => {} }
 }
 
 describe("CheckboxField: description を読み上げに結ぶ", () => {
@@ -56,6 +60,20 @@ describe("CheckboxField: description を読み上げに結ぶ", () => {
   it("description も error も無ければ aria-describedby を付けない", () => {
     const { checkbox, cleanup } = mount(<CheckboxField label="同意する" />)
     expect(checkbox.hasAttribute("aria-describedby")).toBe(false)
+    cleanup()
+  })
+
+  it("id を渡したとき・ReactNode の description でも結ぶ。空文字の description は結ばない", () => {
+    const { el, cleanup } = mount(
+      <>
+        <CheckboxField id="agree" label="同意する" description={<>規約は<a href="/terms">こちら</a></>} />
+        <CheckboxField id="empty" label="空" description="" />
+      </>,
+    )
+    const agree = el.querySelector("#agree")!
+    expect(agree.getAttribute("aria-describedby")).toBe("agree-description")
+    expect(description(agree)).toBe("規約はこちら")
+    expect(el.querySelector("#empty")!.hasAttribute("aria-describedby")).toBe(false)
     cleanup()
   })
 })

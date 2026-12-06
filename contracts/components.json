@@ -1206,7 +1206,7 @@
       "description": "フォーム内の単体チェックボックス（同意・確認用）。インラインラベル + 任意の説明 / エラー。チェックと文字の縦整列を正準化し、画面側で手組みするズレを防ぐ。filter 行用の <Checkbox label> とは役割が別。",
       "accessibility": [
         "Label が htmlFor/id で Checkbox と自動紐付け",
-        "error 指定時に aria-invalid + aria-describedby",
+        "error 指定時に aria-invalid。description / error を aria-describedby で結ぶ（エラー → 説明 → 呼び出し側の aria-describedby の順）",
         "items-start で複数行ラベルも先頭行に整列"
       ],
       "rules": [
