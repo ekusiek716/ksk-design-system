@@ -71,7 +71,14 @@ export function Banner({ title, description, image, onPress, tone = "neutral", h
   )
 
   if (onPress) {
-    return <Pressable onPress={onPress}>{content}</Pressable>
+    // 押せるバナーは role と名前を部品が持つ（無いとボタンと読まれず、押せることが伝わらない）。
+    // 名前は見えている文字と同じ「title、description」。どちらも無ければ名前を付けない
+    const a11yLabel = [title, description].filter(Boolean).join("、")
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11yLabel || undefined}>
+        {content}
+      </Pressable>
+    )
   }
   return content
 }
