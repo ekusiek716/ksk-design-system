@@ -3,6 +3,11 @@ import { cn } from "@/lib/utils"
 import { useKskLabels } from "./ksk-labels"
 
 interface SkipLinkProps extends Omit<React.ComponentProps<"a">, "href"> {
+  /**
+   * 移動先（本文の landmark）の id。移動先は `tabIndex={-1}` の main を推奨。
+   * フォーカスできない要素（tabindex の無い div 等）でも、押したときだけ一時的に
+   * tabindex="-1" を付けてフォーカスを移す（フォーカスが外れたら外す）。
+   */
   targetId: string
   label?: string
 }
@@ -25,7 +30,28 @@ function SkipLink({
     if (!target) return
 
     event.preventDefault()
-    target.focus({ preventScroll: true })
+    // 移動先がフォーカスできない要素（tabindex の無い div / main 等）だと focus() が効かず、
+    // 既定のリンク移動も止めているため、フォーカスがスキップリンクに残ってしまう。
+    // そのときだけ tabindex="-1" を付けてフォーカスし、外れたら付けた tabindex を外す。
+    if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1")
+      const cleanup = () => {
+        target.removeEventListener("blur", onBlur)
+        if (target.getAttribute("tabindex") === "-1") target.removeAttribute("tabindex")
+      }
+      const onBlur = () => {
+        // ウィンドウの切り替え（Cmd+Tab 等）でも blur は届くが、activeElement は移動先のまま。
+        // ここで外すと「フォーカス中の要素がフォーカスできない」状態になり、戻ったときにずれる。
+        if (document.activeElement === target) return
+        cleanup()
+      }
+      target.addEventListener("blur", onBlur)
+      target.focus({ preventScroll: true })
+      // 非表示（display:none・inert 等）でフォーカスできなかったときは、付けた tabindex をすぐ外す
+      if (document.activeElement !== target) cleanup()
+    } else {
+      target.focus({ preventScroll: true })
+    }
     target.scrollIntoView({ block: "start" })
     window.history.replaceState(null, "", `#${encodeURIComponent(targetId)}`)
   }
