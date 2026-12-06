@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import { useKskLabels } from "../ui/ksk-labels"
 import { warnOnceInDev } from "@/lib/dev-warn"
 import { FormFieldGroupLabelContext } from "@/lib/form-field-group-context"
+import { FormFieldRequiredContext } from "@/lib/form-field-required-context"
 
 /**
  * `required` の見た目をどう出すか。
@@ -17,6 +18,11 @@ type RequiredStyle = "asterisk" | "pill" | "none"
 interface FormFieldProps extends React.ComponentProps<"div"> {
   label: string
   htmlFor?: string
+  /**
+   * 必須の欄。見た目は requiredStyle に従い、読み上げには中の Input / Textarea（とそれを描く部品）が
+   * aria-required="true" を自分に付けて伝える（呼び出し側の aria-required / required が優先）。
+   * 日付・選択系など Input / Textarea 以外の部品には伝わらない。as="group" も伝わらない（下記）。
+   */
   required?: boolean
   error?: string
   description?: string
@@ -107,7 +113,10 @@ function FormField({
 
   // 単一の要素 children のときだけ aria を注入（複数 / テキストはそのまま）。
   // as="group" では中身を role=group の列で包み、aria は列に付ける（子へは注入しない）。
-  const field = isGroup
+  // required は「*」「必須」を aria-hidden で描くので、中の Input / Textarea が aria-required を
+  // 自分に付けて読み上げに伝える（FormFieldRequiredContext の JSDoc）。as="group" は伝えない（JSDoc どおり）。
+  // 外側の FormField の required が内側へ漏れないよう、required でないときも false を渡す。
+  const fieldContent = isGroup
     ? <FormFieldGroupLabelContext.Provider value={labelId}>{children}</FormFieldGroupLabelContext.Provider>
     : React.isValidElement(children)
     ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
@@ -123,6 +132,11 @@ function FormField({
             .join(" ") || undefined,
       })
     : children
+  const field = (
+    <FormFieldRequiredContext.Provider value={!isGroup && required === true}>
+      {fieldContent}
+    </FormFieldRequiredContext.Provider>
+  )
 
   const LabelTag = isGroup ? "span" : "label"
   const labelOnly = (
