@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { getActiveElement } from "@/lib/active-element"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { formatKskLabel, useKskLabels } from "../ui/ksk-labels"
 
@@ -60,6 +61,10 @@ interface FilterPillProps {
   className?: string
 }
 
+// SSR で useLayoutEffect の警告を出さないため（alert-dialog / sheet と同じ）
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
+
 const SIZE_CLASS: Record<FilterPillSize, string> = {
   sm: "h-[var(--Control-Height-Sm)] typo-label-xs",
   md: "h-[var(--Control-Height-Sm)] sm:h-[var(--Control-Height-Md)] typo-label-sm",
@@ -83,6 +88,7 @@ const SIZE_CLASS: Record<FilterPillSize, string> = {
  * a11y:
  *   トリガーは `aria-expanded` / `aria-haspopup="dialog"` を部品側で持つ。
  *   クリアボタンには常に `aria-label`（既定 `{label}をクリア`）が付く。
+ *   クリアするとクリアボタンが消えるので、そのとき × にフォーカスがあればトリガーへ移す。
  *   タップ領域は sm でも 32px 高 + 44px 幅相当の padding を確保する。
  *
  * @example
@@ -113,6 +119,33 @@ function FilterPill({
   const isActive = value != null && value !== ""
   const showClear = isActive && Boolean(onClear)
 
+  // クリアボタンは絞り込み中だけ出るので、押すとボタンごと消え、フォーカスが document.body へ落ちる。
+  // × が外れる瞬間（React は DOM から外す前に ref を外す）に × にフォーカスがあったときだけ覚えておき、
+  // × が消えた後、フォーカスが body にあればトリガーへ移す。押した時点では覚えないので、親が値を消さない・
+  // 後で別の経路で消える、といった場合に古い印が残ってフォーカスを奪うことがない。非同期のクリアにも効く。
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const clearButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const restoreFocusAfterClearRef = React.useRef(false)
+  const setClearButton = React.useCallback((node: HTMLButtonElement | null) => {
+    if (node) {
+      // 付き直り（Activity / Suspense で隠れて戻る等）で、前の外れ方の印を持ち越さない
+      clearButtonRef.current = node
+      restoreFocusAfterClearRef.current = false
+      return
+    }
+    const prev = clearButtonRef.current
+    clearButtonRef.current = null
+    if (prev != null && getActiveElement(prev) === prev) restoreFocusAfterClearRef.current = true
+  }, [])
+  useIsomorphicLayoutEffect(() => {
+    if (showClear || !restoreFocusAfterClearRef.current) return
+    restoreFocusAfterClearRef.current = false
+    const active = getActiveElement()
+    if (active == null || active === document.body || active === document.documentElement) {
+      triggerRef.current?.focus()
+    }
+  }, [showClear])
+
   return (
     <div
       data-slot="filter-pill"
@@ -130,6 +163,7 @@ function FilterPill({
       <Popover open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             disabled={disabled}
             aria-haspopup="dialog"
@@ -165,6 +199,7 @@ function FilterPill({
       </Popover>
       {showClear && (
         <button
+          ref={setClearButton}
           type="button"
           disabled={disabled}
           aria-label={clearLabel ?? formatKskLabel(defaultLabels.filterPillClear, { label })}

@@ -2545,6 +2545,7 @@
       "accessibility": [
         "トリガーは aria-expanded / aria-haspopup=\"dialog\" を部品側で持つ",
         "クリアボタンには既定 aria-label（`{label}をクリア`）が付く",
+        "クリアするとクリアボタンが消えるため、そのとき × にフォーカスがあればトリガーへ移す（フォーカスが他にあれば動かさない）",
         "クリアは Popover トリガーの兄弟に配置し button の入れ子を作らない",
         "Popover パネル（role=\"dialog\"）に既定の aria-label（`{label}のフィルタ` / panelLabel で上書き）が付く"
       ],
