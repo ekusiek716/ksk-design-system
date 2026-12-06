@@ -9,6 +9,7 @@ import {
 } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 import { PriceDisplay } from "./PriceDisplay"
 import { RatingDisplay } from "./RatingDisplay"
 import { Tag } from "./Tag"
@@ -114,8 +115,18 @@ export function ProductCard({
   )
 
   if (onPress) {
+    // 押せるカードはボタンと読ませ、売り切れで押せないことを無効の状態で伝える。
+    // 名前は中の文字（商品名・価格・「売り切れ」）から組み立てられる。
+    const a11yState = { disabled: !!soldOut }
     return (
-      <Pressable onPress={onPress} disabled={soldOut}>
+      <Pressable
+        onPress={onPress}
+        disabled={soldOut}
+        accessibilityRole="button"
+        accessibilityState={a11yState}
+        // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）
+        {...webAriaFromState("button", a11yState)}
+      >
         {({ pressed }) => inner(pressed)}
       </Pressable>
     )
