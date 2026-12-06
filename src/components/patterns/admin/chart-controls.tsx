@@ -31,6 +31,7 @@ function ChipGroup<T extends string>({
       {options.map((opt) => (
         <button
           key={opt.value}
+          type="button"
           onClick={() => onChange(opt.value)}
           aria-pressed={opt.value === value}
           className={cn(
@@ -113,6 +114,7 @@ function ChartControls({
         <div className="flex items-start gap-3">
           <span className="typo-label-xs text-[var(--Text-Low-Emphasis)] min-w-10 shrink-0 pt-1.5">{defaultLabels.chartControlsComparison}</span>
           <button
+            type="button"
             onClick={() => onComparisonChange(!showComparison)}
             aria-pressed={showComparison}
             className={cn(
