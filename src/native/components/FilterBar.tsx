@@ -44,6 +44,8 @@ export function FilterBar({ filters, sortLabel = "並べ替え", onPressSort }: 
             <Pressable
               key={f.key}
               onPress={f.onPress}
+              // Web の FilterBar（commerce）は <button>。役割が無いと読み上げでボタンと伝わらない
+              accessibilityRole="button"
               style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
@@ -70,6 +72,11 @@ export function FilterBar({ filters, sortLabel = "並べ替え", onPressSort }: 
                 {f.value ? `: ${f.value}` : ""}
               </RNText>
               <RNText
+                // 飾りの山形は読み上げない（iOS は名前を子の文字から作るときに隠した子を飛ばす。
+                // react-native-web は前の 2 つを無視するので aria-hidden を併記する。#881 と同じ）
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                aria-hidden
                 style={[
                   resolveTypo("label.xs"),
                   { color: active ? theme.text["accent-primary"] : theme.text["low-emphasis"] },
@@ -83,6 +90,7 @@ export function FilterBar({ filters, sortLabel = "並べ替え", onPressSort }: 
       </ScrollView>
       <Pressable
         onPress={onPressSort}
+        accessibilityRole="button"
         style={({ pressed }) => ({
           paddingHorizontal: scales.spacing.scale[2],
           height: 32,
