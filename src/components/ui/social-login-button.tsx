@@ -60,6 +60,7 @@ function SocialLoginButton({
   className,
   disabled,
   children,
+  type,
   ...props
 }: SocialLoginButtonProps) {
   const defaultLabels = useKskLabels()
@@ -69,6 +70,10 @@ function SocialLoginButton({
     <button
       data-slot="social-login-button"
       data-provider={provider}
+      // 既定を type="button" にする（DS の Button と同じ）。生 <button> の既定 "submit" だと、
+      // メールのログインフォームの中に置いたとき、押すとフォームも送信され、メール欄の Enter
+      // （暗黙の送信）でもこのボタンが押されて OAuth が始まる。明示した type はそのまま使う。
+      type={type ?? "button"}
       disabled={disabled || loading}
       className={cn(
         "inline-flex items-center gap-3 border-[1.5px] rounded-xl px-4 py-3",
