@@ -68,9 +68,9 @@ describe("native PriceDisplay の割引率", () => {
 
   it("1% 以上の割引は「n% OFF」を出す（従来どおり）", () => {
     render(<PriceDisplay price={800} originalPrice={1000} />)
-    expect(text()).toContain("20% OFF")
+    expect(text()).toMatch(/(^|[^0-9])20% OFF/)
     render(<PriceDisplay price={990} originalPrice={1000} />)
-    expect(text()).toContain("1% OFF")
+    expect(text()).toMatch(/(^|[^0-9])1% OFF/)
   })
 
   it("割引なし（元値なし・元値が売値以下）は割引率も元値も出さない", () => {
