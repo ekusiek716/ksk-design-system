@@ -51,7 +51,7 @@ describe("ErrorState をフォームの中に置いたとき", () => {
         <ErrorState onRetry={onRetry} />
       </form>,
     )
-    const retry = host.querySelector<HTMLButtonElement>('[data-slot="error-state"] button, form button')!
+    const retry = host.querySelector<HTMLButtonElement>("form button")!
     expect(retry.textContent).toBe("再試行")
     expect(retry.type).toBe("button")
     act(() => retry.click())
@@ -97,7 +97,7 @@ describe("Toast の描画先をフォームの中にしたとき", () => {
     const toastEl = host.querySelector<HTMLElement>('form [data-slot="toast"]')
     expect(toastEl).not.toBeNull()
     const action = toastEl!.querySelector<HTMLButtonElement>('[data-slot="toast-action"]')!
-    const close = toastEl!.querySelector<HTMLButtonElement>('[data-slot="button"]')!
+    const close = toastEl!.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!
     expect(action.type).toBe("button")
     expect(close.type).toBe("button")
 
