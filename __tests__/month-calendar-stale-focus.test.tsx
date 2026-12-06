@@ -121,5 +121,93 @@ describe("MonthCalendar: 動けなかったキー操作の後に、外のボタ�
     }
     expect(document.activeElement).toBe(cell("2026-11-01"))
   })
+
+  it.each(["month", "week"] as const)(
+    "%s 表示: 親が月と同時に選択日を別の日へ変えても、フォーカスを body へ落とさず選択日のセルへ移す",
+    (view) => {
+      function Jump() {
+        const [month, setMonth] = React.useState("2026-10")
+        const [selected, setSelected] = React.useState<string | undefined>(undefined)
+        return (
+          <MonthCalendar
+            view={view}
+            month={month}
+            today="2026-10-31"
+            events={[]}
+            selectedDate={selected}
+            onMonthChange={() => {
+              setMonth("2026-11")
+              setSelected(view === "week" ? "2026-11-10" : "2026-11-05")
+            }}
+          />
+        )
+      }
+      act(() => root.render(<Jump />))
+      act(() => cell("2026-10-31").focus())
+      key(cell("2026-10-31"), "ArrowRight")
+      expect(document.activeElement).toBe(cell(view === "week" ? "2026-11-10" : "2026-11-05"))
+    },
+  )
+
+  it("PageDown で親がすぐ月を変えると、翌月の同じ日へ移る", () => {
+    function Paged() {
+      const [month, setMonth] = React.useState("2026-10")
+      return (
+        <MonthCalendar
+          month={month}
+          today="2026-10-31"
+          events={[]}
+          onMonthChange={(m) => setMonth(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`)}
+        />
+      )
+    }
+    act(() => root.render(<Paged />))
+    act(() => cell("2026-10-31").focus())
+    key(cell("2026-10-31"), "PageDown")
+    expect(document.activeElement).toBe(cell("2026-11-30"))
+  })
+
+  it.each([
+    ["31 日（＝今日）", "2026-10-31"],
+    ["30 日", "2026-10-30"],
+  ])(
+    "親が onMonthChange を無視した後、外のボタンで月を変えてもボタンからフォーカスを奪わない（起点: %s）",
+    (_label, start) => {
+      function Ignore() {
+        const [month, setMonth] = React.useState("2026-10")
+        const [selected, setSelected] = React.useState<string | undefined>(undefined)
+        return (
+          <>
+            <button
+              type="button"
+              id="next"
+              onClick={() => {
+                setMonth("2026-11")
+                setSelected("2026-11-01")
+              }}
+            >
+              次の月
+            </button>
+            <MonthCalendar
+              month={month}
+              today="2026-10-31"
+              events={[]}
+              selectedDate={selected}
+              onMonthChange={() => {}}
+            />
+          </>
+        )
+      }
+      act(() => root.render(<Ignore />))
+      act(() => cell(start).focus())
+      if (start === "2026-10-30") key(cell(start), "ArrowRight")
+      key(cell("2026-10-31"), "ArrowRight") // 月の端。親は無視する
+      const next = host.querySelector<HTMLButtonElement>("#next")!
+      act(() => next.focus())
+      act(() => next.click())
+      expect(cell("2026-11-01").getAttribute("aria-selected")).toBe("true")
+      expect(document.activeElement).toBe(next)
+    },
+  )
 })
 

@@ -216,20 +216,28 @@ function MonthCalendar({
   const displayedMonthStart = isWeek && !onMonthChange ? toMonthStart(parseKey(activeKey)) : monthStart
   const displayedMonthKey = `${displayedMonthStart.getFullYear()}-${pad(displayedMonthStart.getMonth() + 1)}`
   const gridRef = React.useRef<HTMLDivElement>(null)
-  // キー操作で移ろうとした日。動けなかったとき（月の端で onMonthChange が無い・Home で同じ日）に
-  // 印を残すと、後で外のボタンが選択日を変えた瞬間にセルへフォーカスを奪うので、
-  // 実際に移る日だけを覚え、次にタブストップが変わったら一致したときだけ移して消す。
+  // キー操作で実際に移るときだけ「次にタブストップが変わったらセルへフォーカスする」予約を置く。
+  // 動けなかったとき（月の端で onMonthChange が無い・Home で同じ日）に予約を残すと、後で外のボタンが
+  // 選択日を変えた瞬間にセルへフォーカスを奪っていた。タブストップが変わったときは次のように判定する。
+  // - フォーカスが grid の外（body 以外）へ移っている: 利用者の操作を優先し、予約を消して何もしない
+  // - month 表示で月の端から出て、親がまだ月を変えていない（非同期）: 待つ
+  // - それ以外: 予約を消し、今のタブストップへ移す（親が月と同時に選択日を別の日へ変えたときも、
+  //   消えるセルから body へ落とさずに選択日のセルへ移す）
   const pendingFocusRef = React.useRef<{ key: string; waitsForMonth: boolean } | null>(null)
 
   React.useEffect(() => {
     const pending = pendingFocusRef.current
-    if (pending === null) return
-    // month 表示で月の端から隣の月へ出たときは、親が月を後から変える（非同期）間は待つ
-    // （month 表示のタブストップは常に表示中の月の中なので、"YYYY-MM" が違う間はまだ月が変わっていない）
+    const grid = gridRef.current
+    if (pending === null || !grid) return
+    const active = grid.ownerDocument.activeElement
+    if (active && active !== grid.ownerDocument.body && !grid.contains(active)) {
+      pendingFocusRef.current = null
+      return
+    }
+    // month 表示のタブストップは常に表示中の月の中なので、"YYYY-MM" が違う間はまだ月が変わっていない
     if (pending.key !== activeKey && pending.waitsForMonth && pending.key.slice(0, 7) !== activeKey.slice(0, 7)) return
     pendingFocusRef.current = null
-    if (pending.key !== activeKey) return
-    gridRef.current?.querySelector<HTMLElement>(`[data-date="${activeKey}"]`)?.focus()
+    grid.querySelector<HTMLElement>(`[data-date="${activeKey}"]`)?.focus()
   }, [activeKey])
 
   const moveTo = (next: Date) => {
