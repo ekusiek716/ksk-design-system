@@ -97,7 +97,7 @@ describe("SkipLink の移動先がフォーカスできない要素のとき", (
     expect(target.hasAttribute("tabindex")).toBe(false)
   })
 
-  it("移動先が非表示でフォーカスできなかったときは、付けた tabindex を残さない", () => {
+  it("移動先へのフォーカスに失敗したとき（非表示・inert 等）は、付けた tabindex を残さない", () => {
     render(
       <>
         <SkipLink targetId="main-content" />
