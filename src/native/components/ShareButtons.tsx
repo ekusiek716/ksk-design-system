@@ -32,6 +32,7 @@ export function ShareButtons({ message, url, title, extra = [] }: ShareButtonsPr
         <Pressable
           key={i}
           onPress={b.onPress}
+          accessibilityRole="button"
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",

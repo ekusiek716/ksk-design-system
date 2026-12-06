@@ -4,6 +4,7 @@ import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { Sheet } from "./Sheet"
 import { Separator } from "./Separator"
+import { webAriaFromState } from "../web-aria"
 
 export interface MenuDrawerItem {
   key: string
@@ -63,6 +64,11 @@ export function MenuDrawer({
                     it.onPress?.()
                     onClose()
                   }}
+                  // 今いる画面（active）は選択中の状態で伝える。Web ビルドではナビゲーションの
+                  // 現在位置として aria-current="page" にする（issue #808）
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !!it.active }}
+                  {...webAriaFromState("button", { selected: !!it.active }, { selectedAs: "current" })}
                   style={({ pressed }) => ({
                     flexDirection: "row",
                     alignItems: "center",
