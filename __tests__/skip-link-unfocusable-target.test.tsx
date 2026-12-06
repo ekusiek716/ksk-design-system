@@ -77,6 +77,40 @@ describe("SkipLink の移動先がフォーカスできない要素のとき", (
     expect(target.hasAttribute("tabindex")).toBe(false)
   })
 
+  it("ウィンドウの切り替えで blur だけが届いても（フォーカスは移動先のまま）、tabindex を外さない", () => {
+    render(
+      <>
+        <SkipLink targetId="main-content" />
+        <div id="main-content">本文</div>
+        <button type="button">次</button>
+      </>,
+    )
+    const target = document.getElementById("main-content")!
+    act(() => link().click())
+    act(() => {
+      target.dispatchEvent(new FocusEvent("blur"))
+    })
+    expect(document.activeElement).toBe(target)
+    expect(target.getAttribute("tabindex")).toBe("-1")
+    // その後、実際にフォーカスが外れたら外す
+    act(() => host.querySelector("button")!.focus())
+    expect(target.hasAttribute("tabindex")).toBe(false)
+  })
+
+  it("移動先が非表示でフォーカスできなかったときは、付けた tabindex を残さない", () => {
+    render(
+      <>
+        <SkipLink targetId="main-content" />
+        <div id="main-content" hidden>本文</div>
+      </>,
+    )
+    const target = document.getElementById("main-content")!
+    const focusSpy = vi.spyOn(target, "focus").mockImplementation(() => {})
+    act(() => link().click())
+    expect(focusSpy).toHaveBeenCalled()
+    expect(target.hasAttribute("tabindex")).toBe(false)
+  })
+
   it("元から tabIndex を持つ移動先は、そのまま使い tabindex を書き換えない", () => {
     render(
       <>
