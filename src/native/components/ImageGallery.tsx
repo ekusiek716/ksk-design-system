@@ -35,7 +35,12 @@ export function ImageGallery({ images, initialIndex = 0, thumbnailSize = 80 }: I
         contentContainerStyle={{ gap: scales.spacing.scale[2] }}
         keyExtractor={(_, i) => String(i)}
         renderItem={({ item, index }) => (
-          <Pressable onPress={() => setViewer({ open: true, index })}>
+          <Pressable
+            onPress={() => setViewer({ open: true, index })}
+            // 中身は画像だけなので、role と名前（何番目の画像か）を部品が持つ。無いと名前の無い要素として読まれる
+            accessibilityRole="button"
+            accessibilityLabel={`${images.length} 枚中 ${index + 1} 枚目の画像を拡大`}
+          >
             <Image
               source={item}
               style={{
@@ -57,6 +62,9 @@ export function ImageGallery({ images, initialIndex = 0, thumbnailSize = 80 }: I
         <View style={{ flex: 1, backgroundColor: theme.surface.inverse }}>
           <Pressable
             onPress={() => setViewer({ ...viewer, open: false })}
+            // 中身は「×」の文字だけなので、role と名前を部品が持つ（無いと「×」としか読まれない。SearchBar #872 と同じ）
+            accessibilityRole="button"
+            accessibilityLabel="閉じる"
             style={{ position: "absolute", top: 48, right: 16, zIndex: 1, padding: 8 }}
           >
             <RNText style={[resolveTypo("heading.lg"), { color: theme.text["on-inverse"] }]}>×</RNText>
