@@ -1,0 +1,125 @@
+/** @vitest-environment jsdom */
+import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { MonthCalendar } from "../src/components/patterns/month-calendar"
+
+// MonthCalendar は矢印キー等で動かすとき「次の描画でセルへフォーカスする」印を立てる。
+// ところが動けなかったとき（月の端で onMonthChange が無い・Home / End で同じ日）は印が残ったままになり、
+// 後で外のボタン（「今日へ」等）で選択日が変わった瞬間に、押したボタンからカレンダーのセルへ
+// フォーカスを奪っていた。
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+function Harness() {
+  const [selected, setSelected] = React.useState<string | undefined>(undefined)
+  return (
+    <>
+      <button type="button" id="jump" onClick={() => setSelected("2026-10-16")}>
+        16 日へ
+      </button>
+      <MonthCalendar month="2026-10" today="2026-10-31" events={[]} selectedDate={selected} onSelectDay={setSelected} />
+    </>
+  )
+}
+
+const cell = (d: string) => host.querySelector<HTMLElement>(`[data-date="${d}"]`)!
+const key = (el: HTMLElement, k: string) =>
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }))
+  })
+
+function clickJump() {
+  const jump = host.querySelector<HTMLButtonElement>("#jump")!
+  act(() => jump.focus())
+  act(() => jump.click())
+  return jump
+}
+
+describe("MonthCalendar: 動けなかったキー操作の後に、外のボタンからフォーカスを奪わない", () => {
+  it("月の端で動けなかった矢印キーの後", () => {
+    act(() => root.render(<Harness />))
+    act(() => cell("2026-10-31").focus())
+    key(cell("2026-10-31"), "ArrowRight") // onMonthChange が無いので止まる
+    expect(document.activeElement).toBe(cell("2026-10-31"))
+    const jump = clickJump()
+    expect(cell("2026-10-16").getAttribute("aria-selected")).toBe("true")
+    expect(document.activeElement).toBe(jump)
+  })
+
+  it("同じ日のままの Home の後", () => {
+    act(() => root.render(<Harness />))
+    act(() => cell("2026-10-31").focus())
+    key(cell("2026-10-31"), "ArrowUp") // 24 日（土）
+    key(cell("2026-10-24"), "Home") // 18 日（日）
+    key(cell("2026-10-18"), "Home") // 18 日のまま
+    expect(document.activeElement).toBe(cell("2026-10-18"))
+    const jump = clickJump()
+    expect(document.activeElement).toBe(jump)
+  })
+
+  it("キーで動いたときは、これまでどおりセルへフォーカスが移る", () => {
+    act(() => root.render(<Harness />))
+    act(() => cell("2026-10-31").focus())
+    key(cell("2026-10-31"), "ArrowLeft")
+    expect(document.activeElement).toBe(cell("2026-10-30"))
+  })
+
+  it.each([
+    ["すぐ", false],
+    ["後から（非同期）", true],
+  ])("月の端から出て親が月を%s変えたときは、新しい月の日へフォーカスが移る", async (_label, deferred) => {
+    function Paged() {
+      const [month, setMonth] = React.useState("2026-10")
+      const [tick, setTick] = React.useState(0)
+      return (
+        <>
+          <span data-tick={tick} />
+          <MonthCalendar
+            month={month}
+            // 今日（既定のタブストップ）を 16 日にし、31 日から出た直後の描画でタブストップが 16 日へ戻るようにする
+            today="2026-10-16"
+            events={[]}
+            onMonthChange={(m) => {
+              const next = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`
+              if (deferred) {
+                // 途中に別の再描画を挟んでから月を変える
+                setTick((t) => t + 1)
+                setTimeout(() => setMonth(next), 0)
+              } else setMonth(next)
+            }}
+          />
+        </>
+      )
+    }
+    act(() => root.render(<Paged />))
+    act(() => cell("2026-10-16").focus())
+    key(cell("2026-10-16"), "ArrowDown") // 23
+    key(cell("2026-10-23"), "ArrowDown") // 30
+    key(cell("2026-10-30"), "ArrowRight") // 31
+    expect(document.activeElement).toBe(cell("2026-10-31"))
+    key(cell("2026-10-31"), "ArrowRight")
+    if (deferred) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5))
+      })
+    }
+    expect(document.activeElement).toBe(cell("2026-11-01"))
+  })
+})
+

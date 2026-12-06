@@ -216,17 +216,28 @@ function MonthCalendar({
   const displayedMonthStart = isWeek && !onMonthChange ? toMonthStart(parseKey(activeKey)) : monthStart
   const displayedMonthKey = `${displayedMonthStart.getFullYear()}-${pad(displayedMonthStart.getMonth() + 1)}`
   const gridRef = React.useRef<HTMLDivElement>(null)
-  const shouldFocusRef = React.useRef(false)
+  // キー操作で移ろうとした日。動けなかったとき（月の端で onMonthChange が無い・Home で同じ日）に
+  // 印を残すと、後で外のボタンが選択日を変えた瞬間にセルへフォーカスを奪うので、
+  // 実際に移る日だけを覚え、次にタブストップが変わったら一致したときだけ移して消す。
+  const pendingFocusRef = React.useRef<{ key: string; waitsForMonth: boolean } | null>(null)
 
   React.useEffect(() => {
-    if (!shouldFocusRef.current) return
-    shouldFocusRef.current = false
+    const pending = pendingFocusRef.current
+    if (pending === null) return
+    // month 表示で月の端から隣の月へ出たときは、親が月を後から変える（非同期）間は待つ
+    // （month 表示のタブストップは常に表示中の月の中なので、"YYYY-MM" が違う間はまだ月が変わっていない）
+    if (pending.key !== activeKey && pending.waitsForMonth && pending.key.slice(0, 7) !== activeKey.slice(0, 7)) return
+    pendingFocusRef.current = null
+    if (pending.key !== activeKey) return
     gridRef.current?.querySelector<HTMLElement>(`[data-date="${activeKey}"]`)?.focus()
   }, [activeKey])
 
   const moveTo = (next: Date) => {
     const key = toKey(next)
-    shouldFocusRef.current = true
+    if (key === activeKey) return
+    if (isWeek || inMonth(key) || onMonthChange) {
+      pendingFocusRef.current = { key, waitsForMonth: !isWeek && !inMonth(key) }
+    }
     if (isWeek) {
       // week は月境界で止めない。onMonthChange があれば表示月も合わせ、無ければ内部で進める
       setFocusKey(key)
