@@ -8,8 +8,10 @@
  * - 名前が中の文字の連結になり、飾りの絵文字「📤」まで読まれる（iOS では「送信トレイ」等）
  * - Web ビルド（react-native-web）では、無効でも aria-disabled が出ない
  *   （react-native-web 0.21 は disabled / accessibilityState を aria-* に変換しない。issue #808）
- * DS の他のタッチ領域（CheckboxCard・StatusActionBadge）と同じく、role="button"・名前は title・
- * 補足は description（accessibilityHint）・無効の状態を部品が持ち、絵文字は読み上げから外す。
+ * DS の他のタッチ領域（CheckboxCard・StatusActionBadge）と同じく、role="button"・名前・無効の状態を
+ * 部品が持ち、絵文字は読み上げから外す。名前は「title、description」。description を hint にしないのは、
+ * react-native-web が accessibilityHint を DOM に出さず、aria-label を持つ button の中の文字も読まれないため
+ * （hint だと Web で補足が消える）。
  *
  * react-native は react-native-web に差し替えて実物の DOM で確かめる。
  */
@@ -63,13 +65,18 @@ function trigger(): HTMLElement {
 }
 
 describe("native FileUpload の読み上げ", () => {
-  it("ボタンとして読まれ、名前は title（既定「ファイルを選択」）", () => {
+  it("ボタンとして読まれ、名前は既定の「title、description」", () => {
     render(<FileUpload onPress={() => {}} />)
-    expect(trigger().getAttribute("aria-label")).toBe("ファイルを選択")
+    expect(trigger().getAttribute("aria-label")).toBe("ファイルを選択、タップしてアップロード")
   })
 
-  it("渡した title が名前になる", () => {
-    render(<FileUpload title="写真を選ぶ" description="JPEG / PNG" onPress={() => {}} />)
+  it("渡した title と description が名前になる（Web でも補足が消えない）", () => {
+    render(<FileUpload title="写真を選ぶ" description="JPEG / PNG 最大10MB" onPress={() => {}} />)
+    expect(trigger().getAttribute("aria-label")).toBe("写真を選ぶ、JPEG / PNG 最大10MB")
+  })
+
+  it("description を空にしたときは title だけが名前になる", () => {
+    render(<FileUpload title="写真を選ぶ" description="" onPress={() => {}} />)
     expect(trigger().getAttribute("aria-label")).toBe("写真を選ぶ")
   })
 
