@@ -6,9 +6,11 @@ function ScrollArea({ className, children, ...props }: React.ComponentProps<type
   return (
     <ScrollAreaPrimitive.Root data-slot="scroll-area" className={cn("relative overflow-hidden", className)} {...props}>
       {/* 実際にスクロールする要素はここ。キーボードでフォーカス・矢印キー操作
-          できるようにする（axe: scrollable-region-focusable）。 */}
+          できるようにする（axe: scrollable-region-focusable）。
+          リングは内側に描く（ring-inset）。viewport は Root と同じ大きさで、外側のリングは
+          Root の overflow-hidden に全部切り取られて見えていなかった。 */}
       <ScrollAreaPrimitive.Viewport
-        className="size-full rounded-[inherit] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]"
+        className="size-full rounded-[inherit] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-[var(--Focus-High-Emphasis)]"
         tabIndex={0}
       >
         {children}
