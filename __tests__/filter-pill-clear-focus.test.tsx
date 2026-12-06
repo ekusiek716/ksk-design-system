@@ -84,7 +84,7 @@ describe("FilterPill のクリア後のフォーカス", () => {
     expect(trigger().textContent).toBe("エリア")
   })
 
-  it("マウスでクリアしたとき（フォーカスが × に無い）は、フォーカスを動かさない", () => {
+  it("フォーカスが × に無いとき（Safari などでマウスで押した）は、フォーカスを動かさない", () => {
     act(() => root.render(<Harness />))
     const outside = outsideButton("すべて解除")
     act(() => outside.focus())
@@ -112,6 +112,41 @@ describe("FilterPill のクリア後のフォーカス", () => {
     act(() => outside.click())
     expect(clearButton()).toBeNull()
     expect(document.activeElement).toBe(outside)
+  })
+
+  it("親が値を消さなかった後、フォーカスが body へ外れ、後で別の経路で消えても、トリガーへ飛ばない", () => {
+    act(() => root.render(<Harness clearMode="ignore" />))
+    const clear = clearButton()!
+    act(() => clear.focus())
+    act(() => clear.click())
+    // 背景のクリック・ウィンドウの切り替え等（relatedTarget が無い blur）
+    act(() => clear.blur())
+    expect(document.activeElement).toBe(document.body)
+    // フォーカスを伴わない解除（Safari のクリック等）
+    act(() => outsideButton("すべて解除").click())
+    expect(clearButton()).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it("親が非同期で値を消しても、× にフォーカスが残っていればトリガーへ移る", async () => {
+    function Deferred() {
+      const [area, setArea] = React.useState<string | undefined>("東京")
+      return (
+        <FilterPill label="エリア" value={area} onClear={() => setTimeout(() => setArea(undefined), 0)}>
+          <p>中身</p>
+        </FilterPill>
+      )
+    }
+    act(() => root.render(<Deferred />))
+    const clear = clearButton()!
+    act(() => clear.focus())
+    act(() => clear.click())
+    expect(clearButton()).toBe(clear)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(clearButton()).toBeNull()
+    expect(document.activeElement).toBe(trigger())
   })
 
   it("× を押した後に別の場所へ移ってから値が消えても、フォーカスを奪わない", () => {

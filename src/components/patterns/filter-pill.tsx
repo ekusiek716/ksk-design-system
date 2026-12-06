@@ -118,10 +118,21 @@ function FilterPill({
   const showClear = isActive && Boolean(onClear)
 
   // クリアボタンは絞り込み中だけ出るので、押すとボタンごと消え、フォーカスが document.body へ落ちる。
-  // キーボードで押した（フォーカスが × にあった）ときだけ覚えておき、× が消えた後にトリガーへ移す。
-  // 親が値を消さないうちに利用者がフォーカスを他へ移したら、覚えた分は捨てる（onBlur）。
+  // × が外れる瞬間（React は DOM から外す前に ref を外す）に × にフォーカスがあったときだけ覚えておき、
+  // × が消えた後、フォーカスが body にあればトリガーへ移す。押した時点では覚えないので、親が値を消さない・
+  // 後で別の経路で消える、といった場合に古い印が残ってフォーカスを奪うことがない。非同期のクリアにも効く。
   const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const clearButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const restoreFocusAfterClearRef = React.useRef(false)
+  const setClearButton = React.useCallback((node: HTMLButtonElement | null) => {
+    if (node) {
+      clearButtonRef.current = node
+      return
+    }
+    const prev = clearButtonRef.current
+    clearButtonRef.current = null
+    if (prev != null && document.activeElement === prev) restoreFocusAfterClearRef.current = true
+  }, [])
   useIsomorphicLayoutEffect(() => {
     if (showClear || !restoreFocusAfterClearRef.current) return
     restoreFocusAfterClearRef.current = false
@@ -182,16 +193,13 @@ function FilterPill({
       </Popover>
       {showClear && (
         <button
+          ref={setClearButton}
           type="button"
           disabled={disabled}
           aria-label={clearLabel ?? formatKskLabel(defaultLabels.filterPillClear, { label })}
           onClick={(event) => {
             event.stopPropagation()
-            restoreFocusAfterClearRef.current = document.activeElement === event.currentTarget
             onClear?.()
-          }}
-          onBlur={(event) => {
-            if (event.relatedTarget != null) restoreFocusAfterClearRef.current = false
           }}
           className={cn(
             // クリアは isActive のときだけ表示されるため、文字色は on-Inverse を明示
