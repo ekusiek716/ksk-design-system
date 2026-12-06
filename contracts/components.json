@@ -1292,7 +1292,9 @@
       "sizes": [],
       "accessibility": [
         "aria-haspopup=listbox",
-        "aria-expanded"
+        "aria-expanded",
+        "一覧（role=listbox）の読み上げ名は label",
+        "開いている間は Esc で閉じる。閉じたとき、フォーカスが一覧の中にあれば開いたボタンへ戻す"
       ],
       "props": {
         "closeLabel": "string (既定 \"閉じる\") — 内部の閉じるオーバーレイの aria-label"

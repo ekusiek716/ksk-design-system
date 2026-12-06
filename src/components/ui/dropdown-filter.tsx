@@ -57,6 +57,10 @@ function DropdownFilter<K extends string = string>({
   const closeLabel = closeLabelProp ?? defaultLabels.close
   const [open, setOpen] = React.useState(false)
   const btnRef = React.useRef<HTMLButtonElement>(null)
+  // 開いた一覧と、外側を押して閉じる不可視ボタン。閉じると要素ごと消えるため、
+  // フォーカスがこの中にあったら開いたボタンへ戻す（戻さないと document.body へ落ちる）
+  const listRef = React.useRef<HTMLUListElement>(null)
+  const overlayRef = React.useRef<HTMLButtonElement>(null)
   const [pos, setPos] = React.useState({ top: 0, left: 0 })
 
   // pristineValue が指定されている場合は、その値も "active 扱いしない"
@@ -75,9 +79,34 @@ function DropdownFilter<K extends string = string>({
     setOpen((v) => !v)
   }
 
+  const focusIsInPopup = () => {
+    const active = typeof document !== "undefined" ? document.activeElement : null
+    if (!active) return false
+    return Boolean(listRef.current?.contains(active)) || active === overlayRef.current
+  }
+
+  /**
+   * 一覧を閉じる。フォーカスが一覧（または外側の不可視ボタン）にあったときだけ、開いたボタンへ戻す。
+   * マウスで選んだ等でフォーカスが外にあるときは動かさない。呼び出し側が onSelect の中で
+   * フォーカスを別の場所へ移した場合も、それを上書きしない（判定を onSelect の後に行う）。
+   */
+  const close = () => {
+    const restore = focusIsInPopup()
+    setOpen(false)
+    if (restore) btnRef.current?.focus()
+  }
+
   const handleSelect = (key: K | "all") => {
     onSelect(key)
-    setOpen(false)
+    close()
+  }
+
+  // 開いているときだけ Esc で閉じる（閉じているときの Esc は外側のダイアログ等へ渡す）
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (!open || event.key !== "Escape") return
+    event.preventDefault()
+    event.stopPropagation()
+    close()
   }
 
   return (
@@ -86,6 +115,7 @@ function DropdownFilter<K extends string = string>({
         ref={btnRef}
         type="button"
         onClick={handleOpen}
+        onKeyDown={handleKeyDown}
         aria-expanded={open}
         aria-haspopup="listbox"
         className={cn(
@@ -112,18 +142,23 @@ function DropdownFilter<K extends string = string>({
       {open && (
         <>
           <button
+            ref={overlayRef}
             type="button"
             aria-label={closeLabel}
             className="fixed inset-0 z-[var(--Z-Overlay)]"
-            onClick={() => setOpen(false)}
+            onClick={close}
+            onKeyDown={handleKeyDown}
           />
           <ul
+            ref={listRef}
             role="listbox"
+            aria-label={label}
+            onKeyDown={handleKeyDown}
             className="fixed z-[var(--Z-Popover)] bg-[var(--Surface-Primary)] border border-[var(--Border-Low-Emphasis)] rounded-2xl shadow-[var(--shadow-lg)] py-1 max-h-[60vh] overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-[var(--Motion-Duration-Fast)]"
             style={{ top: pos.top, left: Math.min(pos.left, (typeof window !== "undefined" ? window.innerWidth : 375) - 200), width: 200 }}
           >
             {!hideAll && (
-              <li>
+              <li role="none">
                 <button
                   type="button"
                   role="option"
@@ -140,7 +175,7 @@ function DropdownFilter<K extends string = string>({
               </li>
             )}
             {options.map((opt) => (
-              <li key={opt.key}>
+              <li key={opt.key} role="none">
                 <button
                   type="button"
                   role="option"
