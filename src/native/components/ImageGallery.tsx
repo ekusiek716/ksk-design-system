@@ -39,7 +39,7 @@ export function ImageGallery({ images, initialIndex = 0, thumbnailSize = 80 }: I
             onPress={() => setViewer({ open: true, index })}
             // 中身は画像だけなので、role と名前（何番目の画像か）を部品が持つ。無いと名前の無い要素として読まれる
             accessibilityRole="button"
-            accessibilityLabel={`画像 ${index + 1} / ${images.length} を拡大`}
+            accessibilityLabel={`${images.length} 枚中 ${index + 1} 枚目の画像を拡大`}
           >
             <Image
               source={item}

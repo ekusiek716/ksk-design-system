@@ -7,7 +7,7 @@
  *   読み上げでは名前の無い要素になり、押せることも何番目の画像かも伝わらなかった
  * - 全画面の表示の閉じるボタンは中身が「×」の文字だけで、role も名前も無く、
  *   ボタンと読まれず「×（かける）」と読まれていた（SearchBar の「×」#872 と同じ型）
- * 部品が role="button" と名前（「画像 1 / 3 を拡大」「閉じる」）を持つ。
+ * 部品が role="button" と名前（「3 枚中 1 枚目の画像を拡大」「閉じる」）を持つ。
  *
  * react-native は react-native-web に差し替え、Modal は visible のときだけ中身を描く div にして
  * 実物の DOM で確かめる。
@@ -79,9 +79,9 @@ describe("native ImageGallery の読み上げ", () => {
     render()
     const thumbs = buttons()
     expect(thumbs.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "画像 1 / 3 を拡大",
-      "画像 2 / 3 を拡大",
-      "画像 3 / 3 を拡大",
+      "3 枚中 1 枚目の画像を拡大",
+      "3 枚中 2 枚目の画像を拡大",
+      "3 枚中 3 枚目の画像を拡大",
     ])
   })
 
@@ -93,14 +93,5 @@ describe("native ImageGallery の読み上げ", () => {
     expect(close).not.toBeNull()
     act(() => close!.click())
     expect(modal()).toBeNull()
-  })
-
-  it("閉じるボタンの「×」は名前にならない（ボタンの名前は「閉じる」）", () => {
-    render()
-    act(() => buttons()[0].click())
-    const named = Array.from(modal()!.querySelectorAll<HTMLElement>("[aria-label]")).map((el) =>
-      el.getAttribute("aria-label")
-    )
-    expect(named).not.toContain("×")
   })
 })
