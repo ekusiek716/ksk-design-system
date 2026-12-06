@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useFormFieldAriaRequired } from "@/lib/form-field-required-context"
 import { useValueLength } from "@/lib/use-value-length"
 import { UNSTYLED_FOCUS_RING } from "@/lib/server-variants/unstyled"
 import {
@@ -64,6 +65,8 @@ function Textarea({
   ref,
   ...props
 }: TextareaProps) {
+  // FormField required の中では、呼び出し側が指定していなければ aria-required を付ける
+  const ariaRequired = useFormFieldAriaRequired(props["aria-required"], props.required)
   const {
     ref: countRef,
     getElement,
@@ -134,6 +137,7 @@ function Textarea({
         onCompositionEnd?.(event)
       }}
       {...props}
+      aria-required={ariaRequired}
     />
   )
 
