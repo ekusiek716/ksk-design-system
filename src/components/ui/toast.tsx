@@ -401,6 +401,7 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
           </div>
           {t.action && (
             <button
+              type="button"
               data-slot="toast-action"
               onClick={() => t.action!.onClick()}
               className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
@@ -409,6 +410,7 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
             </button>
           )}
           <button
+            type="button"
             data-slot="button"
             onClick={() => toastStore.dismiss(t.id)}
             className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
