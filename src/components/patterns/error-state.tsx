@@ -145,6 +145,7 @@ function ErrorState({
       ) : (
         onRetry && (
           <button
+            type="button"
             data-slot="button"
             onClick={onRetry}
             className="mt-6 inline-flex items-center justify-center gap-2 rounded-full bg-[var(--Brand-Primary)] px-4 h-10 typo-label-md text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Primary-Button)] transition-colors cursor-pointer"
