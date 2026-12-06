@@ -70,6 +70,10 @@ interface SettingsListRowProps
    * 結び付け（label / aria-labelledby / aria-describedby）は同じ。
    */
   controlLayout?: "inline" | "stacked"
+  /**
+   * 行全体を押せる <button> にする（onClick を渡したときも同じ）。そのとき、ほかに渡した props
+   * （aria-*・id・data-*・イベント）は <button> に付き、ref は HTMLButtonElement を指す。
+   */
   interactive?: boolean
   disabled?: boolean
   destructive?: boolean
@@ -290,6 +294,10 @@ function SettingsListRow({
   if (isButtonRow) {
     return (
       <button
+        // 押せない行（<div>）と同じく、渡された props（aria-*・id・data-*・ref・イベント）を付ける。
+        // 以前はこの分岐だけ渡しておらず、黙って捨てていた。型は div の props なので button へ合わせて渡す。
+        // DS が決める属性（data-slot・type・className・onClick・disabled）は後ろに置き、上書きさせない。
+        {...(props as unknown as React.ComponentProps<"button">)}
         data-slot="settings-list-row"
         data-destructive={destructive || undefined}
         type="button"
