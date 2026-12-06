@@ -7,16 +7,24 @@ import * as React from "react"
  * aria-required / required を渡していなければ aria-required="true" を自分に付ける。
  * 子へ cloneElement で注入しないのは、div で包んだ子や button を描く部品に付くと
  * aria-required を持てない要素になり（axe: aria-allowed-attr）、子が複数のときに届かないため。
+ * React の context はポータルも越えるので、FormField の中で Popover 等に DS の Input を描くと、そちらにも付く。
  * Input（ui/）も参照するため lib/ に置く（ui/ は patterns/ に依存できない）。
  */
 const FormFieldRequiredContext = React.createContext(false)
 
-/** aria-required を持てる（＝テキスト入力として読まれる）input の type。未指定は text。 */
-const ARIA_REQUIRED_INPUT_TYPES = new Set(["text", "email", "password", "search", "tel", "url", "number"])
+/**
+ * aria-required を足す input の type（テキスト・数値・日付時刻の入力欄）。未指定は text。
+ * checkbox / radio / range / color / file / button 系は足さない（単体の FormField で必須を表す使い方ではないため）。
+ */
+const ARIA_REQUIRED_INPUT_TYPES = new Set([
+  "text", "email", "password", "search", "tel", "url", "number",
+  "date", "datetime-local", "month", "week", "time",
+])
 
 /**
  * Input / Textarea が付ける aria-required を決める。
- * 呼び出し側の aria-required を最優先し、ネイティブの required（それ自体で必須が伝わる）があれば足さない。
+ * 呼び出し側の aria-required を最優先し（false で止められる。明示の undefined は「指定なし」）、
+ * ネイティブの required（それ自体で必須が伝わる）があれば足さない。
  */
 function useFormFieldAriaRequired(
   ariaRequired: React.AriaAttributes["aria-required"],

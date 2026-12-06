@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest"
 import { FormField } from "../src/components/patterns/form-field"
 import { Input } from "../src/components/ui/input"
 import { Textarea } from "../src/components/ui/textarea"
+import { AutoGrowTextarea } from "../src/components/ui/auto-grow-textarea"
+import { CommitInput } from "../src/components/ui/commit-input"
 
 // FormField の required は「*」「必須」を aria-hidden で描くだけで、入力欄に必須が伝わっていなかった。
 // RequiredStyle の JSDoc（"none": required 単独で aria 属性のみ意味を持つ）どおり、
@@ -90,17 +92,46 @@ describe("FormField の required を入力欄の aria-required に伝える", ()
     expect(el.querySelector("span:not([aria-hidden])")!.hasAttribute("aria-required")).toBe(false)
   })
 
-  it("div で包んだ子・aria-required を持てない type には付けない（axe: aria-allowed-attr）", () => {
+  it("div で包んだ子・checkbox には付けない（div は aria-required を持てない。axe: aria-allowed-attr）", () => {
     const el = host(
-      <FormField label="期間" htmlFor="p" required>
+      <FormField label="同意" htmlFor="p" required>
         <div data-testid="wrap">
-          <Input id="p" type="date" />
-          <Input type="checkbox" />
+          <Input id="p" type="checkbox" />
         </div>
       </FormField>,
     )
-    // 付けてよい要素がひとつも無いので、どこにも付かない
     expect(el.querySelector("[aria-required]")).toBeNull()
+  })
+
+  it.each(["date", "datetime-local", "month", "week", "time", "email", "number"])(
+    'type="%s" の Input にも付く',
+    (type) => {
+      const el = host(
+        <FormField label="日付" htmlFor="d" required>
+          <Input id="d" type={type} />
+        </FormField>,
+      )
+      expect(el.querySelector("input")!.getAttribute("aria-required")).toBe("true")
+    },
+  )
+
+  it("Input / Textarea を描く AutoGrowTextarea・CommitInput にも付く。明示の undefined は指定なし扱い", () => {
+    const el = host(
+      <>
+        <FormField label="a" htmlFor="a" required>
+          <AutoGrowTextarea id="a" />
+        </FormField>
+        <FormField label="b" htmlFor="b" required>
+          <CommitInput id="b" value="" onCommit={() => {}} />
+        </FormField>
+        <FormField label="c" htmlFor="c" required>
+          <Input id="c" aria-required={undefined} />
+        </FormField>
+      </>,
+    )
+    expect(el.querySelector("#a")!.getAttribute("aria-required")).toBe("true")
+    expect(el.querySelector("#b")!.getAttribute("aria-required")).toBe("true")
+    expect(el.querySelector("#c")!.getAttribute("aria-required")).toBe("true")
   })
 
   it("入れ子の FormField では内側の required だけが効く", () => {
