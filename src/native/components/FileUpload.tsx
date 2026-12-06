@@ -2,6 +2,7 @@ import React from "react"
 import { Pressable, Text as RNText } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 
 export interface FileUploadProps {
   title?: string
@@ -22,10 +23,19 @@ export function FileUpload({
   disabled = false,
 }: FileUploadProps) {
   const { theme, scales } = useTheme()
+  // 中身は絵文字と文字だけなので、role・名前・無効の状態は部品が持つ（CheckboxCard と同じ構成）。
+  // 無いとボタンと読まれず、名前が絵文字込みの文字の連結になる
+  const a11yState = { disabled: disabled || undefined }
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={description}
+      accessibilityState={a11yState}
+      // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）
+      {...webAriaFromState("button", a11yState)}
       style={({ pressed }) => ({
         borderWidth: 2,
         borderStyle: "dashed",
@@ -39,7 +49,15 @@ export function FileUpload({
         opacity: disabled ? 0.5 : 1,
       })}
     >
-      <RNText style={{ fontSize: 28, color: theme.text["low-emphasis"] }}>📤</RNText>
+      <RNText
+        // 飾りの絵文字。読み上げから外す（react-native-web は前の 2 つを尊重しないため aria-hidden も併記）
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        aria-hidden
+        style={{ fontSize: 28, color: theme.text["low-emphasis"] }}
+      >
+        📤
+      </RNText>
       <RNText style={[resolveTypo("label.md"), { color: theme.text["high-emphasis"] }]}>{title}</RNText>
       <RNText style={[resolveTypo("body.sm"), { color: theme.text["medium-emphasis"] }]}>
         {description}
