@@ -24,7 +24,13 @@ export type CommitInputProps = Omit<
   onCommit: (value: string) => void
 }
 
-export function CommitInput({ value, onCommit, ...props }: CommitInputProps) {
+export function CommitInput({
+  value,
+  onCommit,
+  onCompositionStart,
+  onCompositionEnd,
+  ...props
+}: CommitInputProps) {
   const { draft, handleChange, handleCompositionStart, handleCompositionEnd } =
     useCommitDraft(value, onCommit)
 
@@ -35,8 +41,15 @@ export function CommitInput({ value, onCommit, ...props }: CommitInputProps) {
       onChange={(e) =>
         handleChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)
       }
-      onCompositionStart={handleCompositionStart}
-      onCompositionEnd={(e) => handleCompositionEnd(e.currentTarget.value)}
+      // 内部の確定ガードを先に動かしてから、呼び出し側のハンドラも呼ぶ（型で受け付けるのに捨てない）
+      onCompositionStart={(e) => {
+        handleCompositionStart()
+        onCompositionStart?.(e)
+      }}
+      onCompositionEnd={(e) => {
+        handleCompositionEnd(e.currentTarget.value)
+        onCompositionEnd?.(e)
+      }}
     />
   )
 }

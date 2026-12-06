@@ -27,6 +27,8 @@ export type CommitAutoGrowTextareaProps = Omit<
 export function CommitAutoGrowTextarea({
   value,
   onCommit,
+  onCompositionStart,
+  onCompositionEnd,
   ...props
 }: CommitAutoGrowTextareaProps) {
   const { draft, handleChange, handleCompositionStart, handleCompositionEnd } =
@@ -37,8 +39,15 @@ export function CommitAutoGrowTextarea({
       {...props}
       value={draft}
       onChange={(v) => handleChange(v)}
-      onCompositionStart={handleCompositionStart}
-      onCompositionEnd={(e) => handleCompositionEnd(e.currentTarget.value)}
+      // 内部の確定ガードを先に動かしてから、呼び出し側のハンドラも呼ぶ（型で受け付けるのに捨てない）
+      onCompositionStart={(e) => {
+        handleCompositionStart()
+        onCompositionStart?.(e)
+      }}
+      onCompositionEnd={(e) => {
+        handleCompositionEnd(e.currentTarget.value)
+        onCompositionEnd?.(e)
+      }}
     />
   )
 }
