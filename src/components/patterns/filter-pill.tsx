@@ -60,6 +60,10 @@ interface FilterPillProps {
   className?: string
 }
 
+// SSR で useLayoutEffect の警告を出さないため（alert-dialog / sheet と同じ）
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
+
 const SIZE_CLASS: Record<FilterPillSize, string> = {
   sm: "h-[var(--Control-Height-Sm)] typo-label-xs",
   md: "h-[var(--Control-Height-Sm)] sm:h-[var(--Control-Height-Md)] typo-label-sm",
@@ -113,6 +117,18 @@ function FilterPill({
   const isActive = value != null && value !== ""
   const showClear = isActive && Boolean(onClear)
 
+  // クリアボタンは絞り込み中だけ出るので、押すとボタンごと消え、フォーカスが document.body へ落ちる。
+  // キーボードで押した（フォーカスが × にあった）ときだけ覚えておき、× が消えた後にトリガーへ移す。
+  // 親が値を消さないうちに利用者がフォーカスを他へ移したら、覚えた分は捨てる（onBlur）。
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const restoreFocusAfterClearRef = React.useRef(false)
+  useIsomorphicLayoutEffect(() => {
+    if (showClear || !restoreFocusAfterClearRef.current) return
+    restoreFocusAfterClearRef.current = false
+    const active = document.activeElement
+    if (active == null || active === document.body) triggerRef.current?.focus()
+  }, [showClear])
+
   return (
     <div
       data-slot="filter-pill"
@@ -130,6 +146,7 @@ function FilterPill({
       <Popover open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             disabled={disabled}
             aria-haspopup="dialog"
@@ -170,7 +187,11 @@ function FilterPill({
           aria-label={clearLabel ?? formatKskLabel(defaultLabels.filterPillClear, { label })}
           onClick={(event) => {
             event.stopPropagation()
+            restoreFocusAfterClearRef.current = document.activeElement === event.currentTarget
             onClear?.()
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget != null) restoreFocusAfterClearRef.current = false
           }}
           className={cn(
             // クリアは isActive のときだけ表示されるため、文字色は on-Inverse を明示
