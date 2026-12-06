@@ -19,6 +19,11 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { FormFieldRequiredContext } from "@/lib/form-field-required-context"
+
+// SSR で useLayoutEffect の警告を出さないため（alert-dialog / sheet と同じ）
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
 /**
  * Form — react-hook-form 統合フォームラッパー
@@ -105,6 +110,12 @@ const useFormField = () => {
 
 type FormItemContextValue = {
   id: string
+  /**
+   * FormLabel が自分の required を FormItem へ登録する（内部用）。戻り値で登録を外す。
+   * FormLabel と FormControl は兄弟なので、FormItem が受け取り、中の Input / Textarea へ
+   * FormFieldRequiredContext で渡す。
+   */
+  registerLabel?: (required: boolean) => () => void
 }
 
 const FormItemContext = React.createContext<FormItemContextValue>(
@@ -113,14 +124,33 @@ const FormItemContext = React.createContext<FormItemContextValue>(
 
 function FormItem({ className, ...props }: React.ComponentProps<"div">) {
   const id = React.useId()
+  // FormLabel required は「*」を aria-hidden で描くだけなので、そのままでは入力欄に必須が伝わらない。
+  // 中の Input / Textarea（とそれを描く部品）が aria-required="true" を自分に付ける（patterns の
+  // FormField と同じ仕組み。FormFieldRequiredContext の JSDoc）。FormControl の Slot で子へ注入しないのは、
+  // Checkbox・Select のトリガー等の button に付くと aria-required を持てない要素になるため。
+  // FormLabel があれば、どれか 1 つでも required なら必須（無指定のラベルで外側の required を打ち消す）。
+  // FormLabel が無い FormItem は、外側（patterns の FormField 等）の値をそのまま流す。
+  // 兄弟の FormLabel から effect で受け取るので、SSR の HTML には出ず、クライアントでマウントした後に付く。
+  const outerRequired = React.useContext(FormFieldRequiredContext)
+  const [labels, setLabels] = React.useState({ total: 0, required: 0 })
+  const registerLabel = React.useCallback((required: boolean) => {
+    const add = (sign: 1 | -1) =>
+      setLabels((prev) => ({ total: prev.total + sign, required: prev.required + (required ? sign : 0) }))
+    add(1)
+    return () => add(-1)
+  }, [])
+  const itemContext = React.useMemo(() => ({ id, registerLabel }), [id, registerLabel])
+  const fieldRequired = labels.total === 0 ? outerRequired : labels.required > 0
 
   return (
-    <FormItemContext.Provider value={{ id }}>
-      <div
-        data-slot="form-item"
-        className={cn("grid gap-2", className)}
-        {...props}
-      />
+    <FormItemContext.Provider value={itemContext}>
+      <FormFieldRequiredContext.Provider value={fieldRequired}>
+        <div
+          data-slot="form-item"
+          className={cn("grid gap-2", className)}
+          {...props}
+        />
+      </FormFieldRequiredContext.Provider>
     </FormItemContext.Provider>
   )
 }
@@ -132,6 +162,9 @@ function FormLabel({
   ...props
 }: React.ComponentProps<typeof LabelPrimitive.Root> & { required?: boolean }) {
   const { error, formItemId } = useFormField()
+  const { registerLabel } = React.useContext(FormItemContext)
+
+  useIsomorphicLayoutEffect(() => registerLabel?.(required === true), [required, registerLabel])
 
   return (
     <Label

@@ -1,8 +1,8 @@
 import * as React from "react"
 
 /**
- * FormField（as="field"）の required（内部用・public export しない）。
- * FormField は「*」「必須」を aria-hidden で描くだけなので、そのままでは入力欄に必須が伝わらない。
+ * FormField（as="field"）の required と、RhfFormField 系の FormItem の中の `FormLabel required`（内部用・public export しない）。
+ * どちらも「*」「必須」を aria-hidden で描くだけなので、そのままでは入力欄に必須が伝わらない。
  * Input / Textarea（とそれを描く AutoGrowTextarea・Commit* 等）はこの値を読み、呼び出し側が
  * aria-required / required を渡していなければ aria-required="true" を自分に付ける。
  * 子へ cloneElement で注入しないのは、div で包んだ子や button を描く部品に付くと
