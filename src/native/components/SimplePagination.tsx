@@ -2,6 +2,7 @@ import React from "react"
 import { Pressable, View, Text as RNText } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 
 export interface SimplePaginationProps {
   page: number
@@ -13,10 +14,17 @@ export interface SimplePaginationProps {
 export function SimplePagination({ page, total, onChange }: SimplePaginationProps) {
   const { theme, scales } = useTheme()
 
-  const renderBtn = (label: string, target: number, disabled: boolean) => (
+  // 記号（‹ ›）だけでは読み上げで意味が伝わらないため、role と名前を部品が持つ。
+  // 名前は Web の SimplePagination の既定文言（simplePaginationPrevious / Next）と同じ。
+  const renderBtn = (label: string, a11yLabel: string, target: number, disabled: boolean) => (
     <Pressable
       onPress={() => !disabled && onChange?.(target)}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      accessibilityState={{ disabled }}
+      // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）
+      {...webAriaFromState("button", { disabled })}
       style={({ pressed }) => ({
         width: 40,
         height: 40,
@@ -40,11 +48,11 @@ export function SimplePagination({ page, total, onChange }: SimplePaginationProp
         alignSelf: "center",
       }}
     >
-      {renderBtn("‹", page - 1, page <= 1)}
+      {renderBtn("‹", "前へ", page - 1, page <= 1)}
       <RNText style={[resolveTypo("label.md"), { color: theme.text["medium-emphasis"] }]}>
         {page} / {total}
       </RNText>
-      {renderBtn("›", page + 1, page >= total)}
+      {renderBtn("›", "次へ", page + 1, page >= total)}
     </View>
   )
 }
