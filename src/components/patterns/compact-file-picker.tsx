@@ -140,22 +140,31 @@ function ImageAttachmentPicker({
       formatKskLabel(defaultLabels.imageAttachmentRemove, { name: image.name ?? defaultLabels.imageAttachmentLabel }))
 
   // 削除ボタンを押すとそのボタンごと画像が消え、フォーカスが body へ落ちる。押したボタンに
-  // フォーカスがあったときだけ位置を覚え、画像が減った後にフォーカスが落ちていたら、
-  // 同じ位置（無ければ最後）の削除ボタン、画像が無くなったら「画像を追加」ボタンへ移す。
-  // 位置を id にする使い方では同じボタンが次の画像に引き継がれてフォーカスが残るので、動かさない。
+  // フォーカスがあったときだけ、そのボタンと位置を覚えておく。画像が変わるたびに次のように判定する。
+  // - ボタンが外れた（＝画像が消えた）: フォーカスが body に落ちていれば、同じ位置（無ければ最後）の
+  //   削除ボタン、画像が無くなったら「画像を追加」ボタンへ移す
+  // - ボタンが残りフォーカスも持ったまま: 画像が減っていれば、位置を id にする使い方で同じボタンが
+  //   次の画像に引き継がれた（フォーカスは残っている）ので終わる。減っていなければ非同期で消すのを待つ
+  // - ボタンは残ったがフォーカスが他へ移った: 利用者の操作を優先して終わる
+  // 描画前に移すため layout effect にする（body にフォーカスがある 1 フレームを読み上げに見せない）。
   const rootRef = React.useRef<HTMLDivElement>(null)
-  const pendingFocusIndexRef = React.useRef<number | null>(null)
-  React.useEffect(() => {
-    const index = pendingFocusIndexRef.current
-    if (index === null) return
-    pendingFocusIndexRef.current = null
+  const pendingFocusRef = React.useRef<{ button: HTMLButtonElement; index: number; count: number } | null>(null)
+  React.useLayoutEffect(() => {
+    const pending = pendingFocusRef.current
     const rootEl = rootRef.current
-    const active = rootEl?.ownerDocument.activeElement
-    if (!rootEl || (active && active !== rootEl.ownerDocument.body)) return
+    if (!pending || !rootEl) return
+    if (pending.button.isConnected) {
+      if (!pending.button.matches(":focus") || images.length < pending.count) pendingFocusRef.current = null
+      return
+    }
+    pendingFocusRef.current = null
+    const active = rootEl.ownerDocument.activeElement
+    if (active && active !== rootEl.ownerDocument.body) return
     const removeButtons = rootEl.querySelectorAll<HTMLButtonElement>('[data-image-attachment-remove=""]')
     const target =
-      removeButtons[Math.min(index, removeButtons.length - 1)] ??
+      removeButtons[Math.min(pending.index, removeButtons.length - 1)] ??
       rootEl.querySelector<HTMLButtonElement>('[data-slot="compact-file-picker"] [data-slot="button"]')
+    // 「画像を追加」が押せない状態（loading / disabled）なら移し先が無く、body のままになる
     target?.focus()
   }, [images])
 
@@ -211,7 +220,10 @@ function ImageAttachmentPicker({
                   )}
                   onClick={(event) => {
                     const button = event.currentTarget
-                    pendingFocusIndexRef.current = button.ownerDocument.activeElement === button ? index : null
+                    // マウスで押してもフォーカスが入らないブラウザ（Safari）では何も覚えない
+                    pendingFocusRef.current = button.matches(":focus")
+                      ? { button, index, count: images.length }
+                      : null
                     onRemove(image.id)
                   }}
                 >

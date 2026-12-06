@@ -112,4 +112,75 @@ describe("ImageAttachmentPicker: 削除後のフォーカス", () => {
     act(() => outside.click())
     expect(document.activeElement).toBe(outside)
   })
+
+  it("消さなかった後にフォーカスが body へ移り、あとで画像が増えても、削除ボタンへ奪わない", () => {
+    function KeepThenAdd() {
+      const [images, setImages] = React.useState(make(["a", "b"]))
+      return (
+        <>
+          <ImageAttachmentPicker images={images} onRemove={() => {}} />
+          <button type="button" id="add" onClick={() => setImages(make(["a", "b", "c"]))} />
+        </>
+      )
+    }
+    act(() => root.render(<KeepThenAdd />))
+    pressRemove("a")
+    act(() => removeButton("a")!.blur())
+    expect(document.activeElement).toBe(document.body)
+    act(() => host.querySelector<HTMLButtonElement>("#add")!.click())
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it("非同期で消す（途中に再描画が挟まる）ときも、消えた後に次の削除ボタンへ移る", () => {
+    function AsyncRemove() {
+      const [names, setNames] = React.useState(["a", "b", "c"])
+      const [removing, setRemoving] = React.useState<string | null>(null)
+      // 毎回新しい配列を作る親（途中の再描画でも images が変わる）。#finish が「API の応答」
+      return (
+        <>
+          <ImageAttachmentPicker images={make(names)} loading={removing != null} onRemove={(id) => setRemoving(id)} />
+          <button
+            type="button"
+            id="finish"
+            tabIndex={-1}
+            onClick={() => {
+              setNames((prev) => prev.filter((n) => n !== removing))
+              setRemoving(null)
+            }}
+          />
+        </>
+      )
+    }
+    act(() => root.render(<AsyncRemove />))
+    pressRemove("b")
+    // まだ消えていない（途中の再描画だけ）
+    expect(document.activeElement).toBe(removeButton("b"))
+    // フォーカスを動かさずに「応答」を返す（click() はフォーカスを移さない）
+    act(() => host.querySelector<HTMLButtonElement>("#finish")!.click())
+    expect(removeButton("b")).toBeUndefined()
+    expect(document.activeElement).toBe(removeButton("c"))
+  })
+
+  it("押したボタンにフォーカスが無かった（Safari のマウス操作）ときは動かさない", () => {
+    act(() => root.render(<Harness initial={["a", "b", "c"]} />))
+    act(() => removeButton("b")!.click())
+    expect(removeButton("b")).toBeUndefined()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('previewVariant="list" でも次の削除ボタンへ移る', () => {
+    function ListHarness() {
+      const [names, setNames] = React.useState(["a", "b"])
+      return (
+        <ImageAttachmentPicker
+          previewVariant="list"
+          images={make(names)}
+          onRemove={(id) => setNames((prev) => prev.filter((n) => n !== id))}
+        />
+      )
+    }
+    act(() => root.render(<ListHarness />))
+    pressRemove("a")
+    expect(document.activeElement).toBe(removeButton("b"))
+  })
 })
