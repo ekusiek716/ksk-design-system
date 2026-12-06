@@ -137,6 +137,13 @@ export function PromptCoordinatorProvider({
     activeId: null,
   })
   const sequenceRef = React.useRef(0)
+  // 確定済みの state。remove が「表示中のものを閉じたか」を判定するのに使う。
+  // layout effect で写す: 子の passive effect（「順番が来たが出すものが無いので返す」等の
+  // release）より先に走らせないと、表示に切り替わった commit の中の release を取りこぼす。
+  const committedStateRef = React.useRef(state)
+  React.useLayoutEffect(() => {
+    committedStateRef.current = state
+  }, [state])
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const suppressed = React.useSyncExternalStore(
     subscribeSuppression,
@@ -170,16 +177,24 @@ export function PromptCoordinatorProvider({
     [clearPromotionTimer, promote],
   )
 
+  // request・抑制の解除からの昇格。既に昇格のタイマーが待っているとき（閉じた直後の
+  // gapMs の待ちを含む）は短くしない。上書きすると表示間隔が飛び、閉じたダイアログの
+  // 退場と次のダイアログが重なる。待っているタイマーが切れたときに promote が最優先を選ぶ。
+  const schedulePromotionSoon = React.useCallback(() => {
+    if (timerRef.current !== null) return
+    schedulePromotion(0)
+  }, [schedulePromotion])
+
   React.useEffect(() => clearPromotionTimer, [clearPromotionTimer])
   React.useEffect(() => {
     const wake = () => {
-      if (!suppressionSnapshot()) schedulePromotion(0)
+      if (!suppressionSnapshot()) schedulePromotionSoon()
     }
     coordinatorWakeups.add(wake)
     return () => {
       coordinatorWakeups.delete(wake)
     }
-  }, [schedulePromotion])
+  }, [schedulePromotionSoon])
 
   const request = React.useCallback(
     (id: string, priority: number) => {
@@ -203,20 +218,25 @@ export function PromptCoordinatorProvider({
           ],
         }
       })
-      if (!suppressionSnapshot()) schedulePromotion(0)
+      if (!suppressionSnapshot()) schedulePromotionSoon()
     },
-    [schedulePromotion],
+    [schedulePromotionSoon],
   )
 
   const remove = React.useCallback(
     (id: string) => {
+      const wasActive = committedStateRef.current.activeId === id
       setState((current) => ({
         activeId: current.activeId === id ? null : current.activeId,
         entries: current.entries.filter((entry) => entry.id !== id),
       }))
-      schedulePromotion(gapMs)
+      // 表示中のものを閉じたときだけ gapMs 空ける。待機中・未登録の id の取り消し
+      // （usePromptSlot はアンマウント時に必ず cancel する）で間隔のタイマーを張ると、
+      // 直後の request が理由なく gapMs 待たされる。
+      if (wasActive) schedulePromotion(gapMs)
+      else schedulePromotionSoon()
     },
-    [gapMs, schedulePromotion],
+    [gapMs, schedulePromotion, schedulePromotionSoon],
   )
 
   const statusOf = React.useCallback(
