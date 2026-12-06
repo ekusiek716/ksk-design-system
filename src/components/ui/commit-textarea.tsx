@@ -19,7 +19,13 @@ export type CommitTextareaProps = Omit<
   onCommit: (value: string) => void
 }
 
-export function CommitTextarea({ value, onCommit, ...props }: CommitTextareaProps) {
+export function CommitTextarea({
+  value,
+  onCommit,
+  onCompositionStart,
+  onCompositionEnd,
+  ...props
+}: CommitTextareaProps) {
   const { draft, handleChange, handleCompositionStart, handleCompositionEnd } =
     useCommitDraft(value, onCommit)
 
@@ -30,8 +36,15 @@ export function CommitTextarea({ value, onCommit, ...props }: CommitTextareaProp
       onChange={(e) =>
         handleChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)
       }
-      onCompositionStart={handleCompositionStart}
-      onCompositionEnd={(e) => handleCompositionEnd(e.currentTarget.value)}
+      // 内部の確定ガードを先に動かしてから、呼び出し側のハンドラも呼ぶ（型で受け付けるのに捨てない）
+      onCompositionStart={(e) => {
+        handleCompositionStart()
+        onCompositionStart?.(e)
+      }}
+      onCompositionEnd={(e) => {
+        handleCompositionEnd(e.currentTarget.value)
+        onCompositionEnd?.(e)
+      }}
     />
   )
 }
