@@ -69,6 +69,17 @@ describe("native Banner の読み上げ", () => {
     expect(button()!.getAttribute("aria-label")).toBe("お知らせ")
   })
 
+  it("description だけのときは description が名前になる", () => {
+    render(<Banner description="詳しくはこちら" onPress={() => {}} />)
+    expect(button()!.getAttribute("aria-label")).toBe("詳しくはこちら")
+  })
+
+  it("title も description も無い（画像だけの）押せるバナーは、ボタンだが名前を付けない", () => {
+    render(<Banner image={{ uri: "https://example.com/a.png" }} onPress={() => {}} />)
+    expect(button()).not.toBeNull()
+    expect(button()!.hasAttribute("aria-label")).toBe(false)
+  })
+
   it("押せないバナーにはボタンの役割を付けない（見た目・中身は今までどおり）", () => {
     render(<Banner title="春のセール" description="全品 10% OFF" />)
     expect(button()).toBeNull()
