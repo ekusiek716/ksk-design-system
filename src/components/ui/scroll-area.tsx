@@ -2,6 +2,13 @@ import * as React from "react"
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 
+/**
+ * ScrollArea — 独自のスクロールバーを持つスクロール領域（Radix ScrollArea）。
+ *
+ * スクロールする要素（viewport）は Tab で止まり、矢印キーでスクロールできる。
+ * キーボードでフォーカスしたときのリングは Root の `::after` に描くので、
+ * className に `after:` のクラス（下端のぼかし等）を渡さないこと（リングと同じ疑似要素を取り合う）。
+ */
 function ScrollArea({ className, children, ...props }: React.ComponentProps<typeof ScrollAreaPrimitive.Root>) {
   return (
     <ScrollAreaPrimitive.Root
