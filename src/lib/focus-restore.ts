@@ -15,9 +15,45 @@ import { getActiveElement } from "./active-element"
  *   （Safari / iOS ではクリックでボタンにフォーカスが乗らず body が記録される）の
  *   ときは強制復帰しない。preventDefault せず Radix の既定（Trigger への復帰）に任せる。
  * - 戻すときは `preventScroll: true`。画面外の行へ一覧がスクロールで飛ばないようにする。
+ * - メニューの項目から開いたときは、項目が消えていればメニューのトリガーへ戻す
+ *   （下の menuTriggerFallback）。
  */
 
 type OpenerRef = { current: HTMLElement | null } | null | undefined
+
+/**
+ * メニューの項目から開いたオーバーレイの戻り先（KebabMenu の「削除」→ ConfirmDialog など）。
+ *
+ * 項目の onSelect でオーバーレイを開くと、開いた瞬間のフォーカスはまだメニューの項目にあり、
+ * それが opener として記録される。項目はメニューが閉じると DOM から消えるので、閉じたときに
+ * 戻せずフォーカスが body へ落ちていた。メニュー自身も閉じるときにトリガーへ戻そうとするが、
+ * その時点では開いたオーバーレイがフォーカスを閉じ込めているので押し戻される。
+ *
+ * そこで記録時に「その項目を持つメニューのトリガー」も控えておき、閉じたときに項目が消えて
+ * いればトリガーへ戻す。メニューを開いたまま（onSelect で preventDefault）オーバーレイを
+ * 開いた場合は項目が残っているので、従来どおり項目へ戻す。
+ */
+const menuTriggerFallback = new WeakMap<HTMLElement, HTMLElement>()
+
+/**
+ * 要素がメニュー（Radix の DropdownMenu / Menubar 等の role="menu"。aria-labelledby でトリガーを
+ * 指す）の中にあれば、そのトリガーを返す。サブメニューのトリガーは親メニューの中にあるので、
+ * メニューの外に出るまでたどる。
+ */
+function findMenuTrigger(element: HTMLElement): HTMLElement | null {
+  let current: HTMLElement = element
+  let found: HTMLElement | null = null
+  for (let depth = 0; depth < 10; depth++) {
+    const menu = current.closest<HTMLElement>('[role="menu"][aria-labelledby]')
+    if (!menu) break
+    const triggerId = menu.getAttribute("aria-labelledby")?.trim().split(/\s+/)[0]
+    const trigger = triggerId ? current.ownerDocument.getElementById(triggerId) : null
+    if (!trigger || trigger === current || menu.contains(trigger)) break
+    found = trigger
+    current = trigger
+  }
+  return found
+}
 
 /**
  * 開くときに呼ぶ。今フォーカスがある要素で ref を毎回上書きする。
@@ -35,13 +71,25 @@ export function captureOpener(ref: OpenerRef): void {
   const activeIsNowhere = active == null || active === doc.body || active === doc.documentElement
   if (activeIsNowhere && canRestoreFocusTo(ref.current)) return
   ref.current = active
+  if (active && !activeIsNowhere) {
+    const trigger = findMenuTrigger(active)
+    if (trigger) menuTriggerFallback.set(active, trigger)
+  }
 }
 
-/** 閉じるときに呼ぶ。記録していた opener を取り出し、ref を null に戻す。 */
+/**
+ * 閉じるときに呼ぶ。記録していた opener を取り出し、ref を null に戻す。
+ * opener がメニューの項目で、もう DOM に無いときは、そのメニューのトリガーを返す。
+ */
 export function takeOpener(ref: OpenerRef): HTMLElement | null {
   if (!ref) return null
   const opener = ref.current
   ref.current = null
+  // メニューの項目から開いて、その項目がもう消えているときはメニューのトリガーへ戻す
+  if (opener && !opener.isConnected) {
+    const trigger = menuTriggerFallback.get(opener)
+    if (trigger?.isConnected) return trigger
+  }
   return opener
 }
 
