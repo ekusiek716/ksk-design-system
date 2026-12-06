@@ -73,10 +73,14 @@ describe.each<Kind>(["input", "textarea", "auto-grow"])("%s の composition ハ�
     })
     setNativeValue(el, "かんじ")
     act(() => {
+      el.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    act(() => {
       el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "かんじ" }))
     })
-    expect(calls).toContain("start:compositionstart")
-    expect(calls).toContain("end:かんじ")
+    // 内部の確定（commit）が呼び出し側の onCompositionEnd より先。呼び出し側が例外を投げても
+    // 確定ガードが先に済んでいるよう、この順番を固定する
+    expect(calls).toEqual(["start:compositionstart", "commit:かんじ", "end:かんじ"])
   })
 
   it("内部の確定ガードはそのまま働く（変換の確定で 1 回だけ onCommit）", () => {
