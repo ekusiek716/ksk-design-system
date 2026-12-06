@@ -69,12 +69,24 @@ export function captureOpener(ref: OpenerRef): void {
   const active = getActiveElement() as HTMLElement | null
   const doc = document
   const activeIsNowhere = active == null || active === doc.body || active === doc.documentElement
-  if (activeIsNowhere && canRestoreFocusTo(ref.current)) return
+  // 記録済みの opener がメニューの項目で、もう消えていても、控えたトリガーへ戻せるなら上書きしない
+  //（メニューの項目から開いた Sheet の Content 付け替えでも戻り先を失わない）
+  if (activeIsNowhere && canRestoreFocusTo(resolveOpener(ref.current))) return
   ref.current = active
   if (active && !activeIsNowhere) {
     const trigger = findMenuTrigger(active)
     if (trigger) menuTriggerFallback.set(active, trigger)
+    else menuTriggerFallback.delete(active)
   }
+}
+
+/** opener がメニューの項目で、もう DOM に無いときは、控えたメニューのトリガーに置き換える */
+function resolveOpener(opener: HTMLElement | null): HTMLElement | null {
+  if (opener && !opener.isConnected) {
+    const trigger = menuTriggerFallback.get(opener)
+    if (trigger?.isConnected) return trigger
+  }
+  return opener
 }
 
 /**
@@ -86,11 +98,7 @@ export function takeOpener(ref: OpenerRef): HTMLElement | null {
   const opener = ref.current
   ref.current = null
   // メニューの項目から開いて、その項目がもう消えているときはメニューのトリガーへ戻す
-  if (opener && !opener.isConnected) {
-    const trigger = menuTriggerFallback.get(opener)
-    if (trigger?.isConnected) return trigger
-  }
-  return opener
+  return resolveOpener(opener)
 }
 
 /** opener へ戻してよいか（DOM 上にあり、disabled / inert ではなく、body / html でない）。 */

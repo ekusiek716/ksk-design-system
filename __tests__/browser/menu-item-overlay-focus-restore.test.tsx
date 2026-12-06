@@ -11,6 +11,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import "@/index.css"
@@ -168,6 +171,71 @@ describe("メニューの項目から開いたオーバーレイを閉じたと�
       expect(document.activeElement).toBe(trigger)
     })
   }
+
+  it("サブメニューの項目から開いたときは、一番外のメニューのボタンへ戻る", async () => {
+    function WithSub() {
+      const [open, setOpen] = React.useState(false)
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button">操作</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>その他</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem onSelect={() => setOpen(true)}>削除</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Overlays overlay="confirm" open={open} setOpen={setOpen} />
+        </>
+      )
+    }
+    await mount(<WithSub />)
+    await wait(50)
+    const trigger = await page.getByRole("button", { name: "操作" }).element()
+    ;(trigger as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+    await wait(50)
+    await userEvent.keyboard("{ArrowRight}")
+    await wait(100)
+    expect(document.activeElement?.textContent).toBe("削除")
+    await userEvent.keyboard("{Enter}")
+    await waitUntilGone("[role='menu']")
+    await closeOverlay("keyboard")
+    await waitUntilGone("[role='alertdialog']")
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it("メニューの項目から開いた Sheet の Content が開いたまま付け替わっても、メニューのボタンへ戻る", async () => {
+    function Swap() {
+      const [open, setOpen] = React.useState(false)
+      const [swipe, setSwipe] = React.useState(false)
+      return (
+        <>
+          <KebabMenu menuLabel="メニュー" items={[{ label: "削除", onClick: () => setOpen(true) }]} />
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetContent side="bottom" swipeToClose={swipe}>
+              <SheetTitle>編集</SheetTitle>
+              <button type="button" onClick={() => setSwipe(true)}>切り替え</button>
+              <button type="button" onClick={() => setOpen(false)}>キャンセル</button>
+            </SheetContent>
+          </Sheet>
+        </>
+      )
+    }
+    await mount(<Swap />)
+    await wait(50)
+    const trigger = await openFromKebab("pointer")
+    await userEvent.click(await page.getByRole("button", { name: "切り替え" }).element())
+    await wait(200)
+    await closeOverlay("pointer")
+    await waitUntilGone("[role='dialog']")
+    expect(document.activeElement).toBe(trigger)
+  })
 
   it("メニューを開いたまま（onSelect で preventDefault）開いたときは、従来どおり項目へ戻る", async () => {
     function KeepOpen() {
