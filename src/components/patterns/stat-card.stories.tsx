@@ -106,3 +106,17 @@ export const ElevationNone: Story = {
     </div>
   ),
 }
+
+/**
+ * 狭いカードの長い値: 幅 360px の画面で 2 列に並べた場合（左右の余白 16px・gap 8px → 並べる幅 328px）。
+ * 値の行が 9.5rem 未満のカードだけ、値を一段小さい文字（typo-heading-xl）にして枠の外へはみ出さないようにする。
+ * 数字の途中では折り返さない。広いカード（上の Variants など）の値の文字サイズは変わらない。
+ */
+export const NarrowTwoColumn: Story = {
+  render: () => (
+    <div className="grid w-full max-w-[328px] grid-cols-2 gap-2">
+      <StatCard label="予算" value="¥3,000,000" />
+      <StatCard label="ゲスト" value="12" unit="人" />
+    </div>
+  ),
+}

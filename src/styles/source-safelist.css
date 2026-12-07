@@ -31,6 +31,7 @@
 @source inline("@[15rem]:grid-cols-[var(--ksk-form-field-label-width)_minmax(0,1fr)]");
 @source inline("@[768px]:flex");
 @source inline("@container");
+@source inline("@max-[9.5rem]:typo-heading-xl");
 @source inline("@sm:flex-row");
 @source inline("@sm:items-center");
 @source inline("@sm:ml-auto");

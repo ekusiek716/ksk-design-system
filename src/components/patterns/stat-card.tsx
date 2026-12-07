@@ -128,8 +128,13 @@ function StatCard({
           <span className={styles.icon}>{icon}</span>
         )}
       </div>
-      <div className="flex items-baseline gap-1">
-        <span data-slot="stat-card-value" className="typo-heading-2xl text-[var(--Text-High-Emphasis)]">
+      {/* 値は数字と記号だけで折り返す位置が無い（「¥3,000,000」など）。2 列に並べた幅 360px の画面では
+          カードの枠の外へはみ出していたので、値の行の幅（@container）が 9.5rem 未満の狭いカードだけ
+          値を一段小さく（typo-heading-xl）する。数字の途中では割らず、広いカードの文字サイズは変えない。
+          @container を Root でなくこの行に付けるのは、Root に付けると中身の幅で決まる置き場所
+          （幅の指定が無い flex の行など）でカードが余白だけの幅に潰れるため。 */}
+      <div className="@container flex items-baseline gap-1">
+        <span data-slot="stat-card-value" className="typo-heading-2xl @max-[9.5rem]:typo-heading-xl text-[var(--Text-High-Emphasis)]">
           {value}
         </span>
         {unit && (
