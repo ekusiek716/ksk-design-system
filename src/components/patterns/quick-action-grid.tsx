@@ -168,9 +168,11 @@ function ActionTile({
       data-media-position={hasMedia ? mediaPosition : undefined}
       // single では排他選択（radio）、それ以外は従来どおりトグルボタン（aria-pressed）。
       // radio に aria-pressed を併記すると意味論が二重になるので排他にする。
+      // multiple はトグルボタンなので、未選択も aria-pressed="false" で伝える（属性が無いとただのボタンに読まれる）。
+      // 未指定（起動ボタンの集まり）は従来どおり、選択中のときだけ付ける。
       role={isRadio ? "radio" : undefined}
       aria-checked={isRadio ? isSelected : undefined}
-      aria-pressed={isRadio ? undefined : isSelected || undefined}
+      aria-pressed={isRadio ? undefined : mode === "multiple" ? isSelected : isSelected || undefined}
       type={type ?? "button"}
       disabled={isDisabled}
       className={cn(
