@@ -255,9 +255,11 @@ function CollapsibleChipField<K extends string>({
             // 開閉トリガにだけ aria-expanded を付ける。折りたたみ中は表示中の 1 チップ、
             // 強制展開中は「そこから開いた」選択中チップが同じトリガにあたる。
             aria-expanded={collapsible ? (selected === key ? forcedExpand : undefined) : undefined}
-            // roving tabindex: 展開中の radiogroup は Tab で 1 回だけ止まる
+            // roving tabindex: 展開中の radiogroup は Tab で 1 回だけ止まる。
+            // 選択中の値が options に無い（全展開のフォールバック）ときは止まり先のチップが無くなるので、
+            // 未選択と同じく先頭を止まり先にする（hasSelection で判定すると全チップが -1 になり Tab で入れない）
             tabIndex={
-              expanded ? (hasSelection ? (selected === key ? 0 : -1) : index === 0 ? 0 : -1) : undefined
+              expanded ? (selectionInOptions ? (selected === key ? 0 : -1) : index === 0 ? 0 : -1) : undefined
             }
             onClick={() => {
               if (forcedExpand) {
