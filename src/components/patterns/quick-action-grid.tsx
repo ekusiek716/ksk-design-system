@@ -13,7 +13,7 @@ type QuickActionGridGap = "sm" | "md"
 /**
  * タイル群の選択意味論（issue #318）。
  * - `"single"`: 排他選択。grid が `role="radiogroup"`、タイルが `role="radio"` + `aria-checked`
- * - `"multiple"`: 複数選択。タイルは `aria-pressed`（トグルボタン）
+ * - `"multiple"`: 複数選択。タイルは `aria-pressed`（トグルボタン。未選択も `"false"` を出す）
  *
  * 未指定は「選択の集合ではない（クイックアクションの起動ボタン）」扱いで、
  * 従来どおり grid は role を持たず、タイルは `aria-pressed` のみを出す。
@@ -95,7 +95,7 @@ interface QuickActionGridProps extends React.ComponentProps<"div"> {
    * 配下 `ActionTile` の選択意味論（issue #318）。
    * - 未指定（既定）: 起動ボタンの集まりとして扱う。grid は role を持たず、タイルは `aria-pressed`
    * - `"single"`: `role="radiogroup"` + `role="radio"`。矢印キー移動と roving tabindex が有効になる
-   * - `"multiple"`: タイルは `aria-pressed`（トグルボタンであることを明示的に選んだ状態）
+   * - `"multiple"`: タイルは `aria-pressed`（トグルボタンであることを明示的に選んだ状態。未選択も `"false"` を出す）
    *
    * `"single"` の radiogroup は名前が必須（WAI-ARIA）。`aria-label` / `aria-labelledby` を省くと、
    * `FormField as="group"` の中ではそのラベルを `aria-labelledby` で結ぶ（issue #751）。

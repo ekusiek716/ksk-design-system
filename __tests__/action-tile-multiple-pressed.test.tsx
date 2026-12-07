@@ -96,6 +96,19 @@ describe('selectionMode="multiple" の未選択タイルは aria-pressed="false"
     expect(tile("b").hasAttribute("aria-pressed")).toBe(false)
   })
 
+  it("multiple の grid の中に入れ子にした未指定の grid のタイルは、文脈を引き継がない（未選択に付けない）", () => {
+    mount(
+      <QuickActionGrid selectionMode="multiple" aria-label="外側">
+        <ActionTile label="外側" />
+        <QuickActionGrid>
+          <ActionTile label="内側" />
+        </QuickActionGrid>
+      </QuickActionGrid>,
+    )
+    expect(tile("外側").getAttribute("aria-pressed")).toBe("false")
+    expect(tile("内側").hasAttribute("aria-pressed")).toBe(false)
+  })
+
   it("呼び出し側が aria-pressed を明示したらそれが優先される", () => {
     mount(<ActionTile label="明示" selectionMode="multiple" aria-pressed="mixed" />)
     expect(tile("明示").getAttribute("aria-pressed")).toBe("mixed")
