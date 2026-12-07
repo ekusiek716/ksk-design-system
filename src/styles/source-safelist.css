@@ -31,6 +31,7 @@
 @source inline("@[15rem]:grid-cols-[var(--ksk-form-field-label-width)_minmax(0,1fr)]");
 @source inline("@[768px]:flex");
 @source inline("@container");
+@source inline("@max-[9.5rem]:typo-heading-xl");
 @source inline("@sm:flex-row");
 @source inline("@sm:items-center");
 @source inline("@sm:ml-auto");
@@ -119,9 +120,11 @@
 @source inline("active:shadow-[var(--shadow-md)]");
 @source inline("after:absolute");
 @source inline("after:content-['']");
+@source inline("after:content-[attr(data-unit)]");
 @source inline("after:inset-0");
 @source inline("after:pointer-events-none");
 @source inline("after:rounded-[inherit]");
+@source inline("after:typo-body-sm");
 @source inline("after:z-20");
 @source inline("animate-[celebration-emoji-pop_600ms_var(--Motion-Easing-Standard)_200ms_both]");
 @source inline("animate-[celebration-pop_360ms_var(--Motion-Easing-Bounce)_both]");
@@ -151,6 +154,7 @@
 @source inline("before:-translate-y-1/2");
 @source inline("before:absolute");
 @source inline("before:content-['']");
+@source inline("before:content-[attr(data-value)]");
 @source inline("before:inset-x-0");
 @source inline("before:left-1/2");
 @source inline("before:min-h-11");
@@ -158,6 +162,7 @@
 @source inline("before:size-11");
 @source inline("before:size-full");
 @source inline("before:top-1/2");
+@source inline("before:typo-heading-2xl");
 @source inline("bg-[color-mix(in_srgb,var(--Text-on-Inverse)_30%,transparent)]");
 @source inline("bg-[var(--Border-Control,var(--Border-Medium-Emphasis))]");
 @source inline("bg-[var(--Border-Low-Emphasis)]");
@@ -535,6 +540,7 @@
 @source inline("grid-cols-7");
 @source inline("grid-cols-[1fr_minmax(0,auto)_1fr]");
 @source inline("grid-cols-[auto_minmax(0,1fr)_auto]");
+@source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)_8rem]");
 @source inline("grid-cols-[minmax(0,1fr)_auto]");
 @source inline("grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]");
@@ -556,6 +562,7 @@
 @source inline("group-hover:ring-[var(--Object-Caution)]/50");
 @source inline("group-hover:scale-105");
 @source inline("grow");
+@source inline("h-0");
 @source inline("h-0.5");
 @source inline("h-1.5");
 @source inline("h-10");
