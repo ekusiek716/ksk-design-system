@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { CollapsibleChipField } from "../src/components/patterns/collapsible-chip-field"
 
@@ -61,5 +63,43 @@ describe("CollapsibleChipField: 選択中の値が options に無いときの Ta
     expect(el.querySelector('[role="radiogroup"]')).toBeNull()
     expect(chips(el).map((chip) => chip.getAttribute("data-value"))).toEqual(["b"])
     expect(chips(el)[0].hasAttribute("tabindex")).toBe(false)
+  })
+})
+
+describe("CollapsibleChipField: 操作したあとの Tab の止まり先（従来どおりの確認と、選択肢が変わった場合）", () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  let root: Root | undefined
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = undefined
+    document.body.innerHTML = ""
+    vi.unstubAllGlobals()
+  })
+  const mount = (ui: React.ReactElement) => {
+    // 高さのアニメーションを止める（jsdom に matchMedia が無い）
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }))
+    // jsdom に CSS.escape が無い（フォーカス移動のセレクタで使う）。値は英字だけなのでそのまま返す
+    if (typeof globalThis.CSS?.escape !== "function") vi.stubGlobal("CSS", { escape: (s: string) => s })
+    const el = document.createElement("div")
+    document.body.append(el)
+    root = createRoot(el)
+    act(() => root!.render(ui))
+    return el
+  }
+  const props = { onSelect: () => undefined, getLabel: (k: K) => k.toUpperCase(), ariaLabel: "分類", selected: "b" as K }
+
+  it("選択中のチップを押して全展開したら、止まり先は選択中のチップだけ（従来どおり）", () => {
+    const el = mount(<CollapsibleChipField<K> {...props} options={options} />)
+    act(() => el.querySelector<HTMLButtonElement>('[data-value="b"]')!.click())
+    expect(chips(el)).toHaveLength(3)
+    expect(tabbable(el).map((chip) => chip.getAttribute("data-value"))).toEqual(["b"])
+    expect(document.activeElement?.getAttribute("data-value")).toBe("b")
+  })
+
+  it("全展開中に選択中の値が options から外れても、先頭が止まり先になる", () => {
+    const el = mount(<CollapsibleChipField<K> {...props} options={options} />)
+    act(() => el.querySelector<HTMLButtonElement>('[data-value="b"]')!.click())
+    act(() => root!.render(<CollapsibleChipField<K> {...props} options={["a", "c"]} />))
+    expect(tabbable(el).map((chip) => chip.getAttribute("data-value"))).toEqual(["a"])
   })
 })
