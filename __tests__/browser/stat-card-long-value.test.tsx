@@ -52,6 +52,21 @@ function overflowOf(card: HTMLElement) {
   return worst
 }
 
+// 値・単位の文字が、カードの内側の余白（padding）へ食い込んだ量の最大。
+// 枠を越えなくても、余白を食い潰すと隣のカードと詰まって見えるため、こちらも測る。
+function contentOverflowOf(card: HTMLElement) {
+  const box = card.getBoundingClientRect()
+  const cs = getComputedStyle(card)
+  const right = box.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight)
+  let worst = 0
+  card.querySelectorAll<HTMLElement>("[data-slot='stat-card-value'],[data-slot='stat-card-unit']").forEach((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    for (const r of Array.from(range.getClientRects())) worst = Math.max(worst, r.right - right)
+  })
+  return worst
+}
+
 function lineCount(el: HTMLElement) {
   const lh = parseFloat(getComputedStyle(el).lineHeight)
   return Math.round(el.getBoundingClientRect().height / lh)
@@ -100,6 +115,8 @@ describe("StatCard の長い値（狭いカード）", () => {
         await mount(<Grid value="¥3,000,000" interactive={interactive} />, width)
         const { card, value } = target()
         expect(overflowOf(card)).toBeLessThanOrEqual(0.5)
+        // 内側の余白も食い潰さない（字形の左右の空きのぶん 2px まで許す。幅 360px は実測 1.3px）
+        expect(contentOverflowOf(card)).toBeLessThanOrEqual(2)
         // 数字の途中で割らない
         expect(lineCount(value)).toBe(1)
         // カードが列の幅を超えて広がらない（隣のカードに重ならない）
@@ -133,5 +150,46 @@ describe("StatCard の値（広いカード）は文字サイズを変えない"
     )
     const { value } = target()
     expect(parseFloat(getComputedStyle(value).fontSize)).toBe(fontSizeOf("typo-heading-2xl"))
+  })
+})
+
+describe("StatCard の幅が中身で決まる置き場所", () => {
+  // 値の行に @container を付けると、その中身の幅がカードの幅の計算に入らなくなる。
+  // 寸法用の写しで、カードがこれまでどおり値（typo-heading-2xl）＋単位の幅まで広がることを固定する。
+  const places: Array<[string, (card: React.ReactElement) => React.ReactElement]> = [
+    ["幅の指定が無い flex の子", (card) => <div className="flex gap-2">{card}</div>],
+    ["inline-block の中", (card) => <div style={{ display: "inline-block" }}>{card}</div>],
+  ]
+  for (const [name, wrap] of places) {
+    for (const unit of [undefined, "円"]) {
+      it(`${name}${unit ? "（単位あり）" : ""}でカードが潰れず、値が枠の内側に収まる`, async () => {
+        await mount(
+          wrap(<StatCard data-testid="target" label="予算" value="¥3,000,000" unit={unit} trend={{ value: 5, label: "前月比" }} />),
+          800,
+        )
+        const { card, value } = target()
+        expect(overflowOf(card)).toBeLessThanOrEqual(0.5)
+        expect(contentOverflowOf(card)).toBeLessThanOrEqual(0.5)
+        expect(lineCount(value)).toBe(1)
+        // カードの中身の幅が、値を typo-heading-2xl で出す幅以上ある（修正前と同じ大きさのカード）
+        const probe = document.createElement("span")
+        probe.className = "typo-heading-2xl"
+        probe.textContent = "¥3,000,000"
+        document.body.appendChild(probe)
+        const need = probe.getBoundingClientRect().width
+        probe.remove()
+        const cs = getComputedStyle(card)
+        const inner = card.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+          - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)
+        expect(inner).toBeGreaterThanOrEqual(need - 0.5)
+      })
+    }
+  }
+
+  it("寸法用の写しは DOM のテキストに出ない（getByText 等で値が 2 つ見つからない）", async () => {
+    await mount(<StatCard data-testid="target" label="予算" value="¥3,000,000" unit="円" />, 800)
+    const { card } = target()
+    expect(card.textContent?.split("¥3,000,000").length).toBe(2)
+    expect(card.textContent?.split("円").length).toBe(2)
   })
 })

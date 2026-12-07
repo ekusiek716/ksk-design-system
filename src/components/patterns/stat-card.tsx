@@ -131,17 +131,33 @@ function StatCard({
       {/* 値は数字と記号だけで折り返す位置が無い（「¥3,000,000」など）。2 列に並べた幅 360px の画面では
           カードの枠の外へはみ出していたので、値の行の幅（@container）が 9.5rem 未満の狭いカードだけ
           値を一段小さく（typo-heading-xl）する。数字の途中では割らず、広いカードの文字サイズは変えない。
-          @container を Root でなくこの行に付けるのは、Root に付けると中身の幅で決まる置き場所
-          （幅の指定が無い flex の行など）でカードが余白だけの幅に潰れるため。 */}
-      <div className="@container flex items-baseline gap-1">
-        <span data-slot="stat-card-value" className="typo-heading-2xl @max-[9.5rem]:typo-heading-xl text-[var(--Text-High-Emphasis)]">
-          {value}
-        </span>
-        {unit && (
-          <span data-slot="stat-card-unit" className="typo-body-sm text-[var(--Text-Medium-Emphasis)]">
-            {unit}
+          9.5rem は「¥3,000,000」を typo-heading-2xl で出すのに要る幅（実測 146.9px）に少し余裕を足した値。
+          rem なのでブラウザの文字サイズ設定に連動する（typo-* は --Product-Type-Unit が既定の 1px だと連動しない）。
+          @container を付けた要素は中身の幅が外へ伝わらないため、幅の指定が無い置き場所（flex の子・
+          inline-block の中など）ではカードがラベルの幅まで縮み、値がはみ出してしまう。そこで同じセルに
+          見えない寸法用の写し（疑似要素の文字なので DOM のテキストにも読み上げにも出ない）を重ね、
+          カードの幅をこれまでどおり値（typo-heading-2xl）＋単位の幅まで広げる。 */}
+      <div className="grid grid-cols-[minmax(0,1fr)]">
+        <span
+          aria-hidden="true"
+          data-value={String(value)}
+          data-unit={unit}
+          className={cn(
+            "invisible col-start-1 row-start-1 flex h-0 items-baseline gap-1 overflow-hidden",
+            "before:typo-heading-2xl before:content-[attr(data-value)]",
+            unit && "after:typo-body-sm after:content-[attr(data-unit)]",
+          )}
+        />
+        <div className="@container col-start-1 row-start-1 flex items-baseline gap-1">
+          <span data-slot="stat-card-value" className="typo-heading-2xl @max-[9.5rem]:typo-heading-xl text-[var(--Text-High-Emphasis)]">
+            {value}
           </span>
-        )}
+          {unit && (
+            <span data-slot="stat-card-unit" className="typo-body-sm text-[var(--Text-Medium-Emphasis)]">
+              {unit}
+            </span>
+          )}
+        </div>
       </div>
       {trend && (
         <div
