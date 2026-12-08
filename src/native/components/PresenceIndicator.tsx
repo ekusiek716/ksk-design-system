@@ -26,11 +26,21 @@ function getInitial(name: string): string {
  */
 export function PresenceIndicator({ name, statusText, badgeLabel, online = true }: PresenceIndicatorProps) {
   const { theme, scales } = useTheme()
+  // 外枠を accessible でまとめると子の文字は読まれないので、表示している文字（名前・補足・バッジ）を
+  // すべてラベルに入れる。まとめる前（子を 1 つずつ読んでいた頃）に読まれていたバッジを落とさない。
+  const baseLabel = statusText ? `${name}: ${statusText}` : name
+  const accessibilityLabel = badgeLabel ? `${baseLabel}, ${badgeLabel}` : baseLabel
 
   return (
+    // accessible で外枠を 1 つの読み上げ要素にまとめる。無いと iOS はラベルも役割も使わず中身を
+    // 1 つずつ読み、Avatar のイニシャルと補足だけになって名前が読まれない（Web 版は外枠 1 つで読ませる）。
+    // role="status" は react-native-web 向け。accessibilityRole="text" は Web で role に写らず、
+    // role の無い div に aria-label だけが残る（StatusActionBadge と同じ。Web 版の role とも揃う）。
     <View
+      accessible
       accessibilityRole="text"
-      accessibilityLabel={statusText ? `${name}: ${statusText}` : name}
+      role="status"
+      accessibilityLabel={accessibilityLabel}
       style={{
         flexDirection: "row",
         alignItems: "center",
