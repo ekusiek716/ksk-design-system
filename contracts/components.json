@@ -2622,6 +2622,7 @@
       "sizes": [],
       "accessibility": [
         "role=\"status\" + aria-label で name/statusText を読み上げ",
+        "statusText が無いときは aria-label に状態（「名前: オンライン」/「名前: オフライン」）を入れる。文言は KskLabels の presenceOnline / presenceOffline（Provider で差し替え可。native は日本語の既定）。statusText を渡したときはそちらが優先",
         "ステータスドットは aria-hidden（色だけに依存させない）"
       ],
       "rules": [

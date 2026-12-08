@@ -89,18 +89,37 @@ describe("native PresenceIndicator の読み上げ", () => {
     expect(outer.dataset.accessible).toBe("true")
   })
 
-  it("statusText が無くても名前を読ませる", () => {
+  it("statusText が無いときは名前と状態（オンライン / オフライン）を読ませる（色だけで状態を伝えない）", () => {
     render(<PresenceIndicator name="けいすけ" />)
     const outer = labelled()
-    expect(outer.getAttribute("aria-label")).toBe("けいすけ")
+    expect(outer.getAttribute("aria-label")).toBe("けいすけ: オンライン")
     expect(outer.dataset.accessible).toBe("true")
+    render(<PresenceIndicator name="けいすけ" online={false} />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: オフライン")
+  })
+
+  it("statusText を渡したときは従来どおりそちらが勝つ（online / offline とも）", () => {
+    render(<PresenceIndicator name="けいすけ" statusText="編集中" />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 編集中")
+    render(<PresenceIndicator name="けいすけ" statusText="3日前にログイン" online={false} />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 3日前にログイン")
+  })
+
+  it('statusText="" は渡していないのと同じ（既定の状態の文言を読む）', () => {
+    render(<PresenceIndicator name="けいすけ" statusText="" online={false} />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: オフライン")
+  })
+
+  it("状態の文言は画面に表示しない（読み上げ名にだけ入る）", () => {
+    render(<PresenceIndicator name="けいすけ" />)
+    expect(labelled().textContent).not.toContain("オンライン")
   })
 
   it("まとめても badgeLabel を落とさない（まとめる前は子として読まれていた）", () => {
-    render(<PresenceIndicator name="けいすけ" statusText="編集中" badgeLabel="オンライン" />)
-    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 編集中, オンライン")
-    render(<PresenceIndicator name="けいすけ" badgeLabel="オンライン" />)
-    expect(labelled().getAttribute("aria-label")).toBe("けいすけ, オンライン")
+    render(<PresenceIndicator name="けいすけ" statusText="編集中" badgeLabel="管理者" />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 編集中, 管理者")
+    render(<PresenceIndicator name="けいすけ" badgeLabel="管理者" />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: オンライン, 管理者")
   })
 
   it("Web ビルドでも aria-label を持つ要素に role がある（role の無い div に aria-label を付けない）", () => {

@@ -321,6 +321,8 @@ describe("KskLabelsProvider", () => {
       calendarEventsSeparator: "、",
       calendarMore: "+{count}件",
       agendaEmptyDay: "予定なし",
+      presenceOnline: "オンライン",
+      presenceOffline: "オフライン",
     })
   })
 
@@ -533,6 +535,8 @@ describe("KskLabelsProvider", () => {
       calendarEventsSeparator: ", ",
       calendarMore: "+{count} more",
       agendaEmptyDay: "No events",
+      presenceOnline: "Online",
+      presenceOffline: "Offline",
     })
   })
 
