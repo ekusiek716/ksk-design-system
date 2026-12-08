@@ -1806,6 +1806,9 @@
         "subtitle",
         "trailing"
       ],
+      "accessibility": [
+        "nav の isActive の項目に aria-current=\"page\" を付与（DS が描く <a> のとき。render スロットの props には含まれないので、render を使う場合は呼び出し側で付ける）"
+      ],
       "rules": [
         "For mobile app page headers. Use sticky prop for fixed-top behavior.",
         "nav 項目の render スロットで next/link 等を差し込める。渡された className をそのまま転送すること",

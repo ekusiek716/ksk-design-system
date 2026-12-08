@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils"
  * **そのまま**転送すること。className を落とすとアクティブ色・hover が失われる。
  * Button の `asChild` と同じ思想で、DS 側は見た目、消費側は遷移方法を担う。
  *
+ * 現在地の `aria-current` は props に含まれない。項目の `isActive` を見て
+ * 呼び出し側で付けること（DS が描く `<a>` には DS が付ける）。
+ *
  * @example
  * render: (p) => <Link href={p.href!} className={p.className}>{p.children}</Link>
  */
@@ -22,6 +25,12 @@ interface AppHeaderNavItem {
   label: string
   href?: string
   onClick?: () => void
+  /**
+   * 現在地。文字色は className として `render` にも渡る。
+   * `data-active` と `aria-current="page"` は DS が描く `<a>` にだけ付き、
+   * `render` の props には含まれないので、render を使う場合は呼び出し側で
+   * `aria-current={isActive ? "page" : undefined}` を付けること。
+   */
   isActive?: boolean
   /** next/link 等で描画したいときのレンダースロット。@see AppHeaderNavRender */
   render?: AppHeaderNavRender
@@ -155,6 +164,8 @@ function AppHeader({
                     href={item.href}
                     onClick={item.onClick}
                     data-active={item.isActive || undefined}
+                    // 現在地は色だけでなく読み上げにも伝える（SidebarNav / BottomTabBar と同じ）
+                    aria-current={item.isActive ? "page" : undefined}
                     className={navClassName}
                   >
                     {item.label}
