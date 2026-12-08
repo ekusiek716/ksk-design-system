@@ -48,6 +48,7 @@ vi.mock("react-native", async () => {
 
 import { ToastOutlet, ToastProvider, toast, useToast } from "../src/native/components/Toast"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
+import { getToastOutletStackForTest } from "../src/native/toast-outlet-stack"
 
 let host: HTMLDivElement
 let root: Root
@@ -141,8 +142,11 @@ describe("native Toast の読み上げ", () => {
     })
     // 出口をマウントすると通知の View は出口の中に付け直され、外すと Provider 直下に戻る
     render(<ToastOutlet />)
+    // 出口が登録され、通知がそちらへ移ったこと（移動が起きないまま通るのを防ぐ）
+    expect(getToastOutletStackForTest()).toHaveLength(1)
     expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1)
     render(null)
+    expect(getToastOutletStackForTest()).toHaveLength(0)
     expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1)
     expect(announced()).toEqual(["同期しました"])
   })
