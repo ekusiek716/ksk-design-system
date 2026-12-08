@@ -4,18 +4,23 @@ import { cn } from "@/lib/utils"
 /**
  * リンク項目を消費側のルーターコンポーネントで描画するためのレンダースロット。
  *
- * 渡された props（`href` / `className` / `children` / `aria-label`）を
- * **そのまま**転送すること。className を落とすとフッターの配色・hover が失われる。
- * Button の `asChild` と同じ思想で、DS 側は見た目、消費側は遷移方法を担う。
+ * 渡された props（`href` / `className` / `children` / `aria-label` / `onClick`）を
+ * **そのまま**転送すること。className を落とすとフッターの配色・hover が失われ、
+ * `onClick` を落とすとリンク項目の onClick が呼ばれない。AppHeader・SidebarNav の
+ * `render` と同じ形で、DS 側は見た目、消費側は遷移方法を担う。
+ *
+ * `onClick` はリンク項目（`FooterLink`）に onClick があるときだけ渡る。
+ * SNS リンク（`FooterSocialLink`）には onClick が無いので常に undefined。
  *
  * @example
- * render: (p) => <Link href={p.href!} className={p.className}>{p.children}</Link>
+ * render: (p) => <Link {...p} href={p.href!} />
  */
 type FooterLinkRender = (props: {
   href?: string
   className?: string
   children: React.ReactNode
   "aria-label"?: string
+  onClick?: () => void
 }) => React.ReactElement
 
 interface FooterLink {
@@ -72,6 +77,7 @@ function renderFooterLink(
       className: options.className,
       children: options.children,
       "aria-label": options.ariaLabel,
+      onClick: link.onClick,
     })
   }
   if (link.href) {

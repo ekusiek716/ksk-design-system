@@ -1807,12 +1807,12 @@
         "trailing"
       ],
       "accessibility": [
-        "nav の isActive の項目に aria-current=\"page\" を付与（DS が描く <a> のとき。render スロットの props には含まれないので、render を使う場合は呼び出し側で付ける）"
+        "nav の isActive の項目に aria-current=\"page\" と data-active を付与（DS が描く <a> / <button> に付け、render スロットにも props で渡す。render では渡された props をそのまま転送する）"
       ],
       "rules": [
         "For mobile app page headers. Use sticky prop for fixed-top behavior.",
         "<header> 自身が @container なので、利用側で @container の親を用意しない。sticky を使うとき、ヘッダーと同じ高さの要素で包むと親の箱の中でしか貼り付かず、スクロールで流れる。ページ（layout）の直下に置く。シェル（MobileAppShell 等）の header スロットに入れる場合は、上に残す役目をシェルが持つので sticky は不要",
-        "nav 項目の render スロットで next/link 等を差し込める。渡された className をそのまま転送すること",
+        "nav 項目の render スロットで next/link 等を差し込める。渡された props（href / className / children / onClick / aria-current / data-active）をそのまま転送すること（SidebarNav・Footer の render と同じ形）",
         "native (src/native/components/AppHeader.tsx): paddingTop は SafeAreaInsetsProvider から供給された top inset を使う。未供給時のみ従来の決め打ち（iOS 48 / それ以外は通常余白）へフォールバックし、safeArea=false でオプトアウトできる"
       ]
     },
@@ -2242,7 +2242,7 @@
         "copyright"
       ],
       "rules": [
-        "リンク項目・SNS リンクの render スロットで next/link 等を差し込める。渡された className をそのまま転送すること",
+        "リンク項目・SNS リンクの render スロットで next/link 等を差し込める。渡された props（href / className / children / aria-label / onClick）をそのまま転送すること。onClick を落とすとリンク項目の onClick が呼ばれない",
         "paymentIcons の既定は空。決済バッジを出す場合のみ明示的に配列を渡す",
         "extra は linkGroups の下・socialLinks の上に描画する短い案内文・補足の枠。ナビゲーションリンク・SNS・著作権表記は専用 prop を使う"
       ]
