@@ -29,7 +29,7 @@ export function PresenceIndicator({ name, statusText, badgeLabel, online = true 
   // 外枠を accessible でまとめると子の文字は読まれないので、表示している文字（名前・補足・バッジ）を
   // すべてラベルに入れる。まとめる前（子を 1 つずつ読んでいた頃）に読まれていたバッジを落とさない。
   const baseLabel = statusText ? `${name}: ${statusText}` : name
-  const accessibilityLabel = badgeLabel ? `${baseLabel}、${badgeLabel}` : baseLabel
+  const accessibilityLabel = badgeLabel ? `${baseLabel}, ${badgeLabel}` : baseLabel
 
   return (
     // accessible で外枠を 1 つの読み上げ要素にまとめる。無いと iOS はラベルも役割も使わず中身を

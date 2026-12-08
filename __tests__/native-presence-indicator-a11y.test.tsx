@@ -98,9 +98,9 @@ describe("native PresenceIndicator の読み上げ", () => {
 
   it("まとめても badgeLabel を落とさない（まとめる前は子として読まれていた）", () => {
     render(<PresenceIndicator name="けいすけ" statusText="編集中" badgeLabel="オンライン" />)
-    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 編集中、オンライン")
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 編集中, オンライン")
     render(<PresenceIndicator name="けいすけ" badgeLabel="オンライン" />)
-    expect(labelled().getAttribute("aria-label")).toBe("けいすけ、オンライン")
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ, オンライン")
   })
 
   it("Web ビルドでも aria-label を持つ要素に role がある（role の無い div に aria-label を付けない）", () => {
