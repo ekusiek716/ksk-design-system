@@ -28,8 +28,14 @@ export function PresenceIndicator({ name, statusText, badgeLabel, online = true 
   const { theme, scales } = useTheme()
 
   return (
+    // accessible で外枠を 1 つの読み上げ要素にまとめる。無いと iOS はラベルも役割も使わず中身を
+    // 1 つずつ読み、Avatar のイニシャルと補足だけになって名前が読まれない（Web 版は外枠 1 つで読ませる）。
+    // role="status" は react-native-web 向け。accessibilityRole="text" は Web で role に写らず、
+    // role の無い div に aria-label だけが残る（StatusActionBadge と同じ。Web 版の role とも揃う）。
     <View
+      accessible
       accessibilityRole="text"
+      role="status"
       accessibilityLabel={statusText ? `${name}: ${statusText}` : name}
       style={{
         flexDirection: "row",
