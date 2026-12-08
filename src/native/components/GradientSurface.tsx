@@ -66,8 +66,10 @@ export function GradientSurface({
               x2={direction === "horizontal" ? "1" : "0"}
               y2={direction === "horizontal" ? "0" : "1"}
             >
-              {resolvedStops.map((stop) => (
-                <svg.Stop key={stop.offset} offset={String(stop.offset)} stopColor={stop.color} />
+              {/* stop は並び順そのものが意味なので位置で key を振る。offset を key にすると、同じ offset を
+                  2 つ並べる「くっきり切り替わるグラデ」で key が重複する */}
+              {resolvedStops.map((stop, i) => (
+                <svg.Stop key={i} offset={String(stop.offset)} stopColor={stop.color} />
               ))}
             </svg.LinearGradient>
           </svg.Defs>
