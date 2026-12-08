@@ -1591,7 +1591,8 @@
       "description": "プライバシーポリシー・利用規約などの静的文書ページ。タイトル・最終更新日・本文（Prose）を固定スペーシングで組む。native の DocumentScreen.tsx に対応（web は単体ページのため命名を DocumentPage とし、戻るナビは呼び出し側のシェルに委ねる）。",
       "rules": [
         "本文は max-w-2xl に収めて読みやすい行長にする",
-        "戻るナビは持たない。必要なら呼び出し側のレイアウトシェルで用意する"
+        "戻るナビは持たない。必要なら呼び出し側のレイアウトシェルで用意する",
+        "外枠は既定で <main>。MarketingShell / AppShell / AdminShell / MobileAppShell など他の <main> の中に置くときは landmark=\"none\"（外枠を div にし、本文の目印を作らない。Screen の landmark と同じ名前・同じ値）"
       ]
     },
     {
