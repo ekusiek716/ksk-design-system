@@ -259,7 +259,7 @@ export type { ErrorStateKind, ErrorStateProps, NotFoundIllustrationProps } from 
 export { Prose } from "./components/patterns/prose"
 export type { ProseProps, ProseSection } from "./components/patterns/prose"
 export { DocumentPage } from "./components/patterns/document-page"
-export type { DocumentPageProps } from "./components/patterns/document-page"
+export type { DocumentPageLandmark, DocumentPageProps } from "./components/patterns/document-page"
 export { FormField } from "./components/patterns/form-field"
 export {
   FieldSet,

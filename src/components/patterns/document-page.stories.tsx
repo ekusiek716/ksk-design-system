@@ -48,3 +48,22 @@ export const WithoutLastUpdated: Story = {
     children: <Prose sections={POLICY_SECTIONS.slice(0, 1)} />,
   },
 }
+
+/**
+ * シェル（自前の `<main>` を持つ AppShell / MarketingShell 等）の中に置くときは
+ * `landmark="none"`。外枠を div にして main の入れ子を避ける。
+ */
+export const InsideShell: Story = {
+  args: {
+    title: "利用規約",
+    landmark: "none",
+    children: <Prose sections={POLICY_SECTIONS.slice(0, 1)} />,
+  },
+  decorators: [
+    (Story) => (
+      <main aria-label="シェルの本文">
+        <Story />
+      </main>
+    ),
+  ],
+}
