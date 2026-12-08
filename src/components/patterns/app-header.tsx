@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
  * Button の `asChild` と同じ思想で、DS 側は見た目、消費側は遷移方法を担う。
  *
  * 現在地の `aria-current` は props に含まれない。項目の `isActive` を見て
- * 呼び出し側で付けること（DS が描く `<a>` には DS が付ける）。
+ * 呼び出し側で付けること（DS が描く `<a>` / `<button>` には DS が付ける）。
  *
  * @example
  * render: (p) => <Link href={p.href!} className={p.className}>{p.children}</Link>
@@ -23,11 +23,15 @@ type AppHeaderNavRender = (props: {
 
 interface AppHeaderNavItem {
   label: string
+  /**
+   * 指定時は `<a href>` として描画する。省略時（onClick だけ）は `<button type="button">`。
+   * 空文字も省略と同じ扱い。
+   */
   href?: string
   onClick?: () => void
   /**
    * 現在地。文字色は className として `render` にも渡る。
-   * `data-active` と `aria-current="page"` は DS が描く `<a>` にだけ付き、
+   * `data-active` と `aria-current="page"` は DS が描く `<a>` / `<button>` にだけ付き、
    * `render` の props には含まれないので、render を使う場合は呼び出し側で
    * `aria-current={isActive ? "page" : undefined}` を付けること。
    */
@@ -158,16 +162,24 @@ function AppHeader({
                     </React.Fragment>
                   )
                 }
+                const itemProps = {
+                  onClick: item.onClick,
+                  "data-active": item.isActive || undefined,
+                  // 現在地は色だけでなく読み上げにも伝える（SidebarNav / BottomTabBar と同じ）
+                  "aria-current": item.isActive ? ("page" as const) : undefined,
+                  className: navClassName,
+                }
+                // href の無い <a> は Tab で止まらず Enter でも押せないので、
+                // onClick だけの項目は Footer・SidebarNav と同じく <button> で描く
+                if (!item.href) {
+                  return (
+                    <button key={item.label} type="button" {...itemProps}>
+                      {item.label}
+                    </button>
+                  )
+                }
                 return (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    onClick={item.onClick}
-                    data-active={item.isActive || undefined}
-                    // 現在地は色だけでなく読み上げにも伝える（SidebarNav / BottomTabBar と同じ）
-                    aria-current={item.isActive ? "page" : undefined}
-                    className={navClassName}
-                  >
+                  <a key={item.label} href={item.href} {...itemProps}>
                     {item.label}
                   </a>
                 )
