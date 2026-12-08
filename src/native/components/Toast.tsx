@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { Animated, View, Text as RNText, Pressable } from "react-native"
+import { AccessibilityInfo, Animated, View, Text as RNText, Pressable } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { createToastOutletId, useToastOutletRegistration, useTopToastOutlet } from "../toast-outlet-stack"
@@ -51,6 +51,27 @@ export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext)
   if (!ctx) throw new Error("useToast は ToastProvider の内側で使ってください")
   return ctx
+}
+
+/**
+ * 通知の本文（タイトル + 説明）を 1 回だけ読ませる。
+ *
+ * 通知の View は accessibilityRole="alert" だが、RN の iOS は alert を UIAccessibilityTraitNone、
+ * Android は roleDescription にしか写さず、新しく出た View を自動では読まない。Web 版の
+ * aria-live="polite" 領域と同じく、出した時点でここから読ませる（描き先が変わって View が
+ * 付け直されても読み直さないよう、ToastView ではなく Provider の show から呼ぶ）。
+ * queue: true で、読み上げ中の音声（直前の通知・Sheet を閉じたときのフォーカス移動）を遮らずに
+ * 順番待ちさせる（iOS。Android は通常の読み上げと同じ）。react-native-web には
+ * announceForAccessibilityWithOptions が無いので、その場合は通常版に倒す（web では何もしない）。
+ */
+function announceToast(item: Omit<ToastItem, "id">) {
+  const announcement = [item.title, item.description].filter(Boolean).join(" ")
+  if (!announcement) return
+  if (typeof AccessibilityInfo.announceForAccessibilityWithOptions === "function") {
+    AccessibilityInfo.announceForAccessibilityWithOptions(announcement, { queue: true })
+  } else {
+    AccessibilityInfo.announceForAccessibility(announcement)
+  }
 }
 
 let counter = 0
@@ -194,6 +215,7 @@ export function ToastProvider({ children, presentation = "auto" }: ToastProvider
     (toastItem: Omit<ToastItem, "id">) => {
       const id = nextId()
       setItems((prev) => [...prev, { ...toastItem, id }])
+      announceToast(toastItem)
       const duration = toastItem.duration ?? 3000
       if (duration > 0) setTimeout(() => dismiss(id), duration)
       return id
