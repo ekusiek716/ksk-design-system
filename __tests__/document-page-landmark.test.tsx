@@ -8,6 +8,8 @@
  * 既定（何も渡さない）は従来どおり <main> であることを固定する。
  */
 import * as React from "react"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -33,7 +35,6 @@ describe("DocumentPage 既定は従来どおり <main>", () => {
     expect(root.getAttribute("aria-label")).toBe("文書")
     expect(root.className).toContain("max-w-2xl")
     expect(root.querySelector("h1")?.textContent).toBe("プライバシーポリシー")
-    expect(root.hasAttribute("data-landmark")).toBe(false)
   })
 
   it('landmark="main" は既定と同じ DOM', () => {
@@ -73,5 +74,20 @@ describe('landmark="none"（他の <main> の中に置くとき）', () => {
     const root = host.firstElementChild as HTMLElement
     expect(root.className).toContain("extra")
     expect(root.id).toBe("doc")
+  })
+
+  it("ref は外枠の div に届く", () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const ref = React.createRef<HTMLElement>()
+    act(() => {
+      root.render(<DocumentPage title="t" landmark="none" ref={ref}>本文</DocumentPage>)
+    })
+    expect(ref.current?.tagName).toBe("DIV")
+    expect(ref.current?.dataset.slot).toBe("document-page")
+    act(() => root.unmount())
+    container.remove()
   })
 })

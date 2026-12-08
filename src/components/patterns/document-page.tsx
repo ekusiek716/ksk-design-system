@@ -18,7 +18,9 @@ export interface DocumentPageProps extends React.ComponentProps<"main"> {
    * - "main"（既定）: 外枠を `<main>` にする（従来どおり。シェルの外で単体ページとして使うとき）
    * - "none": 外枠を `<div>` にし、本文の目印（landmark）を作らない。
    *   MarketingShell / AppShell / AdminShell / MobileAppShell など、**他の `<main>` の中に置く**とき
-   *   （main が二重になると「本文へ移動」などランドマークの移動が壊れる）
+   *   （main が二重になると「本文へ移動」などランドマークの移動が壊れる）。
+   *   div には役割が無いので、"none" で `aria-label` を渡しても読み上げの名前にはならない
+   *   （名前付きの区画にしたいときは `role="region"` と併せて渡す）
    * @default "main"
    */
   landmark?: DocumentPageLandmark
