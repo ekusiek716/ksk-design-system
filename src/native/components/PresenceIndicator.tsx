@@ -8,13 +8,25 @@ import { Badge } from "./Badge"
 export interface PresenceIndicatorProps {
   /** 表示名。イニシャル（先頭1文字）が Avatar フォールバックに使われる */
   name: string
-  /** 名前の下に表示する補足テキスト（例: "編集中" "〇〇を閲覧中"） */
+  /**
+   * 名前の横に表示する補足テキスト（例: "編集中" "〇〇を閲覧中"）。
+   * 渡したときは読み上げ名が「名前: 補足」になり、既定の状態の文言（オンライン / オフライン）より優先する。
+   * オフラインを補足で示すときは、状態が分かる文言（例: "3日前にログイン"）にする
+   */
   statusText?: string
   /** 指定時、右側に Badge（tone="success"）を表示する */
   badgeLabel?: string
-  /** ステータスドットの色。true: success / false: 中立色（既定 true） */
+  /**
+   * 状態。ドットの色（true: success / false: 中立色）と、statusText が無いときの読み上げ名
+   * （「名前: オンライン」/「名前: オフライン」）に使う。英語などの文言にしたいときは statusText で渡す。
+   * @default true
+   */
   online?: boolean
 }
+
+/** 状態の既定の文言（Web 版の KskLabels `presenceOnline` / `presenceOffline` の日本語の既定と同じ） */
+const PRESENCE_ONLINE_LABEL = "オンライン"
+const PRESENCE_OFFLINE_LABEL = "オフライン"
 
 function getInitial(name: string): string {
   const trimmed = name.trim()
@@ -28,7 +40,9 @@ export function PresenceIndicator({ name, statusText, badgeLabel, online = true 
   const { theme, scales } = useTheme()
   // 外枠を accessible でまとめると子の文字は読まれないので、表示している文字（名前・補足・バッジ）を
   // すべてラベルに入れる。まとめる前（子を 1 つずつ読んでいた頃）に読まれていたバッジを落とさない。
-  const baseLabel = statusText ? `${name}: ${statusText}` : name
+  // 状態は色だけで伝えない: statusText が無いときは「オンライン / オフライン」を入れる（画面には出さない）。
+  const statusLabel = statusText || (online ? PRESENCE_ONLINE_LABEL : PRESENCE_OFFLINE_LABEL)
+  const baseLabel = `${name}: ${statusLabel}`
   const accessibilityLabel = badgeLabel ? `${baseLabel}, ${badgeLabel}` : baseLabel
 
   return (

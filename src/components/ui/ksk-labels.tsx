@@ -447,6 +447,10 @@ interface KskLabels {
   calendarMore?: string
   /** AgendaList の予定の無い日（`dates` で渡した日）の文言（emptyDayLabel prop が優先） */
   agendaEmptyDay?: string
+  /** PresenceIndicator（online）の読み上げ名に入れる状態。statusText を渡したときはそちらが優先 */
+  presenceOnline?: string
+  /** PresenceIndicator（online=false）の読み上げ名に入れる状態。statusText を渡したときはそちらが優先 */
+  presenceOffline?: string
 }
 
 /** 全キーを解決済みの文言（部品の中・既定値で使う）。 */
@@ -661,6 +665,8 @@ const JA_LABELS: ResolvedKskLabels = {
   calendarEventsSeparator: "、",
   calendarMore: "+{count}件",
   agendaEmptyDay: "予定なし",
+  presenceOnline: "オンライン",
+  presenceOffline: "オフライン",
 }
 
 /** en の既定文言（KskLabelsProvider locale="en"） */
@@ -872,6 +878,8 @@ const EN_LABELS: ResolvedKskLabels = {
   calendarEventsSeparator: ", ",
   calendarMore: "+{count} more",
   agendaEmptyDay: "No events",
+  presenceOnline: "Online",
+  presenceOffline: "Offline",
 }
 
 const KSK_DEFAULT_LABELS: Record<KskLocale, ResolvedKskLabels> = { ja: JA_LABELS, en: EN_LABELS }
