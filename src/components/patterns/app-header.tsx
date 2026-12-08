@@ -4,21 +4,24 @@ import { cn } from "@/lib/utils"
 /**
  * nav 項目を消費側のルーターコンポーネントで描画するためのレンダースロット。
  *
- * 渡された props（`href` / `className` / `children` / `onClick`）を
- * **そのまま**転送すること。className を落とすとアクティブ色・hover が失われる。
- * Button の `asChild` と同じ思想で、DS 側は見た目、消費側は遷移方法を担う。
+ * 渡された props を**そのまま**転送すること。className を落とすとアクティブ色・
+ * hover が失われ、`aria-current` / `data-active` を落とすと現在地が読み上げと
+ * E2E・計測のアンカーに伝わらない。`onClick` を落とすと項目の onClick が呼ばれない。
+ * SidebarNav・Footer の `render` と同じ形で、DS 側は見た目、消費側は遷移方法を担う。
  *
- * 現在地の `aria-current` は props に含まれない。項目の `isActive` を見て
- * 呼び出し側で付けること（DS が描く `<a>` / `<button>` には DS が付ける）。
+ * - `aria-current`: 項目が `isActive` のとき `"page"`。それ以外は undefined
+ * - `data-active`: 項目が `isActive` のとき `true`。それ以外は undefined
  *
  * @example
- * render: (p) => <Link href={p.href!} className={p.className}>{p.children}</Link>
+ * render: (p) => <Link {...p} href={p.href!} />
  */
 type AppHeaderNavRender = (props: {
   href?: string
   className?: string
   children: React.ReactNode
   onClick?: () => void
+  "aria-current"?: "page"
+  "data-active"?: true
 }) => React.ReactElement
 
 interface AppHeaderNavItem {
@@ -30,10 +33,8 @@ interface AppHeaderNavItem {
   href?: string
   onClick?: () => void
   /**
-   * 現在地。文字色は className として `render` にも渡る。
-   * `data-active` と `aria-current="page"` は DS が描く `<a>` / `<button>` にだけ付き、
-   * `render` の props には含まれないので、render を使う場合は呼び出し側で
-   * `aria-current={isActive ? "page" : undefined}` を付けること。
+   * 現在地。文字色（className）・`data-active`・`aria-current="page"` を DS が付ける。
+   * `render` を使う場合も同じものが props で渡るので、そのまま転送すればよい。
    */
   isActive?: boolean
   /** next/link 等で描画したいときのレンダースロット。@see AppHeaderNavRender */
@@ -155,24 +156,24 @@ function AppHeader({
                   "typo-label-md text-[var(--Text-Medium-Emphasis)] hover:text-[var(--Text-High-Emphasis)] transition-colors",
                   item.isActive && "text-[var(--Brand-Primary)]"
                 )
+                // <a> / <button> / render スロットで共通の属性（SidebarNav と同じ形）
+                const itemProps = {
+                  onClick: item.onClick,
+                  "data-active": item.isActive ? (true as const) : undefined,
+                  // 現在地は色だけでなく読み上げにも伝える（SidebarNav / BottomTabBar と同じ）
+                  "aria-current": item.isActive ? ("page" as const) : undefined,
+                  className: navClassName,
+                }
                 if (item.render) {
                   return (
                     <React.Fragment key={item.label}>
                       {item.render({
+                        ...itemProps,
                         href: item.href,
-                        className: navClassName,
                         children: item.label,
-                        onClick: item.onClick,
                       })}
                     </React.Fragment>
                   )
-                }
-                const itemProps = {
-                  onClick: item.onClick,
-                  "data-active": item.isActive || undefined,
-                  // 現在地は色だけでなく読み上げにも伝える（SidebarNav / BottomTabBar と同じ）
-                  "aria-current": item.isActive ? ("page" as const) : undefined,
-                  className: navClassName,
                 }
                 // href の無い <a> は Tab で止まらず Enter でも押せないので、
                 // onClick だけの項目は Footer・SidebarNav と同じく <button> で描く

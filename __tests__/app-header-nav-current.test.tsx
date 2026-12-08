@@ -7,8 +7,8 @@
  * 読み上げには現在地が伝わらなかった。SidebarNav / BottomTabBar /
  * Breadcrumb と同じく、DS が描く <a> には aria-current="page" を付ける。
  *
- * render スロット（next/link 等）の経路は、受け渡す props の型
- * （AppHeaderNavRender）に aria-current が無いため対象外（公開 API の追加が要る）。
+ * render スロット（next/link 等）の経路にも、aria-current / data-active を
+ * props で渡す（SidebarNav と同じ形）。詳細は app-header-footer-render-props.test.tsx。
  */
 import * as React from "react"
 import { act } from "react"
@@ -70,8 +70,7 @@ describe("AppHeader の nav の現在地", () => {
     expect(link.className).toContain("text-[var(--Brand-Primary)]")
   })
 
-  // render の props に aria-current を足す（公開 API の型の追加）と決めたら、この期待値も更新する。
-  it("render スロットの経路は、受け渡す props を従来どおり 4 つに保つ", () => {
+  it("render スロットの経路にも、現在地（aria-current / data-active）を props で渡す", () => {
     const received: Array<Record<string, unknown>> = []
     renderNav([
       {
@@ -88,6 +87,10 @@ describe("AppHeader の nav の現在地", () => {
         },
       },
     ])
-    expect(Object.keys(received[0]).sort()).toEqual(["children", "className", "href", "onClick"])
+    expect(Object.keys(received[0]).sort()).toEqual(
+      ["aria-current", "children", "className", "data-active", "href", "onClick"],
+    )
+    expect(received[0]["aria-current"]).toBe("page")
+    expect(received[0]["data-active"]).toBe(true)
   })
 })
