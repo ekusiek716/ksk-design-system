@@ -2854,7 +2854,7 @@
       ],
       "accessibility": [
         "button semantics",
-        "aria-pressed when selected (selected prop または variant=\"selected\" のどちらでも true)",
+        "aria-pressed when selected (selected prop または variant=\"selected\" のどちらでも true)。selectionMode=\"multiple\" はトグルボタンなので未選択も aria-pressed=\"false\"(web。未指定は従来どおり未選択に付けない)",
         "selectionMode=\"single\" のとき grid が role=\"radiogroup\"、tile が role=\"radio\" + aria-checked(web) / accessibilityRole=\"radiogroup\"|\"radio\" + accessibilityState.checked(native)。この場合 aria-pressed / selected は出さない(意味論の二重化を避ける)",
         "selectionMode=\"single\" の radiogroup は名前が必須。aria-label / aria-labelledby を省くと、FormField as=\"group\" の中ではそのラベルを aria-labelledby で結ぶ(web・issue #751。明示した aria-label / aria-labelledby が優先。selectionMode 未指定 / multiple、role を上書きした場合は結ばない)",
         "selectionMode=\"single\" の web は roving tabindex(選択中のタイルのみ tabIndex=0、未選択なら先頭)と上下左右矢印での移動+選択を持つ(WAI-ARIA APG の radio group パターン。端で折り返し、disabled は移動対象外)",
