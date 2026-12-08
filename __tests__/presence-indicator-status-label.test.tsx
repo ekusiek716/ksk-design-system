@@ -51,6 +51,12 @@ describe("statusText を渡したときは従来どおりそちらが勝つ", ()
     ).toBe("田中: 3日前にログイン")
   })
 
+  it('statusText="" は渡していないのと同じ（既定の状態の文言を読む。画面の補足も出さない）', () => {
+    const el = render(<PresenceIndicator name="田中" statusText="" online={false} />)
+    expect(el.getAttribute("aria-label")).toBe("田中: オフライン")
+    expect(el.querySelector(".truncate")).toBeNull()
+  })
+
   it("Provider の文言より statusText が勝つ", () => {
     const el = render(
       <KskLabelsProvider locale="en">

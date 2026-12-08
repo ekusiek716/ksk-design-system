@@ -105,6 +105,11 @@ describe("native PresenceIndicator の読み上げ", () => {
     expect(labelled().getAttribute("aria-label")).toBe("けいすけ: 3日前にログイン")
   })
 
+  it('statusText="" は渡していないのと同じ（既定の状態の文言を読む）', () => {
+    render(<PresenceIndicator name="けいすけ" statusText="" online={false} />)
+    expect(labelled().getAttribute("aria-label")).toBe("けいすけ: オフライン")
+  })
+
   it("状態の文言は画面に表示しない（読み上げ名にだけ入る）", () => {
     render(<PresenceIndicator name="けいすけ" />)
     expect(labelled().textContent).not.toContain("オンライン")
