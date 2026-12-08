@@ -1811,6 +1811,7 @@
       ],
       "rules": [
         "For mobile app page headers. Use sticky prop for fixed-top behavior.",
+        "<header> 自身が @container なので、利用側で @container の親を用意しない。sticky を使うとき、ヘッダーと同じ高さの要素で包むと親の箱の中でしか貼り付かず、スクロールで流れる。ページ（layout）の直下に置く。シェル（MobileAppShell 等）の header スロットに入れる場合は、上に残す役目をシェルが持つので sticky は不要",
         "nav 項目の render スロットで next/link 等を差し込める。渡された className をそのまま転送すること",
         "native (src/native/components/AppHeader.tsx): paddingTop は SafeAreaInsetsProvider から供給された top inset を使う。未供給時のみ従来の決め打ち（iOS 48 / それ以外は通常余白）へフォールバックし、safeArea=false でオプトアウトできる"
       ]

@@ -87,8 +87,13 @@ interface AppHeaderProps {
  * 5 つの layout モード × 3 つの visual variant の組み合わせで、
  * SP / PC で別実装が必要だったヘッダーを 1 コンポーネントに統合する。
  *
- * @container クエリで SP/PC を切り替えるため、利用側で `@container` を
- * 宣言した親要素の中に置く必要がある（通常 layout shell が宣言）。
+ * SP/PC の切り替え（PC 用 inline nav の表示）は、`<header>` 自身に宣言した
+ * `@container` の幅で決まる。利用側で `@container` の親を用意する必要は無い。
+ * `sticky` を使うときは、AppHeader を高さがヘッダーと同じ要素（`<div>` 等）で
+ * 包まないこと。sticky は親の箱の中でしか貼り付かないため、包むとスクロールで
+ * ヘッダーごと流れてしまう。ページ（layout）の直下に置く。
+ * MobileAppShell 等のシェルの header スロットに入れる場合は、上に残す役目を
+ * シェルが持つので AppHeader の `sticky` は不要。
  *
  * @example
  * // サブページ（戻る + タイトル）
