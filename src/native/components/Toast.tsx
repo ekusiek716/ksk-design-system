@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { Animated, View, Text as RNText, Pressable } from "react-native"
+import { AccessibilityInfo, Animated, View, Text as RNText, Pressable } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { createToastOutletId, useToastOutletRegistration, useTopToastOutlet } from "../toast-outlet-stack"
@@ -194,6 +194,12 @@ export function ToastProvider({ children, presentation = "auto" }: ToastProvider
     (toastItem: Omit<ToastItem, "id">) => {
       const id = nextId()
       setItems((prev) => [...prev, { ...toastItem, id }])
+      // 通知の View は accessibilityRole="alert" だが、RN の iOS は alert を UIAccessibilityTraitNone、
+      // Android は roleDescription にしか写さず、新しく出た View を自動では読まない。Web 版の
+      // aria-live 領域と同じく、出した時点で本文を 1 回だけ読ませる（描き先が変わって View が
+      // 付け直されても読み直さないよう、ToastView ではなくここで呼ぶ）。
+      const announcement = [toastItem.title, toastItem.description].filter(Boolean).join(" ")
+      if (announcement) AccessibilityInfo.announceForAccessibility(announcement)
       const duration = toastItem.duration ?? 3000
       if (duration > 0) setTimeout(() => dismiss(id), duration)
       return id
