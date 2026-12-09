@@ -110,6 +110,33 @@ describe("consumer lint CLI", () => {
     expect(p032.map((f: { line: number }) => f.line)).toEqual([5])
   })
 
+  // P032 は「className の border クラス」のルール。JS のオブジェクトのキー・型のメンバー・
+  // プロパティ参照の border は Tailwind のクラスにならない。exam-kit で 18 件中 17 件、
+  // trip-todo / yokoku-app で inline style の `border: "1px solid #333"`（色を書いている）が
+  // 誤検知になり、warning の上限（--max-warnings）を食っていた。
+  it("P032: オブジェクトのキー・型・プロパティ参照の border は違反にしない", () => {
+    const result = runKskLint(`
+      type Tone = { border: string; bg?: string; outline?: string }
+      const tone: Tone = { border: "border-[var(--Border-Low-Emphasis)]" }
+      const box = { border: "1px solid #333", borderRadius: 8 }
+      interface Opt { border?: string }
+      export function Probe({ style }: { style: Tone }) {
+        return (
+          <>
+            <div style={{ border: \`2px solid \${tone.border}\` }}>A</div>
+            <div className={\`p-2 \${style.border}\`}>B</div>
+            <div className="border rounded-lg p-3">C</div>
+            <div className={cond ? "border" : "p-2"}>D</div>
+          </>
+        )
+      }
+    `, ["--format", "json"])
+    const payload = JSON.parse(result.stdout)
+    const p032 = payload.results.filter((f: { ruleId: string; line: number }) => f.ruleId === "P032")
+    // 本物の違反は C（11行目）と D（12行目）の className の border だけ
+    expect(p032.map((f: { line: number }) => f.line)).toEqual([11, 12])
+  })
+
 
   it("reports contract-backed DS violations with file and fix", () => {
     const result = runKskLint(`
