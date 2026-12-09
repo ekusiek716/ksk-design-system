@@ -15,6 +15,9 @@
  * - @layer の中（base に置けば DS のユーティリティが勝つ）・@theme の中
  * - クラスで始まるセレクタ（消費側の独自クラス）、html / body / :root / *、keyframes
  * - data-slot を含むセレクタ（DS の公開 data-slot を明示的に狙う・:not([data-slot]) で外すのは意図的）
+ *
+ * CSS の入れ子（nesting）は、親と子の宣言をそれぞれのルールとして分けて数える。子のセレクタの
+ * `&` は親のセレクタに置き換えて判定し、`&` の無い子は書かれたセレクタのまま判定する。
  */
 
 const PROPS = ["min-height", "height", "padding", "border-radius", "font-size", "line-height", "outline"]
@@ -54,6 +57,43 @@ export function isBroadSelector(selector) {
   return true
 }
 
+/** 直近の祖先のスタイルルール（入れ子の @media 等は飛ばす） */
+function nearestRule(stack) {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i].kind === "rule") return stack[i]
+  }
+  return null
+}
+
+/**
+ * CSS の入れ子（nesting）の子セレクタのうち `&` を含むものを、親のセレクタに置き換える
+ * （`&.is-front` を `&` のまま判定すると、クラス起点の親の下でも「DS に当たりうる」になる）。
+ * `&` の無い子は、従来どおり書かれたセレクタのまま判定する（判定の基準は変えない）。
+ */
+function resolveNestedSelectors(selectors, parentSelectors) {
+  if (!parentSelectors) return selectors
+  const resolved = []
+  for (const selector of selectors) {
+    if (!selector.includes("&")) {
+      resolved.push(selector)
+      continue
+    }
+    for (const parent of parentSelectors) resolved.push(selector.split("&").join(parent))
+  }
+  return resolved
+}
+
+/** body から入れ子のスタイルルールの範囲（絶対位置）を除く */
+function ownBody(css, start, end, childRanges) {
+  let body = ""
+  let cursor = start
+  for (const [childStart, childEnd] of childRanges) {
+    body += css.slice(cursor, childStart)
+    cursor = childEnd
+  }
+  return body + css.slice(cursor, end)
+}
+
 /**
  * @returns {{ line: number, selector: string, property: string }[]}
  */
@@ -70,16 +110,22 @@ export function inspectUnlayeredGlobalOverrides(source) {
       const kind = /^@layer\b/.test(trimmed) ? "layer" : /^@theme\b/.test(trimmed) ? "theme" : /^@/.test(trimmed) ? "at" : "rule"
       // 行番号はセレクタの先頭（前置の空白・改行を除いた位置）で数える
       const leading = prelude.length - prelude.trimStart().length
-      stack.push({ kind, prelude: trimmed, bodyStart: index + 1, selectorStart: segmentStart + leading })
+      const selectorStart = segmentStart + leading
+      const parentRule = kind === "rule" ? nearestRule(stack) : null
+      const selectors =
+        kind === "rule" ? resolveNestedSelectors(splitSelectors(trimmed), parentRule?.selectors) : null
+      stack.push({ kind, selectors, bodyStart: index + 1, selectorStart, childRanges: [] })
       segmentStart = index + 1
     } else if (ch === "}") {
       const block = stack.pop()
       if (block && block.kind === "rule") {
+        // 入れ子のルールの宣言は、そのルール自身として判定する（親の宣言に数えない）
+        nearestRule(stack)?.childRanges.push([block.selectorStart, index + 1])
         const insideLayer = stack.some((entry) => entry.kind === "layer" || entry.kind === "theme")
-        const body = css.slice(block.bodyStart, index)
+        const body = ownBody(css, block.bodyStart, index, block.childRanges)
         const match = !insideLayer && body.match(PROP_RE)
         if (match) {
-          const broad = splitSelectors(block.prelude).filter(isBroadSelector)
+          const broad = block.selectors.filter(isBroadSelector)
           if (broad.length > 0) {
             const line = css.slice(0, block.selectorStart).split("\n").length
             findings.push({ line, selector: broad.join(", "), property: match[1] })
@@ -87,8 +133,9 @@ export function inspectUnlayeredGlobalOverrides(source) {
         }
       }
       segmentStart = index + 1
-    } else if (ch === ";" && stack.length === 0) {
-      // @import / @charset 等の文
+    } else if (ch === ";") {
+      // @import / @charset 等の文、またはルールの中の宣言の終わり。
+      // 宣言の後ろに入れ子のルールが来ても、セレクタに宣言文を混ぜない
       segmentStart = index + 1
     }
   }

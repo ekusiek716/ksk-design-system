@@ -33,6 +33,41 @@ describe("P053 unlayered-global-override: 検出する", () => {
   })
 })
 
+describe("P053 unlayered-global-override: CSS の入れ子", () => {
+  it("宣言の後ろの入れ子ルールは、宣言文を混ぜずに子のセレクタで 1 件だけ報告する（親に数えない）", () => {
+    const css = `[data-design="pop"] {\n  --pop-yellow: #ff0;\n  color: red;\n  h1 { font-size: 20pt; }\n}\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([{ line: 4, selector: "h1", property: "font-size" }])
+  })
+
+  it("& の無い入れ子は、従来どおり書かれたセレクタで判定する（クラス起点なら報告しない）", () => {
+    const css = `[data-design="pop"] {\n  --pop-yellow: #ff0;\n  .gl-en { font-size: 9pt; }\n}\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([])
+  })
+
+  it("& は親のセレクタに置き換えて判定する", () => {
+    expect(inspectUnlayeredGlobalOverrides(`nav {\n  &:focus-visible { outline: 2px solid red; }\n}`)).toEqual([
+      { line: 2, selector: "nav:focus-visible", property: "outline" },
+    ])
+  })
+
+  it("親自身の宣言は、入れ子の子の宣言と分けて判定する", () => {
+    const css = `button {\n  cursor: pointer;\n  svg { padding: 0; }\n}\n`
+    // 親 button は形に関わる宣言を持たない。子の svg（タグ起点）だけを報告する
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([{ line: 3, selector: "svg", property: "padding" }])
+  })
+
+  it("入れ子の @media の中の宣言は親のセレクタで報告する（従来どおり）", () => {
+    const css = `nav {\n  color: red;\n  @media (min-width: 1px) { padding-bottom: 0; }\n}\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([
+      { line: 1, selector: "nav", property: "padding-bottom" },
+    ])
+  })
+
+  it("入れ子でも @layer の中なら報告しない", () => {
+    expect(inspectUnlayeredGlobalOverrides(`@layer base { nav { color: red; a { padding: 0; } } }`)).toEqual([])
+  })
+})
+
 describe("P053 unlayered-global-override: 検出しない", () => {
   it.each([
     ["@layer base の中", `@layer base { :focus-visible { outline: 2px solid red; } }`],
@@ -46,6 +81,19 @@ describe("P053 unlayered-global-override: 検出しない", () => {
     ["keyframes", `@keyframes k { from { height: 0; } to { height: 10px; } }`],
     ["形に関係ないプロパティ", `button { user-select: none; cursor: pointer; }`],
     ["カスタムプロパティの名前に padding を含む", `a { --padding-x: 4px; }`],
+  ])("%s", (_label, css) => {
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([])
+  })
+
+  // CSS の入れ子（nesting。Tailwind v4 / Lightning CSS がそのまま通す）。
+  // 結婚式/book（2026-12）で、宣言の後ろの入れ子ルールのセレクタに直前の宣言文が
+  // 混ざって「--pop-yellow: …; .x」がセレクタとして報告され、クラス起点の親の下の
+  // 入れ子ルールや、子の値を拾った親まで重複して報告されていた。
+  it.each([
+    ["クラス起点の親の下の & 付き入れ子", `.card { &.is-front { height: 10mm; } }`],
+    ["宣言の後ろの入れ子（クラス起点の子）", `.card {\n  --x: 1;\n  .sun { height: 68mm; }\n}`],
+    ["data-slot の親の下の入れ子", `[data-slot="bottom-tab-bar"] { & > a { min-height: 44px; } }`],
+    ["宣言の後ろの入れ子 @media（クラス起点の親）", `.card { color: red; @media (hover: hover) { padding: 0; } }`],
   ])("%s", (_label, css) => {
     expect(inspectUnlayeredGlobalOverrides(css)).toEqual([])
   })
