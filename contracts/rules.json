@@ -140,11 +140,12 @@
       "severity": "error",
       "category": "spacing",
       "appliesTo": ["tailwind"],
-      "pattern": "(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space-x|space-y)-\\[[0-9]+px\\]",
+      "pattern": "(?<![A-Za-z0-9])(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space-x|space-y)-\\[[0-9]+px\\]",
       "excludePaths": [".stories."],
       "excludeLines": [],
       "message": "任意値スペーシング禁止（4px グリッド外）",
-      "fix": "gap-1〜gap-6 / p-1〜p-6 の Tailwind 標準クラスを使用"
+      "fix": "gap-1〜gap-6 / p-1〜p-6 の Tailwind 標準クラスを使用",
+      "note": "先頭の (?<![A-Za-z0-9]) は、英数字の直後から当たるのを防ぐ（位置指定の `top-[73px]` の末尾 `p-[73px]`、`bottom-[80px]` の末尾 `m-[80px]` を余白と読まない）。前置バリアント（`md:`）・負の値（`-mt-`）・important（`!gap-` / 末尾の `p-[4px]!`）は直前が英数字でないので、これまでどおり数える。ハイフンの直後は負の値のために通すので、`scroll-mt-[...]` なども引き続き当たる。"
     },
     {
       "id": "P013",
