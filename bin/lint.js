@@ -971,7 +971,7 @@ function lintFile(file, cwd, rules, options = {}) {
       if (matchesRuleExclude(rule, { file: rel, line: rawLine, isDsFile })) continue
       const maskedLine = maskedLines[index] ?? ""
       if (!regex.test(maskedLine)) continue
-      if (rule.id === "P029" && isP029TemplateLiteralExempt(rawLine)) continue
+      if (rule.id === "P029" && isP029TemplateLiteralExempt(maskedLine)) continue
       if (ignores.suppresses(rule.id ?? "UNKNOWN", index + 1)) continue
       findings.push(toFinding(rule, rel, index + 1, platform))
     }
@@ -1457,12 +1457,16 @@ function extractInterpolationExprs(content) {
 
 /**
  * P029 の pattern（contracts/rules.json）と同じ「className={ の式の中（波かっこ 3 段まで）に
- * ある ${」。例外判定も、この形で当たった className ごとに、その式のテンプレートリテラルを見る。
+ * ある ${」。閉じた `{...}` は読み飛ばし、閉じていない `{`（clsx のオブジェクトのキー
+ * `clsx({ [`bg-${c}`]: on })`・関数の本体）の中の ${ も拾う。className の式を閉じる `}` は
+ * 越えないので、子要素・aria-label・id 等のテンプレートリテラルには当たらない。
+ * rules.json 側と同じ文字列であることは __tests__/p029-classname-scope.test.ts が確かめる。
+ * 例外判定も、この形で当たった className ごとに、その式のテンプレートリテラルを見る。
  * 以前は行の最初の `className=` の後ろの最初のバッククォートを見ていたため、
  * `<span className="a">{`${x}`}</span><b className={`p ${c ? "a" : "b"}`}>` では子要素側の
  * テンプレートリテラルを判定していた。
  */
-const P029_CLASSNAME_INTERPOLATION = /className=\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?\$\{/g
+export const P029_CLASSNAME_INTERPOLATION = /className=\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?(?:\{(?:[^{}]|\{[^{}]*\})*?(?:\{[^{}]*?)?)?\$\{/g
 
 /**
  * P029 が fire した行が「className の template literal で、補間部が全て

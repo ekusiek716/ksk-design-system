@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
-import { isP029TemplateLiteralExempt } from "../bin/lint.js"
+import { P029_CLASSNAME_INTERPOLATION, isP029TemplateLiteralExempt } from "../bin/lint.js"
 
 /**
  * P029（テンプレートリテラルで className を組み立てない）の pattern が
@@ -11,7 +11,7 @@ import { isP029TemplateLiteralExempt } from "../bin/lint.js"
  * `${` に当たっていた。`<caption className="sr-only">{`選んだ ${n} 点`}</caption>` や
  * `<ul className="flex" aria-label={`${name}の区画`}>` のように、className は普通の
  * 文字列で、テンプレートリテラルは子要素・aria-label・id 側にある行まで報告していた。
- * ~/Localdev の使う側で 222 件中 75 件がこの形（trip-todo は `--max-warnings 175` で
+ * ~/Localdev の使う側 13 か所で 192 件中 69 件がこの形だった（trip-todo は `--max-warnings 175` で
  * warning の件数を数えている）。
  */
 function p029Lines(source: string): number[] {
@@ -64,12 +64,16 @@ describe("P029: className の値の外にあるテンプレートリテラルは
         "        cond ? color : x", // 10
         "      }`} />", // 11
         "      <div className={'base ' + `${color}`} />", // 12
-        "    </>", // 13
-        "  )", // 14
-        "}", // 15
+        "      <div className={clsx({ [`bg-${color}`]: cond })} />", // 13
+        '      <div className={classNames("base", { [`text-${x}`]: x })} />', // 14
+        "      <div className={[x].map((v) => { return `c-${v}` }).join(' ')} />", // 15
+        "      <div className={fn({ a: { b: `${x}` } })} />", // 16
+        "    </>", // 17
+        "  )", // 18
+        "}", // 19
       ].join("\n"),
     )
-    expect(lines).toEqual([4, 5, 6, 7, 8, 9, 12])
+    expect(lines).toEqual([4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16])
   })
 
   it("例外判定（#464）は className の値のテンプレートリテラルを見る", () => {
@@ -89,5 +93,24 @@ describe("P029: className の値の外にあるテンプレートリテラルは
     // 従来の形
     expect(isP029TemplateLiteralExempt('className={`base ${cond ? "a" : "b"}`}')).toBe(true)
     expect(isP029TemplateLiteralExempt("className={`bg-${color}`}")).toBe(false)
+  })
+
+  it("行末コメントの中の className は例外判定に混ぜない", () => {
+    const lines = p029Lines(
+      [
+        "export function Example() {", // 1
+        '  return <div className={`bg-${"a"}`} /> // className={`${x}`}', // 2
+        "}", // 3
+      ].join("\n"),
+    )
+    expect(lines).toEqual([])
+  })
+
+  it("bin/lint.js の正規表現と contracts/rules.json の pattern が同じ", () => {
+    const rules = JSON.parse(readFileSync("contracts/rules.json", "utf8")) as {
+      prohibited: { id: string; pattern: string }[]
+    }
+    const pattern = rules.prohibited.find((rule) => rule.id === "P029")?.pattern
+    expect(P029_CLASSNAME_INTERPOLATION.source).toBe(pattern)
   })
 })
