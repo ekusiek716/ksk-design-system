@@ -10,6 +10,7 @@ import { scales } from "../src/tokens/native"
 const hosts = vi.hoisted(() => ({ width: 402 }))
 vi.mock("react-native", () => ({
   Dimensions: { get: () => ({ width: hosts.width, height: 874 }) },
+  useWindowDimensions: () => ({ width: hosts.width, height: 874, scale: 3, fontScale: 1 }),
   Modal: ({ children }: { children: React.ReactNode }) => children,
   Pressable: ({ children }: { children: React.ReactNode }) => children,
   View: ({ children, style }: { children: React.ReactNode; style?: { gap?: number } }) => (
