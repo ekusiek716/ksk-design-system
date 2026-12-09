@@ -94,13 +94,13 @@
       "id": "P008",
       "severity": "error",
       "category": "color",
-      "pattern": "#[0-9A-Fa-f]{6}",
+      "pattern": "(?<!&)#[0-9A-Fa-f]{6}",
       "excludePaths": [".stories.", ".css"],
       "excludeLines": ["shadow", "fill=", "stroke="],
       "message": "HEX ハードコード禁止",
       "fix": "セマンティックトークン var(--...) を使用",
       "fixNative": "ksk-design-system/native の primitives / getTheme() のトークンを使用",
-      "note": "自動生成物（先頭ヘッダに AUTO-GENERATED / 自動生成 マーカーを持つファイル）は lint 側で全ルール skip される。ブランドロゴ規定色のように hex がそこにしか書けない手書きファイルは // ksk-ds-lint-ignore-file P008 -- 理由 で外す（issue #408）"
+      "note": "自動生成物（先頭ヘッダに AUTO-GENERATED / 自動生成 マーカーを持つファイル）は lint 側で全ルール skip される。ブランドロゴ規定色のように hex がそこにしか書けない手書きファイルは // ksk-ds-lint-ignore-file P008 -- 理由 で外す（issue #408）。HTML の数値文字参照（`&#128204;` = 📌 など、絵文字は 10 進 6 桁）は直前の `&` で見分けて数えない"
     },
     {
       "id": "P009",
