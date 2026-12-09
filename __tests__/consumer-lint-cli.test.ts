@@ -110,6 +110,60 @@ describe("consumer lint CLI", () => {
     expect(p032.map((f: { line: number }) => f.line)).toEqual([5])
   })
 
+  // P032 は「className の border クラス」のルール。JS のオブジェクトのキー・型のメンバー・
+  // プロパティ参照の border は Tailwind のクラスにならない。exam-kit 系（exam-kit・fe-app・
+  // takken-app）で各 16 件（GlossaryBrowser・LearningMapScreen 等の `border:` キーと `.border`
+  // 参照）、trip-todo / yokoku-app で inline style の `border: "1px solid #333"`（色を書いている）が
+  // 誤検知になり、warning の上限（--max-warnings）を食っていた。
+  it("P032: オブジェクトのキー・型・プロパティ参照の border は違反にしない", () => {
+    const result = runKskLint(`
+      type Tone = { border: string; bg?: string; outline?: string }
+      const tone: Tone = { border: "border-[var(--Border-Low-Emphasis)]" }
+      const box = { border: "1px solid #333", borderRadius: 8 }
+      interface Opt { border?: string }
+      export function Probe({ style }: { style: Tone }) {
+        return (
+          <>
+            <div style={{ border: \`2px solid \${tone.border}\` }}>A</div>
+            <div className={\`p-2 \${style.border}\`}>B</div>
+            <div className="border rounded-lg p-3">C</div>
+            <div className={cond ? "border" : "p-2"}>D</div>
+          </>
+        )
+      }
+    `, ["--format", "json"])
+    const payload = JSON.parse(result.stdout)
+    const p032 = payload.results.filter((f: { ruleId: string; line: number }) => f.ruleId === "P032")
+    // 本物の違反は C（11行目）と D（12行目）の className の border だけ
+    expect(p032.map((f: { line: number }) => f.line)).toEqual([11, 12])
+  })
+
+  it("P032: キーの除外は className の書き方（variant・clsx / cn のオブジェクト）を取りこぼさない", () => {
+    const result = runKskLint(`
+      export function Probe({ active, s }: { active: boolean; s?: { border: string } }) {
+        return (
+          <>
+            <div className="hover:border md:border-b p-2">A</div>
+            <div className="!border p-2">B</div>
+            <div className={clsx("p-2", { border: active })}>C</div>
+            <div className={cn({ "border-b": active })}>D</div>
+            <div className={classnames({ border: active })}>G</div>
+            <div style={{ border : "1px solid red" }} data-x={s?.border}>E</div>
+            <div className={cn("p-2", {
+              border: active,
+            })}>F</div>
+          </>
+        )
+      }
+    `, ["--format", "json"])
+    const payload = JSON.parse(result.stdout)
+    const p032 = payload.results.filter((f: { ruleId: string; line: number }) => f.ruleId === "P032")
+    // A〜D・G は className の裸の border（違反）。E は inline style のキーと ?. の参照（違反ではない）。
+    // F のように clsx / cn のオブジェクトのキーを次の行に折り返すと、行単位の照合では
+    // 型や inline style のキーと見分けられず報告しない（既知の限界）
+    expect(p032.map((f: { line: number }) => f.line)).toEqual([5, 6, 7, 8, 9])
+  })
+
 
   it("reports contract-backed DS violations with file and fix", () => {
     const result = runKskLint(`
