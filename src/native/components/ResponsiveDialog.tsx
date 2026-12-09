@@ -19,6 +19,7 @@ export interface ResponsiveDialogProps extends DialogProps {
  * 幅は `useWindowDimensions` で購読するので、開いたまま画面幅が変わったとき
  * （Web 版のブラウザの幅の変更・iPad の Split View など）も、親の再描画を待たずに
  * Sheet / Dialog が切り替わる（Web 版の ResponsiveDialog の matchMedia と同じ）。
+ * 切り替わると中身は作り直されるので、入力途中の値は呼び出し側の state で持つこと。
  */
 export function ResponsiveDialog({ breakpoint = 600, ...props }: ResponsiveDialogProps) {
   const { theme, scales } = useTheme()
