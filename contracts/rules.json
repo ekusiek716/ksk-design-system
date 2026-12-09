@@ -327,12 +327,13 @@
       "severity": "warning",
       "category": "component",
       "appliesTo": ["tailwind"],
-      "pattern": "className=.*\\$\\{",
+      "pattern": "className=\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*?(?:\\{(?:[^{}]|\\{[^{}]*\\})*?(?:\\{[^{}]*?)?)?\\$\\{",
       "excludePaths": [".stories."],
       "excludeDsPaths": ["components/ui/", "components/patterns/"],
       "excludeLines": ["cn("],
       "message": "テンプレートリテラルで className を組み立てない",
-      "fix": "cn() / clsx() / CVA を使用"
+      "fix": "cn() / clsx() / CVA を使用",
+      "note": "判定は className={ の式の中（波かっこ 3 段まで。clsx のオブジェクトのキーや関数の本体の中も含む）にある ${ だけ。className が普通の文字列で、テンプレートリテラルが子要素・aria-label・id など別の場所にある行は数えない。行単位の照合なので、className={ と ${ が別の行にある形は従来どおり見ない"
     },
     {
       "id": "P030",
