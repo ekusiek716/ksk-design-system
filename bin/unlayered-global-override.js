@@ -102,8 +102,24 @@ export function inspectUnlayeredGlobalOverrides(source) {
   const findings = []
   const stack = []
   let segmentStart = 0
+  let quote = null
   for (let index = 0; index < css.length; index++) {
     const ch = css[index]
+    // 文字列の中の ; { } では区切らない（[title="a;b"]・content: "}" 等）。
+    // CSS の字句と同じく、\ は次の 1 文字をエスケープし（.before\:content-\[\'\'\] の \' は
+    // 文字列の始まりではない）、閉じていない文字列は改行で終わる
+    if (ch === "\\") {
+      index++
+      continue
+    }
+    if (quote) {
+      if (ch === quote || ch === "\n") quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
     if (ch === "{") {
       const prelude = css.slice(segmentStart, index)
       const trimmed = prelude.trim()

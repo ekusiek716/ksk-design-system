@@ -63,6 +63,36 @@ describe("P053 unlayered-global-override: CSS の入れ子", () => {
     ])
   })
 
+  it("入れ子の @media の中のルールは、そのルールとして報告し、親に重ねて数えない", () => {
+    const css = `nav {\n  color: red;\n  @media (min-width: 1px) {\n    a { padding: 0; }\n  }\n}\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([{ line: 4, selector: "a", property: "padding" }])
+  })
+
+  it("@media を挟んだ & も、直近の親のルールに置き換える", () => {
+    expect(inspectUnlayeredGlobalOverrides(`.card { @media (hover: hover) { &:hover { padding: 0; } } }`)).toEqual([])
+  })
+
+  it("孫の & は、直近の親（書かれたままの子）に置き換える", () => {
+    expect(inspectUnlayeredGlobalOverrides(`[data-x] { .a { &:hover { padding: 0; } } }`)).toEqual([])
+  })
+
+  it("文字列の中の ; { } では区切らない", () => {
+    expect(inspectUnlayeredGlobalOverrides(`@media (x) { .foo[title="a;b"] { padding: 0; } }`)).toEqual([])
+    expect(inspectUnlayeredGlobalOverrides(`a::after { content: "}"; padding: 0; }`)).toEqual([
+      { line: 1, selector: "a::after", property: "padding" },
+    ])
+  })
+
+  it("エスケープした引用符（Tailwind の任意値クラス）を文字列の始まりと取り違えない", () => {
+    const css = `.before\\:content-\\[\\'\\'\\]:before { content: var(--x); }\nnav { padding: 0; }\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([{ line: 2, selector: "nav", property: "padding" }])
+  })
+
+  it("閉じていない文字列は改行で終わり、後ろのルールを飲み込まない", () => {
+    const css = `a::after { content: "x;\n}\nnav { padding: 0; }\n`
+    expect(inspectUnlayeredGlobalOverrides(css)).toEqual([{ line: 3, selector: "nav", property: "padding" }])
+  })
+
   it("入れ子でも @layer の中なら報告しない", () => {
     expect(inspectUnlayeredGlobalOverrides(`@layer base { nav { color: red; a { padding: 0; } } }`)).toEqual([])
   })
