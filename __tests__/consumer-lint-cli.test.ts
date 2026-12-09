@@ -147,6 +147,7 @@ describe("consumer lint CLI", () => {
             <div className="!border p-2">B</div>
             <div className={clsx("p-2", { border: active })}>C</div>
             <div className={cn({ "border-b": active })}>D</div>
+            <div className={classnames({ border: active })}>G</div>
             <div style={{ border : "1px solid red" }} data-x={s?.border}>E</div>
             <div className={cn("p-2", {
               border: active,
@@ -157,10 +158,10 @@ describe("consumer lint CLI", () => {
     `, ["--format", "json"])
     const payload = JSON.parse(result.stdout)
     const p032 = payload.results.filter((f: { ruleId: string; line: number }) => f.ruleId === "P032")
-    // A〜D は className の裸の border（違反）。E は inline style のキーと ?. の参照（違反ではない）。
+    // A〜D・G は className の裸の border（違反）。E は inline style のキーと ?. の参照（違反ではない）。
     // F のように clsx / cn のオブジェクトのキーを次の行に折り返すと、行単位の照合では
     // 型や inline style のキーと見分けられず報告しない（既知の限界）
-    expect(p032.map((f: { line: number }) => f.line)).toEqual([5, 6, 7, 8])
+    expect(p032.map((f: { line: number }) => f.line)).toEqual([5, 6, 7, 8, 9])
   })
 
 

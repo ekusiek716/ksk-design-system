@@ -362,7 +362,7 @@
       "severity": "warning",
       "category": "token",
       "appliesTo": ["tailwind"],
-      "pattern": "(?<!\\.)\\bborder(-[tblrxy])?(?![-\\w\\[])(?:(?!\\s*\\??:)|(?<=\\b(?:cn|clsx|cx|classNames|twMerge|twJoin)\\(.*))(?![^\"']*(border-(\\[|transparent)|:border-))",
+      "pattern": "(?<!\\.)\\bborder(-[tblrxy])?(?![-\\w\\[])(?:(?!\\s*\\??:)|(?<=\\b(?:cn|clsx|cx|classNames|classnames|twMerge|twJoin)\\(.{0,400}))(?![^\"']*(border-(\\[|transparent)|:border-))",
       "excludePaths": [".stories."],
       "excludeLines": ["border-0", "border-2", "border-4", "border-collapse", "border-separate", "border-spacing", "border-solid", "border-dashed", "border-dotted", "border-none"],
       "message": "色を併記しないボーダー幅クラス（border / border-b 等）は避ける。Tailwind v4 では border-color の既定が currentColor になったため、色を書かないと要素の文字色が透けて出て、消費側が濃色テキストを敷くと枠線が黒ずむ（job board で実際に発生）。preset.css の base layer が --border にフォールバックする保険を張るが、コンポーネントは明示が原則。",
