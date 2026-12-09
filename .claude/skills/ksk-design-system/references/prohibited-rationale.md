@@ -101,6 +101,7 @@ web 前提の fix 文言が native で実行不能なルールは `fixNative` �
 ## theme / token（P032）
 
 - **P032 色を併記しない `border`** → **実害あり（consumer の求人系 Web アプリ）**。Tailwind v4 で border 既定色が currentColor になったため、無色 border は消費側の濃色テキストを透過して黒ずむ。`border-[var(--Border-Low-Emphasis)]` を必ず併記。状態切替系は `border-transparent` ＋ `data-[state=active]:border-[...]` のペアで
+  - 公開 CLI の照合は行単位。JS のオブジェクトのキー・型のメンバー（`border:` / `border?:`）とプロパティ参照（`style.border`）は Tailwind のクラスにならないので数えない（inline style の `border: "1px solid #333"` 等の誤検知を外すため）。ただし同じ行に `cn(` / `clsx(` / `cx(` / `classNames(` / `twMerge(` / `twJoin(` があるときは、オブジェクトのキーがそのままクラス名になるので数える。キーを次の行に折り返した `cn("p-2", {\n  border: active,\n})` は見分けられず数えない（既知の限界）
 
 ## accessibility / form（P023–P027・P054）
 
