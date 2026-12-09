@@ -1,5 +1,5 @@
 import React from "react"
-import { Dimensions, View, Text as RNText } from "react-native"
+import { View, Text as RNText, useWindowDimensions } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { Dialog, type DialogProps } from "./Dialog"
@@ -16,10 +16,14 @@ export interface ResponsiveDialogProps extends DialogProps {
  * scale[3]、フッター内の要素間に scale[2] の余白を取る（issue #604）。
  * スマホ幅ではフッターのボタンは縦積み（全幅）になる。
  * `dismissOnBackdrop` は Sheet 側でも `dismissible` として効く（既定 true。#823）。
+ * 幅は `useWindowDimensions` で購読するので、開いたまま画面幅が変わったとき
+ * （Web 版のブラウザの幅の変更・iPad の Split View など）も、親の再描画を待たずに
+ * Sheet / Dialog が切り替わる（Web 版の ResponsiveDialog の matchMedia と同じ）。
+ * 切り替わると中身は作り直されるので、入力途中の値は呼び出し側の state で持つこと。
  */
 export function ResponsiveDialog({ breakpoint = 600, ...props }: ResponsiveDialogProps) {
   const { theme, scales } = useTheme()
-  const { width } = Dimensions.get("window")
+  const { width } = useWindowDimensions()
   if (width <= breakpoint) {
     return (
       <Sheet
