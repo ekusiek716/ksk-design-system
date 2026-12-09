@@ -1456,19 +1456,33 @@ function extractInterpolationExprs(content) {
 }
 
 /**
+ * P029 の pattern（contracts/rules.json）と同じ「className={ の式の中（波かっこ 3 段まで）に
+ * ある ${」。例外判定も、この形で当たった className ごとに、その式のテンプレートリテラルを見る。
+ * 以前は行の最初の `className=` の後ろの最初のバッククォートを見ていたため、
+ * `<span className="a">{`${x}`}</span><b className={`p ${c ? "a" : "b"}`}>` では子要素側の
+ * テンプレートリテラルを判定していた。
+ */
+const P029_CLASSNAME_INTERPOLATION = /className=\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?\$\{/g
+
+/**
  * P029 が fire した行が「className の template literal で、補間部が全て
  * 文字列リテラルのみで構成される式」なら true（＝対象外にしてよい）を返す。
+ * 同じ行に該当する className が複数あるときは、全部が例外の形のときだけ true。
  */
 export function isP029TemplateLiteralExempt(line) {
-  const classNameIndex = line.indexOf("className=")
-  if (classNameIndex === -1) return false
-  const backtickIndex = line.indexOf("`", classNameIndex)
-  if (backtickIndex === -1) return false
-  const content = extractTemplateLiteralBody(line, backtickIndex)
-  if (content === null) return false
-  const interpolations = extractInterpolationExprs(content)
-  if (interpolations.length === 0) return false
-  return interpolations.every((expr) => isLiteralOnlyInterpolation(expr))
+  let exempt = false
+  for (const match of line.matchAll(P029_CLASSNAME_INTERPOLATION)) {
+    const backtickIndex = line.indexOf("`", match.index)
+    // ${ より前にバッククォートが無い形は判定できないので、安全側（例外にしない）に倒す
+    if (backtickIndex === -1 || backtickIndex >= match.index + match[0].length) return false
+    const content = extractTemplateLiteralBody(line, backtickIndex)
+    if (content === null) return false
+    const interpolations = extractInterpolationExprs(content)
+    if (interpolations.length === 0) return false
+    if (!interpolations.every((expr) => isLiteralOnlyInterpolation(expr))) return false
+    exempt = true
+  }
+  return exempt
 }
 
 function excludeList(value) {
