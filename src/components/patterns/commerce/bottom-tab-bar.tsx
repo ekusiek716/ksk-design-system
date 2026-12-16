@@ -647,7 +647,7 @@ function NavItem({
         // 44px 未満にしても縮まない）。gap はアイコン↔ラベル間。
         "relative flex min-h-[max(2.75rem,var(--Nav-Item-Min-Height))] flex-col items-center justify-center gap-[var(--Nav-Item-Gap)] rounded-full",
         // iOS 26 のガラスは押下で沈む（ゲル感）。opacity だけでなく scale も入れる
-        "transition-[transform,opacity] duration-[var(--Motion-Duration-Fast)] active:scale-95 active:opacity-80",
+        "ksk-press-medium active:opacity-80",
         // pill（.glass-specular は overflow:hidden）の中なので外側リングは切られる。
         // 内側の二重リング（白 + 濃色。下地がガラス・プラッター・写真のどれでも溶けない）にする
         // 非選択のタブは opacity-60 / 75 で薄く、リングも要素ごと薄くなる（実測: 白い下地で
@@ -746,7 +746,7 @@ function CenterActionItem({ item }: { item: BottomTabBarAction }) {
         // --Nav-Center-Action-Surface / -Border / -Shadow を宣言したときだけ
         // src/styles/bottom-nav.css 側で上書きされる（issue #471）。
         "glass-accent glass-specular text-[var(--Text-on-Inverse)]",
-        "typo-label-sm transition-transform duration-[var(--Motion-Duration-Fast)] active:scale-[0.96]",
+        "typo-label-sm ksk-press-medium",
         // フォーカスリングは子の覆い span（OVERLAY_FOCUS_RING_COVER）に描く。pill（overflow:hidden）の中なので
         // 外側リングは切られ、要素自身の inset 影は .glass-specular の ::before に覆われて薄くなるため。
         // glass.css が :focus-visible で入れる外側リングは bottom-nav.css が止めている。

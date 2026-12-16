@@ -126,11 +126,6 @@
 @source inline("active:ring-6");
 @source inline("active:ring-[var(--Brand-Primary)]/20");
 @source inline("active:scale-110");
-@source inline("active:scale-95");
-@source inline("active:scale-[.98]");
-@source inline("active:scale-[0.94]");
-@source inline("active:scale-[0.96]");
-@source inline("active:scale-[0.98]");
 @source inline("active:shadow-[var(--shadow-md)]");
 @source inline("after:absolute");
 @source inline("after:content-['']");
@@ -468,7 +463,6 @@
 @source inline("duration-[var(--Motion-Duration-Base)]");
 @source inline("duration-[var(--Motion-Duration-Fast)]");
 @source inline("duration-[var(--Motion-Duration-Slow)]");
-@source inline("ease-[var(--Motion-Easing-Bounce)]");
 @source inline("ease-[var(--Motion-Easing-Standard)]");
 @source inline("fade-in-0");
 @source inline("file:bg-transparent");
@@ -640,7 +634,6 @@
 @source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[3px]");
 @source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[var(--Focus-High-Emphasis)]");
 @source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-inset");
-@source inline("has-[>[data-slot=card-overlay]:active]:scale-[0.98]");
 @source inline("has-[>[data-slot=card-overlay]:hover]:bg-[var(--Surface-Secondary)]");
 @source inline("has-[input[aria-invalid=true]]:border-[var(--Border-Caution)]");
 @source inline("hidden");
@@ -994,7 +987,11 @@
 @source inline("opacity-80");
 @source inline("origin-(--radix-dropdown-menu-content-transform-origin)");
 @source inline("origin-(--radix-hover-card-content-transform-origin)");
+@source inline("origin-(--radix-popover-content-transform-origin)");
+@source inline("origin-(--radix-select-content-transform-origin)");
+@source inline("origin-(--radix-tooltip-content-transform-origin)");
 @source inline("origin-center");
+@source inline("origin-top-left");
 @source inline("outline");
 @source inline("outline-1");
 @source inline("outline-[var(--Border-Accent-Primary)]");
@@ -1373,9 +1370,7 @@
 @source inline("transform");
 @source inline("transition");
 @source inline("transition-[background-color,border-color,box-shadow]");
-@source inline("transition-[background-color,scale]");
 @source inline("transition-[color,box-shadow,transform]");
-@source inline("transition-[transform,opacity]");
 @source inline("transition-[transform,width,height]");
 @source inline("transition-all");
 @source inline("transition-colors");

@@ -272,7 +272,7 @@ function Card({
           // hover / 押下は押せる面（overlay）に乗ったときだけ（CardAction の操作では反応しない）。
           // ListItem と同じ Surface-Secondary の hover、StatCard と同じ 0.98 の押下。
           !disabled &&
-            "transition-[background-color,scale] duration-[var(--Motion-Duration-Fast)] ease-[var(--Motion-Easing-Standard)] has-[>[data-slot=card-overlay]:active]:scale-[0.98]",
+            "ksk-press-weak ksk-press-overlay",
           // 選択中は面の色が選択を表すので、hover で Surface-Secondary に戻さない
           !disabled && !selected && "has-[>[data-slot=card-overlay]:hover]:bg-[var(--Surface-Secondary)]",
           disabled && "opacity-50",

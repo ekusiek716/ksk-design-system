@@ -281,8 +281,9 @@ function assertRequiredKeys(group, actual, required) {
   }
 }
 
-const REQUIRED_MOTION_DURATIONS = ['fast', 'base', 'slow', 'slower', 'sheetEnter', 'sheetSettle', 'ring'];
-const REQUIRED_MOTION_EASINGS = ['standard', 'emphasized', 'accelerate', 'decelerate', 'bounce'];
+const REQUIRED_MOTION_DURATIONS = ['fast', 'base', 'slow', 'slower', 'sheetEnter', 'sheetSettle', 'ring', 'press'];
+const REQUIRED_MOTION_EASINGS = ['standard', 'emphasized', 'accelerate', 'decelerate', 'bounce', 'press'];
+const REQUIRED_MOTION_PRESS_SCALES = ['strong', 'medium', 'weak'];
 
 /**
  * src/styles/motion.css の :root（prefers-reduced-motion の再定義より前）から
@@ -305,12 +306,19 @@ function convertMotion(cssPath) {
     }
     easing[camelFromCssName(m[1])] = curve;
   }
+  // 押下の縮み率（--Motion-Press-Scale-*。0〜1 の小数）。動きを減らす設定の 1 は @media の中なので読まない
+  const pressScale = {};
+  for (const m of root.matchAll(/--Motion-Press-Scale-([A-Za-z-]+):\s*(\d+(?:\.\d+)?);/g)) {
+    pressScale[camelFromCssName(m[1])] = Number(m[2]);
+  }
   // 書き方の違い（末尾の ; 省略・秒単位・var() で別名を指す等）で新しいトークンを黙って落とさない
   assertAllDeclarationsRead('motion.duration', root, /--Motion-Duration-[A-Za-z-]+\s*:/g, Object.keys(duration).length);
   assertAllDeclarationsRead('motion.easing', root, /--Motion-Easing-[A-Za-z-]+\s*:\s*cubic-bezier/g, Object.keys(easing).length);
   assertRequiredKeys('motion.duration', duration, REQUIRED_MOTION_DURATIONS);
+  assertAllDeclarationsRead('motion.pressScale', root, /--Motion-Press-Scale-[A-Za-z-]+\s*:/g, Object.keys(pressScale).length);
   assertRequiredKeys('motion.easing', easing, REQUIRED_MOTION_EASINGS);
-  return { duration, easing };
+  assertRequiredKeys('motion.pressScale', pressScale, REQUIRED_MOTION_PRESS_SCALES);
+  return { duration, easing, pressScale };
 }
 
 const REQUIRED_Z_INDEX = [

@@ -30,18 +30,35 @@ describe("motion トークン contract", () => {
     expect(token("Motion-Duration-Sheet-Enter")).toBe("320ms")
     expect(token("Motion-Duration-Sheet-Settle")).toBe("280ms")
     expect(token("Motion-Duration-Ring")).toBe("400ms")
+    expect(token("Motion-Duration-Press")).toBe("100ms")
   })
 
-  it("easing は5つの実カーブに限定し、旧名はStandard aliasにする", () => {
+  it("easing は6つの実カーブに限定し、旧名はStandard aliasにする", () => {
     expect(token("Motion-Easing-Standard")).toBe("cubic-bezier(0, 0, 0.58, 1)")
     expect(token("Motion-Easing-Accelerate")).toBe("cubic-bezier(0.42, 0, 1, 1)")
     expect(token("Motion-Easing-Emphasized")).toBe("cubic-bezier(0.32, 0.72, 0, 1)")
     expect(token("Motion-Easing-Decelerate")).toBe("cubic-bezier(0.16, 1, 0.3, 1)")
     expect(token("Motion-Easing-Bounce")).toBe("cubic-bezier(0.34, 1.56, 0.64, 1)")
+    expect(token("Motion-Easing-Press")).toBe("cubic-bezier(0.25, 1, 0.5, 1)")
     expect(token("Motion-Easing-Snappy")).toBe("var(--Motion-Easing-Standard)")
     expect(token("Motion-Easing-Default")).toBe("var(--Motion-Easing-Standard)")
     expect(token("Motion-Easing-InOut")).toBe("var(--Motion-Easing-Standard)")
-    expect(new Set([...rootBlock.matchAll(/cubic-bezier\([^)]+\)/g)].map((m) => m[0])).size).toBe(5)
+    expect(new Set([...rootBlock.matchAll(/cubic-bezier\([^)]+\)/g)].map((m) => m[0])).size).toBe(6)
+  })
+
+  it("押下の縮み率は 3 段で、押すほど小さくなる順に並び、動きを減らす設定では 1 になる", () => {
+    const strong = Number(token("Motion-Press-Scale-Strong"))
+    const medium = Number(token("Motion-Press-Scale-Medium"))
+    const weak = Number(token("Motion-Press-Scale-Weak"))
+    expect([strong, medium, weak]).toEqual([0.94, 0.97, 0.98])
+    expect(strong).toBeLessThan(medium)
+    expect(medium).toBeLessThan(weak)
+    // 押した瞬間に沈むための沈み側は Fast より短い
+    expect(parseInt(token("Motion-Duration-Press"))).toBeLessThan(parseInt(token("Motion-Duration-Fast")))
+    const reduced = motion.slice(motion.indexOf("@media"))
+    for (const level of ["Strong", "Medium", "Weak"]) {
+      expect(reduced).toMatch(new RegExp(`--Motion-Press-Scale-${level}:\\s*1;`))
+    }
   })
 
   it("コンポーネントはdeprecated easing aliasを使わない", async () => {

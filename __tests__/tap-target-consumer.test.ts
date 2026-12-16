@@ -25,9 +25,10 @@ describe("ksk-tap-target の CSS（consumer 入口）", () => {
 
   it("@layer components に置かれている（utilities レイヤの利用側 className が必ず勝つ）", async () => {
     const css = await buildConsumerCss([])
-    const layer = css.match(/@layer components\s*\{[\s\S]*?\n\}/)
-    expect(layer?.[0]).toMatch(/\.ksk-tap-target::before/)
-    expect(layer?.[0]).toMatch(/\.ksk-tap-target-y::before/)
+    // components レイヤのブロックは複数ある（押下の ksk-press-* など）ので、全部をつないで見る
+    const layer = [...css.matchAll(/@layer components\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]).join("\n")
+    expect(layer).toMatch(/\.ksk-tap-target::before/)
+    expect(layer).toMatch(/\.ksk-tap-target-y::before/)
     // @utility（utilities レイヤ）にしない。同じレイヤだと出現順の勝負になり、利用側が必ず勝つ保証が無くなる
     expect(readFileSync("src/styles/tap-target.css", "utf8")).not.toMatch(/^@utility\b/m)
   })

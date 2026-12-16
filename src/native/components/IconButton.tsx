@@ -9,6 +9,7 @@ import {
 
 import { useTheme } from "../theme/ThemeProvider"
 import { webAriaFromState } from "../web-aria"
+import { usePressScale } from "./use-press-scale"
 import { resolveIconButtonMetrics, type IconButtonSize } from "../icon-button-metrics"
 
 /**
@@ -96,6 +97,8 @@ export function IconButton({
   ...rest
 }: IconButtonProps) {
   const { theme, scales } = useTheme()
+  // 押下の縮み率（Web の Button size=icon と同じ ksk-press-strong の値）
+  const pressScale = usePressScale("strong")
   const effectiveDisabled = disabled || loading
   const {
     box,
@@ -185,6 +188,7 @@ export function IconButton({
               ? surface.pressedBackgroundColor
               : surface.backgroundColor,
           opacity: effectiveDisabled ? 0.56 : 1,
+          transform: [{ scale: pressScale(pressed && !effectiveDisabled) }],
         },
         containerStyle,
         pressed && !effectiveDisabled && pressedContainerStyle,

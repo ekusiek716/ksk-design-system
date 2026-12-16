@@ -605,10 +605,12 @@
      その場合 --Motion-* が未定義になり transition ごと無効になるので、
      フォールバックに素の値（= 従来値 150ms / CSS の ease-out）を持たせる。 */
   transition: transform var(--Motion-Duration-Fast, 150ms)
-    var(--Motion-Easing-Standard, cubic-bezier(0, 0, 0.58, 1));
+    var(--Motion-Easing-Press, cubic-bezier(0.25, 1, 0.5, 1));
 }
 .glass-interactive:active {
-  transform: scale(0.97);
+  /* 押下は ksk-press-medium と同じ縮み率・時間（沈む側は Press、戻る側は上の Fast） */
+  transform: scale(var(--Motion-Press-Scale-Medium, 0.97));
+  transition-duration: var(--Motion-Duration-Press, 100ms);
 }
 @media (prefers-reduced-motion: reduce) {
   .glass-interactive {

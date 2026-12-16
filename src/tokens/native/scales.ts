@@ -285,7 +285,8 @@ export const scales = {
       "slower": 500,
       "sheetEnter": 320,
       "sheetSettle": 280,
-      "ring": 400
+      "ring": 400,
+      "press": 100
     },
     "easing": {
       "standard": [
@@ -317,7 +318,18 @@ export const scales = {
         1.56,
         0.64,
         1
+      ],
+      "press": [
+        0.25,
+        1,
+        0.5,
+        1
       ]
+    },
+    "pressScale": {
+      "strong": 0.94,
+      "medium": 0.97,
+      "weak": 0.98
     }
   },
   "zIndex": {

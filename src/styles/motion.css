@@ -13,9 +13,13 @@
    段階を増やしすぎない方針:
    - duration は 4 段（Fast / Base / Slow / Slower）。
      Sheet / ProgressRing だけはスケールに丸めると体感が変わる専用値を別に持つ。
-   - easing の実カーブは 5 種。通常 / 強調 / 加速 / 減速 / バウンスに限定する。
+   - easing の実カーブは 6 種。通常 / 強調 / 加速 / 減速 / バウンス / 押下に限定する。
      旧 Snappy / Default / InOut 名は consumer 互換の alias として残す。
    ============================================================= */
+
+/* 押下の反応の共通クラス（ksk-press-*）。値の正本はこのファイルの --Motion-Press-* で、
+   `ksk-design-system/tokens/motion` だけを import する消費側でもクラスが消えないよう、ここから読む。 */
+@import "./press.css";
 
 :root {
   /* ─── Duration スケール ───
@@ -42,12 +46,20 @@
      （Sheet の 280/320ms と同じ考え方）。 */
   --Motion-Duration-Ring: 400ms;
 
+  /* ─── 押下（press）専用 ───
+     押した瞬間（約 100ms 以内）に沈み、離すと Fast（150ms）で戻る。
+     共通クラス ksk-press-{strong,medium,weak}（src/styles/press.css）が使う。
+     Duration-Press は「沈む」側だけ。「戻る」側はスケールの Fast を使う。
+     Easing-Press は先頭で一気に動く強い ease-out（easeOutQuart）。指の下で即座に反応して見える。 */
+  --Motion-Duration-Press: 100ms;
+
   /* ─── Easing ───
      Standard   : CSS の `ease-out` キーワードと同一曲線。UI 変化の既定。
      Emphasized : iOS 風スプリング。Sheet / Dialog の展開・ドラッグ。
      Accelerate : 加速していく。CSS の `ease-in` と同一曲線。落下する紙吹雪など。
      Decelerate : 強い減速。celebration の紙吹雪など「投げて止まる」動き。
-     Bounce     : 行き過ぎて戻る。Button 押下など触感を出したい箇所限定。
+     Bounce     : 行き過ぎて戻る。祝福の演出など触感を意図した箇所限定（押下には使わない）。
+     Press      : 押下専用。先頭で一気に動く強い ease-out。
 
      通常UIは Standard に統合する。Accelerate / Decelerate は方向性を持つ
      celebration、Bounce は触感を意図した操作だけの表現用例外。
@@ -57,6 +69,17 @@
   --Motion-Easing-Accelerate: cubic-bezier(0.42, 0, 1, 1);
   --Motion-Easing-Decelerate: cubic-bezier(0.16, 1, 0.3, 1);
   --Motion-Easing-Bounce:     cubic-bezier(0.34, 1.56, 0.64, 1);
+  --Motion-Easing-Press:      cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* ─── 押下の縮み率（3 段） ───
+     押したものの「大きさ」で選ぶ。小さいほど大きく沈む。
+     Strong : アイコンだけ・小さな丸ボタン・タブ（約 40px 以下）。0.94
+     Medium : ボタン・チップ・タイル・番号入力など。操作子の既定。0.97
+     Weak   : カード・バナー・統計カードなど面積の大きい押せる面。0.98
+     動きを減らす設定のときは下の reduced-motion の節で 1（縮まない）にする。色の変化だけ残る。 */
+  --Motion-Press-Scale-Strong: 0.94;
+  --Motion-Press-Scale-Medium: 0.97;
+  --Motion-Press-Scale-Weak:   0.98;
 
   /* Deprecated aliases: v2 まで削除しない。実カーブは Standard へ統合済み。 */
   --Motion-Easing-Snappy:  var(--Motion-Easing-Standard);
@@ -82,5 +105,11 @@
     --Motion-Duration-Sheet-Enter:  0.01ms;
     --Motion-Duration-Sheet-Settle: 0.01ms;
     --Motion-Duration-Ring: 0.01ms;
+    --Motion-Duration-Press: 0.01ms;
+
+    /* 動きを減らす設定のときは押しても縮まない（色の変化だけ残す） */
+    --Motion-Press-Scale-Strong: 1;
+    --Motion-Press-Scale-Medium: 1;
+    --Motion-Press-Scale-Weak:   1;
   }
 }

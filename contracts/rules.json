@@ -2,7 +2,7 @@
   "meta": {
     "name": "KSK Design System — Rules Contracts",
     "version": "1.2.0",
-    "description": "禁止パターン・アクセシビリティ要件・ライティングルールの構造化定義。lint-scratch.sh と check-drift.sh で自動検証。禁止パターン55件・AIアンチパターン10件。"
+    "description": "禁止パターン・アクセシビリティ要件・ライティングルールの構造化定義。lint-scratch.sh と check-drift.sh で自動検証。禁止パターン56件・AIアンチパターン10件。"
   },
   "prohibited": [
     {
@@ -638,6 +638,18 @@
       "message": "DS にもこのプロジェクトにも定義が無い CSS 変数を参照している（予備の値がずっと使われ、DS を上げても追従しない）",
       "fix": "DS のトークン名へ直す（tokens.json・contracts/token-hex-cache.json で名前を確認）。自分の変数ならどこかで宣言する。実行時に外から注入される変数なら // ksk-ds-lint-ignore P055 -- 理由 を付ける",
       "note": "DS 自身の参照は scripts/check-css-vars.mjs が検査しているが、利用側は対象外だった。DS が知っている名前（DS の CSS の宣言・DS の CSS が var(--X, 既定) で読む公開フック・tokens.json・利用側の node_modules の tailwindcss/theme.css）と、利用側がプロジェクトのどこかで定義した名前（CSS の --X:、style={{\"--X\": v}}、setProperty(\"--X\")、Tailwind の [--X:v]、@property --X）のどちらにも無い var(--X) / Tailwind v4 の bg-(--X) を報告する。--tw-* / --radix-* は実行時に注入されるので対象外。名前の途中にテンプレート式がある var(--Border-${tone}) は名前が確定しないので見ない。DS の命名（--Surface- 等の DS 名前空間、または大文字で始まる区切り）に見える名前は「DS に無いトークン名」として報告する。npx ksk-ds doctor もこの検査の件数を出す"
+    },
+    {
+      "id": "P056",
+      "severity": "warning",
+      "category": "token",
+      "appliesTo": ["tailwind"],
+      "pattern": "(?:\\bactive:|:active\\]:)scale-(?:\\[0?\\.[0-9]+\\]|[0-9]{1,2}\\b)",
+      "excludePaths": [".stories."],
+      "excludeLines": ["ksk-press-exception"],
+      "message": "押下で縮める scale（active:scale-95・active:scale-[0.98] 等）の直書き禁止（縮み率・時間・曲線が部品ごとにバラバラになる）",
+      "fix": "共通クラス ksk-press-strong（アイコンだけ・小さな丸ボタン 0.94）/ ksk-press-medium（ボタン・チップ・タイル 0.97）/ ksk-press-weak（カード・バナーなど大きい面 0.98）を className に付ける。Tailwind の transition-colors / transition-all は併記しない（共通クラスの transition を上書きして scale が即時になる）",
+      "note": "共通クラスは押した瞬間（--Motion-Duration-Press 100ms）に沈み、離すと --Motion-Duration-Fast で戻る。動きを減らす設定では縮まない（--Motion-Press-Scale-* が 1）。拡大する効果（active:scale-110 等 1 を超える値）は対象外。やむを得ず独自の縮み率が要る行は、行内か直前行に ksk-press-exception を書いて除外する"
     }
   ],
   "aiPatterns": {
@@ -805,6 +817,7 @@
         { "token": "var(--Motion-Duration-Sheet-Enter)",  "value": "320ms", "use": "Sheet の表示・スナップ" },
         { "token": "var(--Motion-Duration-Sheet-Settle)", "value": "280ms", "use": "Sheet のドラッグ解放後の吸着・閉じ" },
         { "token": "var(--Motion-Duration-Ring)",         "value": "400ms", "use": "ProgressRing のリング描画" },
+        { "token": "var(--Motion-Duration-Press)",        "value": "100ms", "use": "押下で沈む側（共通クラス ksk-press-*）。戻る側は Fast" },
         { "token": "var(--Motion-Easing-Standard)",   "value": "cubic-bezier(0, 0, 0.58, 1)",      "use": "既定。CSS の ease-out キーワードと同一曲線" },
         { "token": "var(--Motion-Easing-Emphasized)", "value": "cubic-bezier(0.32, 0.72, 0, 1)",   "use": "Sheet / Dialog（iOS 風スプリング）" },
         { "token": "var(--Motion-Easing-Accelerate)", "value": "cubic-bezier(0.42, 0, 1, 1)",      "use": "加速（CSS の ease-in）。落下する紙吹雪" },

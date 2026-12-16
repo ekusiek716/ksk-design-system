@@ -121,9 +121,8 @@ function StatCard({
         ELEVATION_CLASS[elevation],
         styles.card,
         isInteractive && [
-          "w-full appearance-none cursor-pointer transition-all",
+          "w-full appearance-none cursor-pointer ksk-press-weak",
           styles.hoverBg,
-          "active:scale-[0.98]",
           "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--Focus-High-Emphasis)] focus-visible:ring-offset-2",
         ],
         className,

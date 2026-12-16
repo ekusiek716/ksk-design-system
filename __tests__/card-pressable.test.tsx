@@ -48,7 +48,9 @@ describe("押せる Card（#665）", () => {
     act(() => btn.click())
     expect(onClick).toHaveBeenCalledTimes(1)
     expect(card().dataset.interactive).toBe("true")
-    expect(card().className).toContain("has-[>[data-slot=card-overlay]:active]:scale-[0.98]")
+    // 押下は共通クラス（src/styles/press.css）。押せる面（overlay）だけを押下の対象にする修飾クラス付き
+    expect(card().className).toContain("ksk-press-weak")
+    expect(card().className).toContain("ksk-press-overlay")
   })
 
   it("CardAction のボタンは overlay と兄弟（入れ子 button にならない）で、前面に出る", () => {
@@ -172,6 +174,8 @@ describe("native Card の onPress（#665）", () => {
   it("onPress で Pressable（role=button）になり、押下表現を持つ", () => {
     expect(source).toContain("onPress?: () => void")
     expect(source).toContain('accessibilityRole="button"')
-    expect(source).toContain("transform: [{ scale: 0.98 }]")
+    // 縮み率は scales.motion.pressScale.weak（0.98。視差効果を減らす設定では 1）
+    expect(source).toContain('usePressScale("weak")')
+    expect(source).toContain("transform: [{ scale: pressScale(true) }]")
   })
 })
