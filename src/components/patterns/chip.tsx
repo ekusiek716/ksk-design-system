@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
+import { prepareChipRemoveFocus, type ChipRemoveFocusFallback } from "../../lib/chip-remove-focus"
 import { formatKskLabel, useKskLabels } from "../ui/ksk-labels"
 
 const chipVariants = cva(
@@ -138,6 +139,18 @@ interface ChipProps
   removable?: boolean
   /** 削除時のコールバック */
   onRemove?: () => void
+  /**
+   * × で消した Chip にフォーカスがあったとき、消えた後にフォーカスを移す最後の候補（入力欄など）。
+   * 要素を返す関数か ref（消えた後に評価する）。
+   *
+   * フォーカスは次の順で自動で移る: 同じ Chip が残るならその本体 → 次の Chip → 前の Chip（どれも本体。
+   * 無効の Chip は飛ばす）→ この `removeFocusFallback`。同じ並びの Chip は親要素の中（親が `<li>` だけを
+   * 包むときは 1 段上）から探すので、Chip を並べる親は他の Chip と分けておく。
+   * `onRemove` の中で自分でフォーカスを移した場合や、× にフォーカスが無いときは何もしない。
+   * 並びの Chip の `key` は index でなく安定した id にする（index だと消した後も要素が使い回され、
+   * フォーカスは同じ位置の × に残る）。
+   */
+  removeFocusFallback?: ChipRemoveFocusFallback
   /** 件数バッジ（例: フィルタ件数） */
   count?: number
   children?: React.ReactNode
@@ -155,6 +168,7 @@ interface ChipProps
  * - キーワード: `<Chip>キーワード</Chip>`
  * - フィルタ選択: `<Chip selected>選択済み</Chip>`
  * - 削除可能タグ: `<Chip removable onRemove={fn}>タグ</Chip>`
+ *   （× で消した後のフォーカスは次の Chip → 前の Chip → `removeFocusFallback`（入力欄の ref など）へ自動で移る）
  * - サイズタイル: `<Chip shape="square" size="tile" selected={isSelected}>M</Chip>`
  * - 売り切れタイル: `<Chip shape="square" size="tile" soldOut>L</Chip>`
  * - カウント付き: `<Chip selected count={156}>すべて</Chip>`
@@ -174,6 +188,7 @@ function Chip({
   soldOut = false,
   removable,
   onRemove,
+  removeFocusFallback,
   count,
   children,
   disabled: disabledProp,
@@ -315,7 +330,11 @@ function Chip({
           disabled={disabled}
           onClick={(e) => {
             e.stopPropagation()
+            // 消えた後にフォーカスが失われたら、次の Chip → 前の Chip → removeFocusFallback へ移す
+            // onRemove が無いと何も消えないので、フォーカスにも触らない
+            const restoreFocus = onRemove ? prepareChipRemoveFocus(e.currentTarget, removeFocusFallback) : undefined
             onRemove?.()
+            restoreFocus?.()
           }}
           className={cn(
             "relative inline-flex shrink-0 items-center justify-center touch-manipulation [-webkit-tap-highlight-color:transparent] [&_*]:[-webkit-tap-highlight-color:transparent] [@media(hover:hover)_and_(pointer:fine)]:transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--Focus-High-Emphasis)] disabled:pointer-events-none disabled:opacity-50",
@@ -391,4 +410,4 @@ function Chip({
 }
 
 export { Chip, chipVariants }
-export type { ChipProps, ChipSelectedAppearance }
+export type { ChipProps, ChipSelectedAppearance, ChipRemoveFocusFallback }

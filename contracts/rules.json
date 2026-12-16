@@ -728,7 +728,9 @@
       { "id": "A009", "rule": "ステータス区別は 色 + アイコン + テキスト（色のみ禁止）", "machineVerified": false, "verifiedBy": "manual review（意味的な組み合わせの判断は axe では不可）" },
       { "id": "A010", "rule": "<div onClick> 禁止: 操作可能要素は必ず <button> / <Button>", "machineVerified": false, "verifiedBy": "manual review（axe は role 有無しか見ず onClick の意図までは判定できない）" },
       { "id": "A011", "rule": "<img> に alt 属性必須（装飾画像は alt=\"\"）", "machineVerified": true, "verifiedBy": "axe(image-alt)" },
-      { "id": "A012", "rule": "モーダルは <Dialog> を使用し、フォーカストラップを保証", "machineVerified": "partial", "verifiedBy": "対象コンポーネントのinteraction test（play 関数、npm run test:interaction）でフォーカストラップを検証。すべてのモーダル実装がDialogを使うことはmanual review" }
+      { "id": "A012", "rule": "モーダルは <Dialog> を使用し、フォーカストラップを保証", "machineVerified": "partial", "verifiedBy": "対象コンポーネントのinteraction test（play 関数、npm run test:interaction）でフォーカストラップを検証。すべてのモーダル実装がDialogを使うことはmanual review" },
+      { "id": "A013", "rule": "target=\"_blank\"（新しいタブで開く）リンクは、読み上げ用に「（新しいタブで開きます）」を付ける: リンク内に <span className=\"sr-only\">（新しいタブで開きます）</span> を足すか、aria-label にも含める。rel=\"noopener noreferrer\" を併記する。DS にリンク専用の部品は無く、Button asChild・BreadcrumbLink・Chip href・AppHeader / Footer の render スロットなど href を持つ部品は呼び出し側が付ける", "machineVerified": false, "verifiedBy": "manual review（リンク先の開き方は呼び出し側の指定で、DS 部品の内側からは判定できない）" },
+      { "id": "A014", "rule": "選択中・オンを色（背景の塗り・枠色）だけで示さない: Windows ハイコントラスト（forced-colors）は背景色・枠色・box-shadow をシステム色に置き換えるため、色だけの差は消える。✓・●・下線など形で示すか、forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]（システム色の直接指定は残る）で選択中だけ反転させる。Tabs・PillToggle・Switch・Pagination・ProgressSteps が実装済み", "machineVerified": "partial", "verifiedBy": "実ブラウザの forced-colors 検査（npm run test:forced-colors。Switch・Checkbox・RadioGroup・Pagination・ProgressSteps・Breadcrumb は __tests__/browser/selected-forced-colors.test.tsx、Tabs は tabs-forced-colors.test.tsx）。新しい選択中の表現はmanual review" }
     ]
   },
   "typography": {

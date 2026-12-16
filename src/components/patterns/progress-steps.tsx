@@ -36,11 +36,13 @@ function ProgressSteps({
               <div
                 className={cn(
                   "flex items-center justify-center size-8 rounded-full typo-label-sm transition-colors",
+                  // forced-colors（Windows ハイコントラスト）は背景色を Canvas に置き換えるので、
+                  // 完了は Highlight の塗り、現在は Highlight の太い枠、これからは GrayText の細い枠で見分ける
                   isCompleted
-                    ? "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)]"
+                    ? "bg-[var(--Brand-Primary)] text-[var(--Text-on-Inverse)] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
                     : isCurrent
-                      ? "border-2 border-[var(--Brand-Primary)] text-[var(--Text-Accent-Primary)]"
-                      : "border border-[var(--Border-Medium-Emphasis)] text-[var(--Text-Low-Emphasis)]"
+                      ? "border-2 border-[var(--Brand-Primary)] text-[var(--Text-Accent-Primary)] forced-colors:border-[Highlight]"
+                      : "border border-[var(--Border-Medium-Emphasis)] text-[var(--Text-Low-Emphasis)] forced-colors:border-[GrayText] forced-colors:text-[GrayText]"
                 )}
               >
                 {isCompleted ? (
@@ -56,7 +58,7 @@ function ProgressSteps({
                   "typo-label-xs text-center whitespace-nowrap",
                   isCurrent
                     ? "text-[var(--Text-High-Emphasis)]"
-                    : "text-[var(--Text-Low-Emphasis)]"
+                    : cn("text-[var(--Text-Low-Emphasis)]", !isCompleted && "forced-colors:text-[GrayText]")
                 )}
               >
                 {step}
@@ -68,9 +70,10 @@ function ProgressSteps({
               <div
                 className={cn(
                   "flex-1 min-w-6 h-0.5 mt-4 mx-1",
+                  // forced-colors では背景色の線が Canvas になって消えるので、システム色で描く
                   isCompleted
-                    ? "bg-[var(--Brand-Primary)]"
-                    : "bg-[var(--Border-Low-Emphasis)]"
+                    ? "bg-[var(--Brand-Primary)] forced-colors:bg-[Highlight]"
+                    : "bg-[var(--Border-Low-Emphasis)] forced-colors:bg-[GrayText]"
                 )}
               />
             )}

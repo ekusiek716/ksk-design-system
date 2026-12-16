@@ -124,6 +124,26 @@ const borderedIconMap = {
  */
 const ICON_BOX_CLASS = "typo-body-sm flex h-[1lh] shrink-0 items-center"
 
+/**
+ * 読み上げの強さ（Banner の `live` と同じ語彙）。
+ * - "assertive": `role="alert"`。今の読み上げを止めて割り込む（エラー・注意）
+ * - "polite": `role="status"`。今の読み上げが終わってから伝える（成功・お知らせ）
+ * - "off": role を付けない（画面を開いたときから出ている静的な説明）
+ */
+type AlertLive = "assertive" | "polite" | "off"
+
+const LIVE_ROLE = { assertive: "alert", polite: "status", off: undefined } as const
+
+/** variant から既定の live を決める。エラー・注意・警告だけ割り込み、成功・情報は割り込まない */
+function defaultAlertLive(variant: AlertVariant): AlertLive {
+  return variant === "error" ||
+    variant === "warning" ||
+    variant === "inline-caution" ||
+    variant === "inline-warning"
+    ? "assertive"
+    : "polite"
+}
+
 type AlertProps = React.ComponentProps<"div"> &
   VariantProps<typeof alertVariants> & {
     /**
@@ -137,6 +157,13 @@ type AlertProps = React.ComponentProps<"div"> &
     icon?: React.ReactNode
     /** 右側アクション（Button など） */
     action?: React.ReactNode
+    /**
+     * 読み上げの割り込み方。prop ベース・composable・inline のどの書き方でも同じように効く。
+     * 既定は variant から決める: `error` / `warning` / `inline-caution` / `inline-warning` は
+     * "assertive"（`role="alert"`）、`success` / `info` / `inline-info` は "polite"（`role="status"`）。
+     * `role` を明示した場合はそちらが優先（live は無視）。
+     */
+    live?: AlertLive
   }
 
 function Alert({
@@ -147,8 +174,11 @@ function Alert({
   description,
   icon,
   action,
+  live,
   ...props
 }: AlertProps) {
+  // consumer の role 明示は ...props で上書きされる（従来どおり）
+  const liveRole = LIVE_ROLE[live ?? defaultAlertLive(variant)]
   const bordered = isBorderedVariant(variant)
   const hasPropContent = Boolean(title || description)
   const usePropBased = bordered && !children && hasPropContent
@@ -175,7 +205,7 @@ function Alert({
         <div
           data-slot="alert"
           data-variant={variant}
-          role="alert"
+          role={liveRole}
           className={cn(alertVariants({ variant }), "gap-2", className)}
           {...props}
         >
@@ -212,7 +242,7 @@ function Alert({
         <div
           data-slot="alert"
           data-variant={variant}
-          role="alert"
+          role={liveRole}
           className={cn(alertVariants({ variant }), className)}
           {...props}
         >
@@ -238,7 +268,7 @@ function Alert({
       <div
         data-slot="alert"
         data-variant={variant}
-        role="alert"
+        role={liveRole}
         className={cn(alertVariants({ variant }), className)}
         {...props}
       >
@@ -300,4 +330,4 @@ function AlertDescription({
 }
 
 export { Alert, AlertTitle, AlertDescription }
-export type { AlertVariant }
+export type { AlertVariant, AlertLive }
