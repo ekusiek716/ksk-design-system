@@ -5,7 +5,7 @@
 Web は `ksk-design-system`、native は `ksk-design-system/native/ui` から同じ関数を使う。
 値の正本は `src/styles/motion.css` の `--Motion-Spring-*` / `--Motion-Duration-Crossfade`。
 
-> 出典: 考え方は公開スキル「apple-design」「gestures」（emilkowalski/skills、MIT。Apple の WWDC 2018「Designing Fluid Interfaces」の要約）を参考にした。コードは写していない。
+> 出典: 考え方は公開スキル「apple-design」「gestures」「interrupt-ui」（emilkowalski/skills、MIT。Apple の WWDC 2018「Designing Fluid Interfaces」の要約と、途中で止める確かめ方）を参考にした。コードは写していない。
 
 ## 5 つの原則
 
