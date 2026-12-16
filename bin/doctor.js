@@ -282,6 +282,22 @@ function importsTailwind(specifier, fromFile) {
   return target != null && /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']/.test(stripCssComments(target))
 }
 
+/** tailwind を読んだ後で @import されている CSS ファイル（絶対パス）の集合 */
+function collectImportedAfterTailwind(files) {
+  const out = new Set()
+  for (const file of files) {
+    if (!file.endsWith(".css")) continue
+    const css = stripCssComments(readText(file) ?? "")
+    let tailwindSeen = false
+    for (const match of css.matchAll(CSS_IMPORT_RE)) {
+      const specifier = match[1]
+      if (importsTailwind(specifier, file)) tailwindSeen = true
+      else if (tailwindSeen && /^\.\.?\//.test(specifier)) out.add(resolve(dirname(file), specifier))
+    }
+  }
+  return out
+}
+
 function isDsThemeSpecifier(specifier) {
   return /^ksk-design-system\/themes\//.test(specifier)
 }
@@ -516,6 +532,9 @@ function checkCss({ dir, label, files, brandShades }) {
   const rel = (file) => relative(dir, file).replaceAll("\\", "/")
   /** @type {Array<{ file: string, line: number, entry: string }>} */
   const entries = []
+  // 「tailwind を読んだ後でこのファイルを @import している CSS」があるファイル（逆向きの構成:
+  // app.css が tailwindcss → ./theme.css の順に読み、theme.css が preset を読む）
+  const importedAfterTailwind = collectImportedAfterTailwind(files)
 
   for (const file of files) {
     const text = readText(file)
@@ -546,7 +565,9 @@ function checkCss({ dir, label, files, brandShades }) {
     }
 
     if (presetLine != null) {
-      if (tailwindLine == null) {
+      if (tailwindLine == null && importedAfterTailwind.has(resolve(file))) {
+        // 親の CSS が tailwind を先に読んでいる（逆向きの構成）。手順どおり
+      } else if (tailwindLine == null) {
         findings.push({
           id: "D202",
           severity: "error",

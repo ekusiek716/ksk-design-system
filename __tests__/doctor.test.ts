@@ -247,6 +247,12 @@ describe("doctor: レビュー指摘の回帰", () => {
     expect(ids(healthyWeb({ "src/app.css": split }))).not.toContain("D202")
     const viaFile = '@import "./tw.css";\n@import "ksk-design-system/preset";\n@source "../node_modules/ksk-design-system/dist";\n'
     expect(ids(healthyWeb({ "src/app.css": viaFile, "src/tw.css": '@import "tailwindcss";\n' }))).not.toContain("D202")
+    // 逆向き: 親が tailwind を読んだ後で、preset を読む子の CSS を @import する
+    const parent = '@import "tailwindcss";\n@import "./theme.css";\n'
+    const child = '@import "ksk-design-system/preset";\n@source "../node_modules/ksk-design-system/dist";\n'
+    expect(ids(healthyWeb({ "src/app.css": parent, "src/theme.css": child }))).not.toContain("D202")
+    // 親が tailwind より前に子を読むなら D202 のまま
+    expect(ids(healthyWeb({ "src/app.css": '@import "./theme.css";\n@import "tailwindcss";\n', "src/theme.css": child }))).toContain("D202")
   })
 
   it("先に utilities より前へ並べた独自の層は D303 にしない", () => {

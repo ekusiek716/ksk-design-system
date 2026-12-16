@@ -39,6 +39,21 @@ export function componentNames(root) {
 export function activeTestTitles(source) {
   const code = stripComments(source)
   const titles = []
+  // describe.skip / describe.todo の中身は回らないので、その括弧の範囲にある宣言は数えない
+  const skippedRanges = []
+  for (const match of code.matchAll(/\bdescribe\s*\.\s*(?:skip|todo|skipIf\s*\([^)]*\))\s*\(/g)) {
+    const open = (match.index ?? 0) + match[0].length - 1
+    let depth = 0
+    let end = code.length
+    for (let i = open; i < code.length; i++) {
+      if (code[i] === "(") depth++
+      else if (code[i] === ")" && --depth === 0) {
+        end = i
+        break
+      }
+    }
+    skippedRanges.push([open, end])
+  }
   const re = /\b(it|test|describe)((?:\s*\.\s*[A-Za-z]+)*)\s*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*)?\(\s*(["'`])((?:\\.|(?!\4)[^\\])*)\4/g
   for (const match of code.matchAll(re)) {
     const chain = (match[2] ?? "").replace(/\s+/g, "")
@@ -46,6 +61,8 @@ export function activeTestTitles(source) {
     const isEach = /\.each$/.test(chain)
     // it(...)( は .each のときだけ。.each なのに表が無いものは宣言ではない
     if (Boolean(match[3]) !== isEach) continue
+    const at = match.index ?? 0
+    if (skippedRanges.some(([from, to]) => at > from && at < to)) continue
     titles.push(match[5])
   }
   return titles
@@ -62,7 +79,8 @@ export function interactionStoryStatus(source, story) {
   return {
     exists: true,
     tagged: /\btags\s*:\s*\[[^\]]*["']interaction["']/.test(block),
-    hasPlay: /\bplay\s*(?::|\(|,)/.test(block),
+    // プロパティの位置（行頭・{ や , の直後）の play: / play( / play, だけ（args の "play, pause" のような文字列に反応しない）
+    hasPlay: /(?:^|[{,])\s*(?:async\s+)?play\s*[:(,]/m.test(block),
   }
 }
 

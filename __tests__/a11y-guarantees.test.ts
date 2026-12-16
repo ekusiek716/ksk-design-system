@@ -111,6 +111,9 @@ describe("読みやすさの保証の台帳", () => {
       '  () => {},',
       ')',
       'test.concurrent("並行のテスト", async () => {})',
+      'describe.skip("飛ばした群2", () => {',
+      '  it("飛ばした群の中のテスト", () => { f(1) })',
+      '})',
     ].join("\n")
     expect(activeTestTitles(source)).toEqual(["関係ないテスト", "%s: 表で回るテスト", "並行のテスト"])
   })
@@ -119,5 +122,7 @@ describe("読みやすさの保証の台帳", () => {
     const story = 'export const A: Story = {\n  tags: ["interaction"],\n  // play: async () => {},\n}\nexport const B: Story = { tags: ["interaction"], play: async () => {} }\n'
     expect(interactionStoryStatus(story, "A")).toMatchObject({ exists: true, tagged: true, hasPlay: false })
     expect(interactionStoryStatus(story, "B")).toMatchObject({ exists: true, tagged: true, hasPlay: true })
+    const argsOnly = 'export const U: Story = {\n  tags: ["interaction"],\n  args: { label: "play, pause" },\n}\n'
+    expect(interactionStoryStatus(argsOnly, "U")).toMatchObject({ hasPlay: false })
   })
 })
