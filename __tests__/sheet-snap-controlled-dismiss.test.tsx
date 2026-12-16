@@ -67,21 +67,27 @@ function content() {
   return document.querySelector<HTMLElement>('[data-slot="sheet-content"]')
 }
 
-function pointer(target: Element, type: string, y: number) {
+function pointer(target: Element, type: string, y: number, timeStamp: number) {
   const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: y, button: 0, buttons: 1 })
   Object.defineProperty(ev, "pointerType", { value: "touch" })
   Object.defineProperty(ev, "pointerId", { value: 1 })
+  // 離した瞬間の速度で行き先の段が変わる（着地の予測）ので、時刻を固定する。
+  // jsdom の timeStamp は Date.now() で、続けて送ると数 ms に収まり「とても速く弾いた」扱いになる。
+  Object.defineProperty(ev, "timeStamp", { value: timeStamp })
   act(() => {
     target.dispatchEvent(ev)
   })
 }
 
-/** ハンドル行を下へ dy px ドラッグして離す（jsdom の innerHeight は 768）。 */
+/**
+ * ハンドル行を下へ dy px ドラッグし、指を止めてから（100ms 後に）ゆっくり離す
+ * （jsdom の innerHeight は 768）。止めてから離したので速度は 0 で、離した位置に一番近い段へ戻る。
+ */
 function dragHandleDown(dy: number) {
   const handle = content()!.querySelector<HTMLElement>(".cursor-grab")!
-  pointer(handle, "pointerdown", 300)
-  for (let i = 1; i <= 4; i++) pointer(handle, "pointermove", 300 + (dy * i) / 4)
-  pointer(handle, "pointerup", 300 + dy)
+  pointer(handle, "pointerdown", 300, 1000)
+  for (let i = 1; i <= 4; i++) pointer(handle, "pointermove", 300 + (dy * i) / 4, 1000 + i * 16)
+  pointer(handle, "pointerup", 300 + dy, 1000 + 4 * 16 + 100)
 }
 
 function key(target: Element, k: string) {
