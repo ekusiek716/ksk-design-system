@@ -54,6 +54,8 @@ UI を書く前に必ず確認すること:
 
 いずれも lint では拾えない設計判断なので、レビューではこの5点を明示的に見る。
 
+props の名前は軸ごとに 1 つに決めてある（見た目の段階 `variant`・色の意味 `tone`・形 `shape`・密度 `density`・選択中 `selected`・現在地 `active`・有効 `disabled` など）。**新しい props を作る前に `contracts/prop-vocabulary.json` を見て、その軸の正しい名前を使う**。`isActive` / `isSelected` / `compact` / `variant="success"` のような別名は `npm run lint:prop-vocabulary`（`npm run check` に組み込み済み）が落とす。今ある揺れは同ファイルの `knownExceptions` に固定してあり、利用側が壊れるので名前は変えない。
+
 ---
 
 ## DS公開通知
@@ -262,6 +264,7 @@ Brand色を差し替え（10行）→ Primitive Layer → Semantic Layer → Bri
 | **DESIGN.md** | AI エージェント向け視覚言語サマリ（トークン＋意図・voice・motion） |
 | **contracts/screen-patterns.json** | 画面実装前にどのシェル/パターンを使うかを決める decisionTree・crudMatrix |
 | **contracts/deprecations.json** | 非推奨 API の正本台帳（移行先・削除予定。MIGRATION.md の一覧節と check-migration CLI の入力） |
+| **contracts/prop-vocabulary.json** | props の名前の正本（軸ごとの正しい名前・別名・既存の揺れの台帳。検査は scripts/check-prop-vocabulary.mjs） |
 | **contracts/product-theme-overrides.json** | プロダクト単位で上書きしてよい CSS 変数の許可リスト（寸法・面。既定値は src/styles/product-theme.css・lint は P049） |
 | **contracts/composition.json** | 選んだパターン内部の並べ方（骨格構造・余白リズム・カード階層・テキスト階層・CTA優先度） |
 | **contracts/a11y-guarantees.json** | 読みやすさ（a11y）の保証の語彙と、部品ごとの保証・それを守るテスト（未記入の部品は pending。検査は `scripts/check-a11y-guarantees.mjs`） |
@@ -320,6 +323,9 @@ npm run lint:design
 
 # 非推奨 API 台帳の整合検査（台帳 ⇔ 実ソースの @deprecated JSDoc）
 npm run lint:deprecations
+
+# props の名前の揺れ検査（--report で軸ごとの件数と全 enum/boolean props の一覧）
+npm run lint:prop-vocabulary
 
 # 未定義 CSS 変数の参照検査（変数名のタイプミス検出。実行時注入の変数は scripts/check-css-vars.mjs の ALLOWLIST）
 npm run lint:css-vars

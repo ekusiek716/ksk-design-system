@@ -265,6 +265,11 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
   この一括制御から漏れる。
 - celebration の 360ms / 600ms / 1400ms など祝祭演出専用の尺は、意図的にスケールから
   外して直書きし、その旨をコード内にコメントで残している。
+- React Native（`src/tokens/native/scales.ts`）には `scales.motion.duration`（ms）と
+  `scales.motion.easing`（`Easing.bezier(...scales.motion.easing.standard)` に渡せる 4 つ組）として
+  同じ値が出る。正本は `motion.css` で、`npm run generate:tokens` が写す（tokens.json には置かない）。
+  native で Web のトークンに当たらない尺を使うときは直書きでよいが、理由を
+  `__tests__/native-motion-z-tokens-contract.test.ts` の一覧に書く。
 
 ## Layering（z-index）
 
@@ -309,6 +314,10 @@ Portal に載る要素（Dialog / Sheet / Popover / Toast 等）は DOM 上の�
 
 `z-10` / `z-20` のような小さい素の値は「コンポーネント内部の重なり」用途で、
 このグローバルスケールの対象外。
+
+React Native には `scales.zIndex`（`nav` / `modal` / `toast` など）として同じ値が出る。正本は
+`z-index.css` で、`npm run generate:tokens` が写す。native の Modal 系は別ウィンドウなので、
+同じ View ツリーの兄弟どうしの前後（例: MediaActionCluster の `scales.zIndex.nav`）にだけ使う。
 
 ## Product Theme Override（プロダクト単位の寸法調整）
 
