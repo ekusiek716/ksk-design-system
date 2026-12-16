@@ -113,7 +113,7 @@ describe("選択肢のエラー枠", () => {
     expect(getComputedStyle(focused).boxShadow).not.toBe("none")
   })
 
-  it("forced-colors: エラー中の選択肢でもフォーカスの outline が出る", async () => {
+  it("forced-colors: エラー中の選択肢でも、赤枠がフォーカスの outline を消さない（回帰。outline は Checkbox 自身の outline-hidden 由来。preset の保険の検証は下の describe）", async () => {
     await cdp().send("Emulation.setEmulatedMedia", {
       features: [{ name: "forced-colors", value: "active" }],
     })
@@ -147,6 +147,6 @@ describe("forced-colors のフォーカス輪郭の保険（preset-core.css）",
       features: [{ name: "forced-colors", value: "active" }],
     })
     expect(getComputedStyle(button).outlineStyle).toBe("solid")
-    expect(getComputedStyle(button).outlineWidth).toBe("2px")
+    expect(getComputedStyle(button).outlineWidth).not.toBe("0px")
   })
 })

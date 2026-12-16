@@ -272,17 +272,18 @@
    強制配色のときだけ `outline: 2px solid transparent` を足して救うので、DS の部品は通常これで足りる。
    このブロックはその保険で、`outline-none`（outline-style: none）や、レイヤ内の outline: none を
    うっかり付けた要素でも、強制配色のときだけ輪郭を出す。
-   - 色は透明で足す。強制配色は outline-color をシステム色（Highlight 系）に置き換えるので、
-     通常表示には影響しない（@media が forced-colors: active のときだけ）。
+   - outline-style だけを足す。幅（既定は medium）と色は触らないので、強制配色は色をシステム色
+     （Highlight 系）に置き換え、通常表示には影響しない（@media が forced-colors: active のときだけ）。
+     幅・色を消費側が Tailwind（`focus-visible:outline-4` 等）で指定していれば、それがそのまま効く。
+     スタイルまで消費側が変えたい場合（`outline-dashed` 等）はこの保険が solid で勝つ。
+     `outline: 0` のように幅を 0 にした要素は救えない（その場合は outline-hidden を使う）。
    - offset は触らない。ring-inset で内側に描く部品や outline-offset-* の指定を壊さないため。
-   - :where() で詳細度 0。消費側が詳細度のあるセレクタで意図して上書きするのは妨げない。
-   - レイヤ外に置く。@layer utilities の outline-none より先に勝つ必要があるため。
+   - レイヤ外に置く。@layer utilities の outline-none（outline-style: none）より先に勝つ必要があるため。
+     レイヤ外の宣言はすべてのレイヤ内の宣言に勝つので、消費側の Tailwind クラスで style は上書きできない。
    選択肢の赤枠（data-invalid の border）は border-color だけを変え、outline には触れないので、
    この輪郭とは干渉しない（フォーカス中は赤枠自体も控える）。 */
 @media (forced-colors: active) {
   :where(:focus-visible) {
     outline-style: solid;
-    outline-width: 2px;
-    outline-color: transparent;
   }
 }

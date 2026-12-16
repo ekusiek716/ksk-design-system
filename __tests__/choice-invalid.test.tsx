@@ -78,10 +78,16 @@ describe("RadioGroup: エラー時の選択肢", () => {
     expect(el.querySelector('[role="radio"]')!.hasAttribute("data-invalid")).toBe(false)
   })
 
-  it("invalid={false} は aria-invalid=true より優先される", () => {
+  it("invalid={false} でも、呼び出し側の aria-invalid=true は消えない（読み上げのエラーを落とさない）", () => {
     const el = host(group({ invalid: false, "aria-invalid": true }))
+    expect(el.querySelector('[role="radiogroup"]')!.getAttribute("aria-invalid")).toBe("true")
+    expect(el.querySelector('[role="radio"]')!.hasAttribute("data-invalid")).toBe(true)
+  })
+
+  it('aria-invalid="grammar" などの値は通し、赤枠（data-invalid）は付けない', () => {
+    const el = host(group({ "aria-invalid": "grammar" }))
+    expect(el.querySelector('[role="radiogroup"]')!.getAttribute("aria-invalid")).toBe("grammar")
     expect(el.querySelector('[role="radio"]')!.hasAttribute("data-invalid")).toBe(false)
-    expect(el.querySelector('[role="radiogroup"]')!.hasAttribute("aria-invalid")).toBe(false)
   })
 
   it("card 行にも data-invalid と赤枠の class が付く", () => {

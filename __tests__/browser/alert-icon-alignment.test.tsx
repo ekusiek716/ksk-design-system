@@ -49,24 +49,24 @@ describe("Alert: アイコンと 1 行目の文字の縦位置", () => {
   for (const variant of ["success", "info", "error", "warning"] as const) {
     it(`${variant}: タイトルあり`, () => {
       mount(<Alert variant={variant} title="タイトル" description="説明です。" />)
-      expect(Math.abs(offset())).toBeLessThan(0.5)
+      expect(Math.abs(offset())).toBeLessThan(0.25)
     })
     it(`${variant}: 説明だけ`, () => {
       mount(<Alert variant={variant} description="説明だけです。" />)
-      expect(Math.abs(offset())).toBeLessThan(0.5)
+      expect(Math.abs(offset())).toBeLessThan(0.25)
     })
     it(`${variant}: 複数行`, () => {
       mount(<Alert variant={variant} title="タイトル" description={long} />)
-      expect(Math.abs(offset())).toBeLessThan(0.5)
+      expect(Math.abs(offset())).toBeLessThan(0.25)
     })
   }
 
   for (const variant of ["inline-info", "inline-caution", "inline-warning"] as const) {
     it(`${variant}: アイコン付き（タイトルあり / 説明だけ）`, () => {
       mount(<Alert variant={variant} title="タイトル" description="説明です。" icon={dot} />)
-      expect(Math.abs(offset())).toBeLessThan(0.5)
+      expect(Math.abs(offset())).toBeLessThan(0.25)
       mount(<Alert variant={variant} description="説明だけです。" icon={dot} />)
-      expect(Math.abs(offset())).toBeLessThan(0.5)
+      expect(Math.abs(offset())).toBeLessThan(0.25)
     })
   }
 
@@ -76,6 +76,6 @@ describe("Alert: アイコンと 1 行目の文字の縦位置", () => {
         <Alert variant="warning" title="タイトル" description={long} />
       </div>,
     )
-    expect(Math.abs(offset())).toBeLessThan(0.5)
+    expect(Math.abs(offset())).toBeLessThan(0.25)
   })
 })

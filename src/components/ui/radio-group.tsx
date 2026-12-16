@@ -13,7 +13,8 @@ const RadioGroupVariantContext = React.createContext<RadioGroupVariant>("default
  * `invalid`（または `aria-invalid`。`FormControl` で包むと自動で付く）のとき、グループに `aria-invalid` を付け、
  * 未選択の選択肢の枠を `--Border-Caution` にする。子への伝達は context で、子に `aria-invalid` は付けない
  * （読み上げに出るのはグループ 1 か所だけ）。エラー文は呼び出し側がグループの外に置く。
- * フォーカス中は枠を赤くせず、フォーカスの輪郭を優先する。
+ * フォーカス中は枠を赤くせず、フォーカスの輪郭を優先する。エラー中の未選択の選択肢は hover でも枠色を変えない
+ * （エラーが見え続けるようにするため）。
  */
 function RadioGroup({
   className,
@@ -23,17 +24,19 @@ function RadioGroup({
   ...props
 }: React.ComponentProps<typeof RadioGroupPrimitive.Root> & {
   variant?: RadioGroupVariant
-  /** グループ全体がエラー。未選択の選択肢の枠を赤くし、グループに aria-invalid を付ける。 */
+  /** グループ全体がエラー。未選択の選択肢の枠を赤くし、グループに aria-invalid を付ける（aria-invalid=true でも同じ）。 */
   invalid?: boolean
 }) {
-  const isInvalid = invalid ?? (ariaInvalid === true || ariaInvalid === "true")
+  // 見た目（赤枠）は invalid か aria-invalid=true のどちらかで有効。読み上げ用の aria-invalid は、
+  // エラーでなければ呼び出し側の値（"grammar" 等を含む）をそのまま通す。invalid={false} が呼び出し側の aria-invalid を消さない。
+  const isInvalid = !!invalid || ariaInvalid === true || ariaInvalid === "true"
   return (
     <RadioGroupVariantContext.Provider value={variant}>
       <ChoiceInvalidContext.Provider value={isInvalid}>
         <RadioGroupPrimitive.Root
           data-slot="radio-group"
           data-variant={variant}
-          aria-invalid={isInvalid || undefined}
+          aria-invalid={isInvalid ? true : ariaInvalid}
           className={cn("grid", variant === "card" ? "gap-2" : "gap-3", className)}
           {...props}
         />
