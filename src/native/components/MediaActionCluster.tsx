@@ -163,7 +163,8 @@ export function MediaActionCluster({
           ? undefined
           : {
               position: "absolute",
-              zIndex: 40,
+              // Web の media-action-cluster と同じ段（--Z-Nav）。値は scales.zIndex.nav（src/styles/z-index.css 由来）
+              zIndex: scales.zIndex.nav,
               ...ABSOLUTE_FILL_ANCHOR[anchor],
             },
         {

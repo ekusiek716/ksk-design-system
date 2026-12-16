@@ -298,6 +298,9 @@ function ToastStack({ items, dismiss }: { items: ToastItem[]; dismiss: (id: stri
         right: 0,
         alignItems: "center",
         gap: scales.spacing.scale[2],
+        // 直書きを残す理由: Web の --Z-Toast（1100）とは別物。ここは Modal の外の兄弟 View 同士の前後だけを決める
+        // native 固有の値で、Web の段（scales.zIndex.toast）に寄せると既存の前後関係が変わる。
+        // 残す直書きの一覧と理由は __tests__/native-motion-z-tokens-contract.test.ts。
         zIndex: 9999,
       }}
     >
@@ -315,6 +318,7 @@ function ToastView({ toast: item, onDismiss }: { toast: ToastItem; onDismiss: ()
   const [translate] = useState(() => new Animated.Value(-20))
 
   useEffect(() => {
+    // 180ms は Web の Fast(150) / Base(200) のどちらでもない native 固有の尺。値は変えず直書きを残す（理由は契約テスト）
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
       Animated.timing(translate, { toValue: 0, duration: 180, useNativeDriver: true }),
