@@ -34,11 +34,12 @@ function ProfileForm() {
 - 文言は `KskLabelsProvider`（`unsavedChangesTitle` / `unsavedChangesDescription` / `unsavedChangesLeave` / `unsavedChangesStay`）。`useUnsavedChangesGuard({ title, leaveLabel, … })` で個別に差し替えられる。
 - `dialogProps` は `variant="destructive"`（破棄が赤いボタン）。
 
-## React Router（v6.4+ のデータルーター / v7）
+## React Router（v6.19+ のデータルーター / v7）
 
 `useBlocker` が、アプリ内リンクとブラウザの戻る・進むの両方を止める。
 
 ```tsx
+// v7 は "react-router"、v6 は "react-router-dom"（v6.19 より前は unstable_useBlocker）
 import { useBlocker } from "react-router"
 
 const guard = useUnsavedChangesGuard({ dirty })
@@ -78,6 +79,7 @@ React.useEffect(() => {
     if (url.pathname === location.pathname && url.search === location.search) return
     event.preventDefault()
     event.stopPropagation()
+    // basePath を使うアプリは、router.push が basePath を足すので、先頭の basePath を取り除いて渡す
     guard.requestLeave(() => router.push(url.pathname + url.search + url.hash))
   }
   // キャプチャ段階で受ける（next/link の onClick より先に止める）
@@ -96,4 +98,5 @@ React.useEffect(() => {
 
 - `beforeunload` の標準の確認は、ページを一度も操作していない（クリック・キー入力が無い）と、ブラウザによっては出ない。
 - `dirty` は利用側が決める（フォームのライブラリの `isDirty` を渡す等）。DS はフォームの状態を持たない。
-- 確認待ちの間に `dirty` が false に戻ると（保存した）、確認待ちは外れ、ダイアログは閉じる。`proceed` は呼ばれない。
+- 確認待ちの間に `dirty` が false に戻ると（保存した）、確認待ちは外れ、ダイアログは閉じる。`proceed` は呼ばれず、`cancel` が呼ばれる（React Router の `blocker.reset()` が走り、blocker が blocked のまま残らない）。遷移そのものは行われないので、保存の完了後に改めて遷移する。
+- 「変更を破棄して移動」のあと、`beforeunload` は `dirty` が false になるまで外れたまま。`proceed` のあとも同じ画面に残る場合（レイアウトにガードを置いたアプリ内遷移・ダウンロードなど）は、`proceed` の中で `dirty` を false にする。

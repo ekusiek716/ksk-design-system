@@ -175,6 +175,18 @@ describe("useUnsavedChangesGuard — requestLeave", () => {
     expect(proceed).not.toHaveBeenCalled()
   })
 
+  it("確認待ち中に dirty が false になると cancel を呼ぶ（ルーターの blocker を残さない）", () => {
+    act(() => root.render(<Form dirty />))
+    const proceed = vi.fn()
+    const cancel = vi.fn()
+    act(() => {
+      guardRef.current!.requestLeave(proceed, cancel)
+    })
+    act(() => root.render(<Form dirty={false} />))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+  })
+
   it("「破棄して移動」の proceed の間は beforeunload を出さない（ページ遷移で二重に確認しない）", () => {
     act(() => root.render(<Form dirty />))
     let prevented: boolean | undefined

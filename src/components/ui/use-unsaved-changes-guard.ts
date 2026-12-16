@@ -73,8 +73,12 @@ interface PendingLeave {
  * 「変更を破棄して移動」を選ぶと、`proceed` を呼ぶ前に `beforeunload` を外す
  * （`proceed` が `location.assign` のようなページ遷移でも、ブラウザ標準の確認が二重に出ない）。
  *
- * `dirty` を false に戻す（保存した）と `beforeunload` を外す。保存して遷移するときは、先に
- * `dirty` を false にしてから遷移する。
+ * `dirty` を false に戻す（保存した）と `beforeunload` を外し、確認待ちの要求があれば `cancel` を呼んで外す
+ * （`proceed` は呼ばない）。保存して遷移するときは、先に `dirty` を false にしてから遷移する。
+ *
+ * 注意: 「破棄して移動」のあと `beforeunload` は、`dirty` が false になる・bfcache から復元される・次の
+ * `requestLeave` が来る、のどれかまで無効のまま。`proceed` のあとも同じ画面に残る（レイアウトにガードを置いた
+ * アプリ内遷移・ダウンロードへの `location.assign` など）ときは、`proceed` の中で `dirty` を false にすること。
  */
 function useUnsavedChangesGuard({
   dirty,
@@ -98,10 +102,13 @@ function useUnsavedChangesGuard({
     if (!dirty) setBlocked(false)
   }
   // ref は描画中に書かない。commit のあとで、確認待ちの要求と beforeunload の無効化を戻す。
+  // 確認待ちの要求は捨てずに cancel を呼ぶ（ルーターの blocker を blocked のまま残さない）。
   React.useEffect(() => {
     if (dirty) return
     bypassRef.current = false
+    const pending = pendingRef.current
     pendingRef.current = null
+    pending?.cancel?.()
   }, [dirty])
 
   // bfcache から復元されたときは、離脱の途中で無効にしていたものを戻す。

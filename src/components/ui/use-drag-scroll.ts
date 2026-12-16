@@ -50,9 +50,11 @@ interface UseDragScrollOptions {
  *   次の押下の時点で必ず戻すので、ドラッグ後にクリックが起きない場合（要素の外で離したとき）も
  *   次のクリックまで残らない。
  * - **入力欄・ボタン・リンクの上では始めない**（文字の選択・クリックを邪魔しない）。
- * - **portal 経由で伝わったイベントは無視**する（スクロール要素の DOM の外にある Dialog 等の中の
- *   操作が、React のイベント伝播でこの領域のドラッグになるのを防ぐ）。
- * - ドラッグ中は文字の選択を止め、画像・リンクのネイティブのドラッグも止める。
+ * - **portal 経由で伝わったイベントは無視**する。リスナーはスクロール要素そのものに張る（React の
+ *   合成イベントではない）ので、DOM の外にある Dialog・Dropdown 等（portal）の中の操作は届かない。
+ *   念のため、イベントの対象がスクロール要素の中にあることも確かめる。
+ * - ドラッグ中は文字の選択（領域の外へ出たときを含む）を止め、画像・リンクのネイティブのドラッグも止める。
+ * - キーボード（Enter / Space）由来の click（`detail === 0`）は、ドラッグの直後でも無効にしない。
  *
  * 横にはみ出していない（スクロールできない）ときは何もしない。
  */
@@ -73,6 +75,7 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
     // ドラッグの直後に発火するクリックを 1 回だけ握りつぶすための印。次の押下で必ず false に戻す。
     let suppressNextClick = false
     let previousUserSelect = ""
+    const preventSelect = (event: Event) => event.preventDefault()
 
     const endDrag = () => {
       if (pointerId === null) return
@@ -82,6 +85,7 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
       if (dragging) {
         element.style.userSelect = previousUserSelect
         element.removeAttribute("data-dragging")
+        doc.removeEventListener("selectstart", preventSelect)
         // 離した位置で click が発火するのは同じ要素の中で離したときだけ。発火しなければ次の押下で戻る。
         suppressNextClick = true
       }
@@ -98,8 +102,9 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
         previousUserSelect = element.style.userSelect
         element.style.userSelect = "none"
         element.setAttribute("data-dragging", "true")
-        // すでに選択されている文字があれば解除する（ドラッグ中に選択範囲が伸びない）
+        // すでに選択されている文字があれば解除し、ポインタが領域の外へ出ても選択が始まらないようにする
         doc.getSelection()?.removeAllRanges()
+        doc.addEventListener("selectstart", preventSelect)
       }
       element.scrollLeft = startScrollLeft - dx
     }
@@ -131,7 +136,8 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
 
     // キャプチャ段階で止める（子の onClick に届く前）。ドラッグの直後の 1 回だけ。
     const handleClickCapture = (event: MouseEvent) => {
-      if (!suppressNextClick) return
+      // detail === 0 はキーボード（Enter / Space）やスクリーンリーダー由来の click。ドラッグの直後でも握りつぶさない
+      if (!suppressNextClick || event.detail === 0) return
       suppressNextClick = false
       event.preventDefault()
       event.stopPropagation()

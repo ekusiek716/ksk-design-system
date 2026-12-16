@@ -59,8 +59,9 @@ function up(init: PointerInit, type = "pointerup") {
     window.dispatchEvent(pointer(type, init))
   })
 }
-function click(target: Element) {
-  const event = new MouseEvent("click", { bubbles: true, cancelable: true })
+/** detail: 1 = マウスのクリック、0 = キーボード（Enter / Space）由来 */
+function click(target: Element, detail = 1) {
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true, detail })
   act(() => {
     target.dispatchEvent(event)
   })
@@ -239,7 +240,37 @@ describe("useDragScroll", () => {
     expect(onItemClick).toHaveBeenCalledTimes(1)
   })
 
-  it("portal 経由で伝わったイベントは無視する（DOM 上は領域の外）", () => {
+  it("ドラッグ直後でも、キーボード由来の click（detail 0）は握りつぶさない", () => {
+    const onItemClick = vi.fn()
+    const { get } = setup({ onItemClick })
+    down(get("plain"), { x: 200 })
+    move({ x: 150 })
+    up({ x: 150 })
+    click(get("clickable"), 0)
+    expect(onItemClick).toHaveBeenCalledTimes(1)
+    // 印は残っているので、次のマウスのクリックは（押下なしなら）1 回だけ無効になる
+    click(get("clickable"), 1)
+    expect(onItemClick).toHaveBeenCalledTimes(1)
+  })
+
+  it("ドラッグ中は文字の選択を始めさせない（selectstart を止める）。終わると戻る", () => {
+    const { get } = setup()
+    down(get("plain"), { x: 200 })
+    move({ x: 150 })
+    const during = new Event("selectstart", { bubbles: true, cancelable: true })
+    act(() => {
+      document.body.dispatchEvent(during)
+    })
+    expect(during.defaultPrevented).toBe(true)
+    up({ x: 150 })
+    const after = new Event("selectstart", { bubbles: true, cancelable: true })
+    act(() => {
+      document.body.dispatchEvent(after)
+    })
+    expect(after.defaultPrevented).toBe(false)
+  })
+
+  it("portal の中の操作はドラッグの起点にならない（DOM 上は領域の外なのでリスナーに届かない）", () => {
     const onPortalPointerDown = vi.fn()
     const { scroller, get } = setup({ onPortalPointerDown })
     down(get("portal-content"), { x: 200 })
