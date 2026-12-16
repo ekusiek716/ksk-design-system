@@ -17,9 +17,30 @@ concurrency:
 permissions:
   contents: read
 
+# ジョブごとの timeout-minutes は「実測の所要時間 + 余裕」で決めている（止まったまま終わらない
+# 事故の防止。他社の DS で、ブラウザテストが全件通ったあとに Chromium の共有メモリが /tmp を
+# 使い切り、45 分以上止まった）。GitHub の既定は 360 分で、ハングするとその間ずっと課金枠を使う。
+# 実測（2026-12 の main の成功 run）: check 約 9〜13 分 / webkit 約 5 分 / CI result 数秒。
+# 実行環境の混み具合で install-deps が 4 分以上かかる日があるので、check は実測の最大の約 2.5 倍。
+# 実測が伸びてこの上限に近づいたら、止める前に上限を見直す。
+#
+# ブラウザテスト（interaction / a11y / forced-colors / WebKit）は scripts/run-browser-test.mjs 経由で
+# 回す。1 回を時間で打ち切り、時間切れとブラウザ接続エラーのときだけ 1 回やり直す
+# （本物のテスト失敗はやり直さない）。
+#
+# required check との関係: このワークフローは paths-ignore を持たず、ジョブも全 PR で走る
+# （スキップされた check が pending のまま残る問題は起きない）。必須 check にするのは集約ジョブ
+# `CI result`（needs の結果を見る）で、ジョブ名・needs・トリガは変えていない。
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # chromium のブラウザテストで gc を使えるようにし、各テストファイルの開始時に呼ぶ
+      # （vitest.browser-memory.ts）。/tmp 側の増加が約 100 分の 1、RSS が約 2 割減る代わりに、
+      # ステップの所要時間が伸びる（実測は vitest.browser-memory.ts の注記）。効果は
+      # run-browser-test.mjs が各ステップの終わりに出す 1 行（合計RSS最大 / tmp+）で追える。
+      KSK_BROWSER_GC: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -88,21 +109,21 @@ jobs:
       # 押下でレイアウトが沈む・入場アニメーション中に操作不能、といった
       # v1.48.x で連続した種類の不具合をここで落とす。
       - name: Interaction tests (Storybook play / vitest browser)
-        run: npm run test:interaction
+        run: node scripts/run-browser-test.mjs --label interaction -- npm run test:interaction
 
       # ── a11y 機械検証（axe-core / issue #261）──
       # addon-a11y の afterEach フックが全ストーリーに対して axe-core を実行する
       # （vitest.a11y.config.ts、tags フィルタなし）。Playwright chromium は
       # 上の Unit tests より前に導入済み。
       - name: a11y tests (axe-core via Storybook / vitest browser)
-        run: npm run test:a11y
+        run: node scripts/run-browser-test.mjs --label a11y -- npm run test:a11y
 
       # ── 強制配色（forced-colors）モードのフォーカス表示検証（issue #620）──
       # CDP で forced-colors を有効化し、outline-hidden の Button がキーボード
       # フォーカス時に outline を出すことを実 chromium で確認する。Playwright
       # chromium は上の Unit tests より前に導入済み。
       - name: Forced-colors focus tests (vitest browser)
-        run: npm run test:forced-colors
+        run: node scripts/run-browser-test.mjs --label forced-colors -- npm run test:forced-colors
 
       - name: Packed package Web consumer install and build
         run: npm run test:consumer:web
@@ -127,6 +148,7 @@ jobs:
   # 別ジョブにして check と並列に走らせる（storybook テストは build:lib 不要）。
   webkit:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -141,12 +163,12 @@ jobs:
         run: npx playwright install --with-deps webkit
 
       - name: Interaction tests (WebKit)
-        run: npm run test:interaction:webkit
+        run: node scripts/run-browser-test.mjs --label interaction-webkit -- npm run test:interaction:webkit
 
       # 前のステップが落ちても a11y の結果は取る（原因の切り分けを 1 回の実行で済ませる）
       - name: a11y tests (WebKit)
         if: ${{ !cancelled() }}
-        run: npm run test:a11y:webkit
+        run: node scripts/run-browser-test.mjs --label a11y-webkit -- npm run test:a11y:webkit
 
   # 将来 branch protection の必須 check にする集約ジョブ。上のジョブのどれかが
   # 失敗・中止（または未実行のまま）なら落ちる。ジョブを足したら needs にも足すこと。
@@ -155,6 +177,7 @@ jobs:
     if: ${{ always() }}
     needs: [check, webkit]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

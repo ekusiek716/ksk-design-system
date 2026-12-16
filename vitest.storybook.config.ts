@@ -4,6 +4,9 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { playwright } from "@vitest/browser-playwright"
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin"
+import { chromiumLaunchOptions, gcSetupFiles } from "./vitest.browser-memory"
+
+const browserName = (process.env.KSK_BROWSER ?? "chromium") as "chromium" | "webkit"
 
 /**
  * interaction テスト（Storybook play 関数）専用の Vitest 設定。
@@ -44,11 +47,13 @@ export default defineConfig({
   ],
   test: {
     name: "storybook",
+    // KSK_BROWSER_GC=1 のときだけ、各テストファイルの開始時に gc を呼ぶ（vitest.browser-memory.ts）
+    setupFiles: gcSetupFiles(browserName),
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
-      instances: [{ browser: (process.env.KSK_BROWSER ?? "chromium") as "chromium" | "webkit" }],
+      provider: playwright(chromiumLaunchOptions(browserName)),
+      instances: [{ browser: browserName }],
     },
   },
 })

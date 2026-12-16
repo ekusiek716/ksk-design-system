@@ -49,6 +49,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # 実測は約 1.5 分（2026-11〜12 の run）。止まったまま終わらない事故の防止（ci.yml の注記を参照）。
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -134,6 +136,8 @@ jobs:
     # 再実行でも動かすため（#269）。公開系のステップだけを publish=true で絞る。
     needs: build
     runs-on: ubuntu-latest
+    # 実測は 5 秒〜約 2.5 分。Verify の待ちが最大 6 分あるので、その分を足した上限にしている。
+    timeout-minutes: 20
     permissions:
       contents: write # git tag + GitHub Release 作成に必須
       id-token: write # OIDC トークン発行に必須（Trusted Publishing の要）

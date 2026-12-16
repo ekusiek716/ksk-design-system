@@ -207,6 +207,54 @@
 | minor | 隔週目安 | 制限なし |
 | major | 四半期 | 月初の月曜 |
 
+## 何が破壊的変更か
+
+利用側（consumer）のコードを**変えずに版だけ上げたとき、ビルド・型検査・見た目・読み上げ・動きのどれかが壊れる**変更を破壊的変更と呼ぶ。2.0 以降、破壊的変更は **major でだけ**入れる（v1.34.0 のパッケージ名変更を minor で出した例は 1.x 時代の経緯で、前例にしない）。判断に迷ったら、下の表で「壊れる側」に倒して major にするか、minor のまま出せる条件（次節）をすべて満たすかを確かめる。
+
+判定の単位は、消費側が実際に触れる面。内部実装（非公開のファイル・内部だけのクラス名・`data-slot` を除く内部 DOM）は対象外。
+
+| 面 | 破壊的（major） | 破壊的ではない（minor / patch） |
+|---|---|---|
+| **配布物の入口**（`package.json#exports` の各エントリ。`.` / `./class-names` / `./native` / `./native/ui` / `./preset` / `./preset-core` / `./safelist` / `./tokens/*` / `./themes/*` / `./glass` / `./eslint/*` など、`bin` の `ksk-ds`） | エントリの削除・パス変更・解決先の種類の変更。`bin` のコマンド名・サブコマンド・終了コード（0 / 非 0）の意味の変更。`peerDependencies` の要件を狭める（React・Tailwind・TypeScript・react-native の最低版を上げるなど。2.0.0 の実例） | エントリの追加。peer 要件を広げる。新しいサブコマンドや新しい検査の追加（既存の終了コードは変えない） |
+| **公開 export**（`src/index.ts` と native の export） | export の削除・改名・別物への差し替え。既存の使い方が型エラーになる型の変更（必須 prop の追加、union を狭める、戻り値の型を変える） | 新しい export・新しい部品。optional な prop の追加。バグ修正（仕様どおりに直す） |
+| **部品の props** | prop の削除・改名・意味の変更。必須化。値の取りうる範囲を狭める | optional な prop・variant・size の追加。型を広げる（ただし型を取り出して自前で描画している利用側は型エラーになりうるので、MIGRATION.md の導入注意に書く。2.20.0 の `rightSlot` の例） |
+| **CSS のクラス名**（利用側が直接書く `typo-*` / `glass-*` / `scrollbar-hide` など、preset が出すユーティリティ） | 削除・改名・見た目の役割を別物にする | 追加。値の微調整（下の「要確認の変更」の条件を満たすもの） |
+| **CSS 変数 / トークンの役割名**（`--Surface-*` / `--Text-*` / `--Border-*` / `--Brand-*` / `--Focus-*` / `--Z-*` / `--Motion-*` / `--Control-*` / `--Product-*` ほか。上書きしてよい公開変数は `contracts/product-theme-overrides.json` が正本） | 削除・改名・「何に使うトークンか」の役割の変更（たとえば Surface 用を文字色に使い回す）。公開変数（上書き許可リスト）の削除・意味の変更。Primitive 層の名前の変更 | トークンの追加。値の調整（コントラストを AA に寄せる等。下の「要確認の変更」の条件を満たすもの） |
+| **CSS のレイヤー**（DS の規則の大半は `@layer base`・`@layer utilities` と Tailwind の `@theme`・`@utility` の中。layer の外にあるのは、変数の宣言（`:root` / `.dark` / `[data-contrast]`）、`.text-on-media` などの限られたクラス、強制配色の保険など。利用側の layer 無しの CSS は layer 内の DS に勝つ前提で、P053 が検査している） | 利用側が layer 無しで書いた既存の上書きが**負けるようになる**変更（DS の規則を layer の外へ出す・詳細度を上げた layer 外の規則を足す）。DS の規則を別の layer へ移す・layer の順序を変える。`@import` の順序への依存を足す | layer 内での規則の追加。layer 外でも、既存の利用側の上書きを負かさない追加（変数の追加、新しいクラス、`:where()` で詳細度 0 にして条件つき（`forced-colors: active` など）で当てる保険の規則） |
+| **テーマ**（`./themes/default・blue・orange・green・violet・cobalt` の CSS、`Primitive-Brand-50〜900` の 10 行、ダークの `.dark` クラス、`data-contrast="more"` などの切り替え属性） | テーマファイルの削除・改名。Brand の段数や名前を変える。`.dark` / `data-*` の切り替え方式や属性名・属性値の変更 | テーマの追加。既存テーマの色味の微調整（AA の維持・改善を含む。要確認の変更の条件を満たす場合） |
+| **利用側が掴む DOM の印**（`data-slot` の値、`role`、`aria-*` の構造、テストで使われるラベル文言） | 値の削除・改名・別要素への付け替え | 追加。読み上げ名の改善（要確認の変更の条件を満たす場合） |
+| **機械可読の契約**（`contracts/*.json`、`tokens.json`、lint のルール ID（P0xx）、`KskLabels` のキー） | キー・ルール ID の削除・改名・番号の振り直し（`ksk-lint-ignore P0xx` の書き方を壊す）。`KskLabels` の既存キーの削除・改名 | キー・ルールの追加（`KskLabels` は optional で）。ルールの誤検知の修正 |
+
+### 要確認の変更（minor で出してよい条件つきの変更）
+
+既定の見た目・読み上げ・動き・寸法が変わるが、API は壊れない変更。2.x では毎回の minor に含まれてきた（例: 2.15.0 の DetailSheetHeader、2.22.0 のフォーカスリング。過去の版には、この条件を後から整理したものも含む。今後はこの条件で判断する）。**次の 3 つをすべて満たすときだけ** minor にする。1 つでも欠けたら major。
+
+1. **従来の挙動に戻す手段がある**（prop・CSS 変数・`variant` など。「従来どおりにするには `○○` を指定」と書ける）。戻す手段が作れない変更は破壊的変更。
+2. **RELEASE.md の該当版の冒頭**に「既定の挙動・見た目が変わる点」として書き、**MIGRATION.md の「導入注意」**に、変わる前後・戻す方法・利用側で確認する画面を書く。
+3. アクセシビリティの基準を満たす方向（AA コントラスト・読み上げの改善・44px の押せる範囲など）か、不具合の修正である。見た目の好みの変更だけを minor に混ぜない。
+
+### 破壊的変更を入れるときの必須事項
+
+- `scripts/codemod/` に移行スクリプトを添える（機械的に直せないものは MIGRATION.md に rename テーブルと before / after）。
+- リリースノートに `### Breaking Changes` を立てる（下の「リリースノート書き方」）。
+- 次節の「非推奨にしてから消す」を経ていない破壊的変更は、原則入れない。
+
+## 非推奨にしてから消すまで
+
+公開 API（上の表の面）を**いきなり消さない**。まず非推奨にして、利用側が移る時間を取ってから、major で消す。
+
+1. **非推奨にする**（minor か patch で出せる）:
+   - 実装に `@deprecated` JSDoc（移行先を書く）を付ける。
+   - `contracts/deprecations.json` に登録する（`since` に非推奨にする版、`removeIn` に削除予定の major、`replacement` に移行先）。`node scripts/check-deprecations.mjs`（`npm run check` に含まれる）が台帳と JSDoc の食い違いを検出する。
+   - `MIGRATION.md` の「非推奨 API 一覧」は台帳から `npm run generate:migration-doc` で再生成する（手で編集しない）。
+   - 非推奨にしたリリースの RELEASE.md に書く。
+2. **猶予**: 削除は、非推奨にした版**より後の major** でだけ行う（`removeIn`）。非推奨にしたリリースと同じリリース、minor、patch では消さない。実例: 2.0.0 で非推奨にした `ChipSelector.multiple` の削除は 3.0.0。1.x で非推奨にした prop も 2.0.0 では消さず、3.0.0 まで持ち越した。
+3. **消す条件**: 利用側の残件が 0 になっていること。`npx ksk-ds check-migration ./src` を全 consumer で回して残件 0 を確かめる（`contracts/deprecations.json` の `policy` と同じ）。残っているうちは `removeIn` を次の major へ延ばす。
+4. **消すとき**: `removeIn` の major で、codemod と MIGRATION.md の rename テーブルを添えて消し、台帳から該当エントリを外す。
+5. **消す前の予告が効く経路**: 利用側の ESLint（`ksk-design-system/eslint/deprecated`）と `check-migration` が残件を数える。major の準備期間（次節の T-1w）にこの ESLint ルールを `"error"` に上げる。
+
+非推奨の予告を待てない緊急の理由（安全・法務・重大な読み上げ不具合の修正で、旧 API が使えること自体が害になる等）があるときは、独断で major の外に出さず、けいすけさんの判断を取る。版そのものに問題があって使わせたくない場合は、API の非推奨ではなく、公開済みの版に付ける npm の deprecate（`.github/workflows/deprecate.yml`。手動実行。[PUBLISHING.md](./PUBLISHING.md) の「公開済みの版を非推奨にする」。**認証が通るかは未検証で、通らない見込みがある**。初回の注意を同節で確認すること）を使う。
+
 ## メジャーリリースの段取り
 
 メジャー (`vX → vX+1`) は破壊変更を含むため、最低 4 週間前から計画する:
@@ -217,8 +265,10 @@ T-3w  scripts/codemod/vX-to-vY.mjs を実装、利用側で dry-run 検証
 T-2w  RC 版を 1〜2 の消費リポへ先行配布、動作確認
 T-1w  feedback 反映、ESLint 旧 API ルールを "error" に昇格
 T-0   全消費リポへ配布 (update-consumers.sh)、リリースノート公開、社内告知
-T+1w  次の patch で旧 API を完全削除
+T+1w  旧 API が x.0.0 で消えていること・全 consumer の残件が 0 であること（check-migration）を確認
 ```
+
+旧 API の削除そのものは x.0.0（T-0）で行う。patch で既存 API を消すことは、上の「何が破壊的変更か」の定義上できない（x.0.0 に上げた利用側が x.0.1 で壊れるため）。
 
 ## version bump の自動同期（issue #259）
 
