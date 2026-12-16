@@ -1,0 +1,426 @@
+{
+  "meta": {
+    "purpose": "部品の props の名前を、軸（見た目の段階・色の意味・形・密度・選択中・有効 など）ごとに 1 つに決める正本。新しい部品が別名を増やすのを scripts/check-prop-vocabulary.mjs で止める。",
+    "sourceOfTruth": "contracts/prop-vocabulary.json",
+    "scope": "src/components（web）と src/native/components（native）の props の型。`...Props` で終わる型・export された型・そこから同じファイル内で参照される型（items 配列の要素など）の、enum（文字列リテラルの union）と boolean のメンバー。外部から継承した props（HTML 属性・PressableProps）は数えない。関数の引数・Record<string, {...}>・ジェネリクスや条件型の中・Omit<> の中は見ない",
+    "consumers": [
+      "scripts/check-prop-vocabulary.mjs（npm run check / npm run lint:prop-vocabulary。--report で軸ごとの件数と全 props の一覧を出す）",
+      "scripts/lib/prop-vocabulary.mjs（走査と突き合わせ）"
+    ],
+    "fields": {
+      "axes[].id": "軸の識別子",
+      "axes[].label": "軸の日本語名",
+      "axes[].canonical": "正しい名前。`titleTone` のように前に修飾語を付けた形（末尾が正しい名前）も正しい名前として扱う",
+      "axes[].kind": "enum か boolean。正しい名前をこの型以外で宣言したら揺れとして扱う",
+      "axes[].aliases": "揺れとして扱う別名。文字列は軸の kind と同じ型のときだけ、{ name, kind } はその型のときだけ揺れ（`rounded: boolean` や `current: \"page\"` のように同じ語で型の違う正当な props を落とさないため）。`selectedAppearance` のように末尾が別名の複合名も、型が軸と同じときだけ揺れとして扱う（`absoluteFill: boolean` を取り違えない）",
+      "axes[].rationale": "正しい名前の決め方（1 行）",
+      "axes[].valueSignature": "（任意）値の組み合わせでこの軸だと分かる enum を揺れとして扱う条件。allowed の値だけで作られ requiresAny のどれかを含む enum が対象（例: `variant: \"success\" | \"warning\"` は tone の揺れ）。名前がどの軸にも当たらないとき、または overrides に挙げた軸の名前のときだけ値で判定し、`state: \"success\" | \"error\"` のように別の軸の名前で宣言したものは名前を優先する",
+      "knownExceptions[].target": "`<ファイル>#<型名>.<prop>`（入れ子は `<型名>.<親 prop>.<prop>`）",
+      "knownExceptions[].axis": "どの軸の揺れか（axes[].id）。実態と違えば検査が落とす",
+      "knownExceptions[].canonical": "本来の正しい名前",
+      "knownExceptions[].reason": "なぜ正しい名前でないか。既存の公開 API は名前を変えると利用側が壊れるため据え置く"
+    },
+    "policy": "既存の props の名前は変えない（利用側が壊れるため）。今ある揺れは knownExceptions に期限なしで固定し、新しい揺れだけを落とす。直した・部品を消した揺れは「使われていない例外」として検査が落とすので、台帳から消す。名前を変えるときは contracts/deprecations.json の手順で旧名を残して移行する。test/known-exceptions.json（期限付き・reviewBy 必須）とは別台帳にしている: こちらは名前を変えない限り直らない恒久的な例外で、期限を付けると期限日に無関係な PR が止まるだけになるため"
+  },
+  "axes": [
+    {
+      "id": "emphasis",
+      "label": "見た目の段階（強調の強さ・塗りの種類）",
+      "canonical": "variant",
+      "kind": "enum",
+      "aliases": [
+        "appearance",
+        "emphasis",
+        "styleVariant"
+      ],
+      "rationale": "web 27・native 17 で最多。shadcn/ui と cva の慣習（VariantProps）にも合う。色の意味は variant に混ぜず tone に分ける"
+    },
+    {
+      "id": "tone",
+      "label": "色の意味（成功・注意・情報 など）",
+      "canonical": "tone",
+      "kind": "enum",
+      "aliases": [
+        "intent",
+        "severity"
+      ],
+      "rationale": "色だけを表す名前として web 9・native 14 で最多。native の Badge / Banner / Alert / Tag で既に tone に揃っている（native の Progress だけは web との揃えで tone を非推奨にし variant に寄せた経緯があり、例外台帳に残す）。HTML の color 属性・variant（見た目の段階）と混ざらない。color は iconColor のような正当な名前と末尾一致でぶつかるため別名にせず、値（valueSignature）で拾う",
+      "valueSignature": {
+        "allowed": [
+          "accent",
+          "brand",
+          "caution",
+          "danger",
+          "default",
+          "error",
+          "info",
+          "neutral",
+          "success",
+          "warning"
+        ],
+        "requiresAny": [
+          "caution",
+          "danger",
+          "error",
+          "info",
+          "success",
+          "warning"
+        ],
+        "overrides": [
+          "emphasis"
+        ]
+      }
+    },
+    {
+      "id": "state",
+      "label": "業務の状態（同期中・オフライン・失敗 など）",
+      "canonical": "state",
+      "kind": "enum",
+      "aliases": [
+        "status"
+      ],
+      "rationale": "StatusActionBadge（web・native）と web の SyncStatusBadge が state で 3 対 1。Radix の data-state とも同じ語。色の意味（tone）とは分け、状態から色を部品が決める"
+    },
+    {
+      "id": "shape",
+      "label": "形（円・四角・ピル）",
+      "canonical": "shape",
+      "kind": "enum",
+      "aliases": [
+        "corner",
+        "corners"
+      ],
+      "rationale": "Chip / SelectableTile / Avatar / IconButton で shape に揃っている（web 2・native 3）。角丸の大きさ（radius）とは別の軸"
+    },
+    {
+      "id": "radius",
+      "label": "角丸の大きさ",
+      "canonical": "radius",
+      "kind": "enum",
+      "aliases": [
+        "rounded",
+        "cornerRadius",
+        "borderRadius"
+      ],
+      "rationale": "native の Avatar / Card が radius で 2 対 1（web Skeleton の rounded）。トークン名 --Radius-* と同じ語"
+    },
+    {
+      "id": "density",
+      "label": "密度（詰め具合）",
+      "canonical": "density",
+      "kind": "enum",
+      "aliases": [
+        {
+          "name": "compact",
+          "kind": "boolean"
+        },
+        {
+          "name": "isCompact",
+          "kind": "boolean"
+        },
+        {
+          "name": "dense",
+          "kind": "boolean"
+        },
+        {
+          "name": "isDense",
+          "kind": "boolean"
+        },
+        "condensed"
+      ],
+      "rationale": "Banner / ListItem / AutoGrowTextarea が density（web 3・native 2）。compact: boolean は 2 段階しか表せず、3 段階目を足すときに API が割れるため enum の density に寄せる"
+    },
+    {
+      "id": "size",
+      "label": "大きさ",
+      "canonical": "size",
+      "kind": "enum",
+      "aliases": [
+        "scale",
+        "dimension",
+        "sizeVariant"
+      ],
+      "rationale": "web 27・native 8 で揺れなし。HTML・shadcn/ui の慣習と同じ"
+    },
+    {
+      "id": "selected",
+      "label": "選択中",
+      "canonical": "selected",
+      "kind": "boolean",
+      "aliases": [
+        "isSelected",
+        "picked",
+        "isPicked",
+        "chosen",
+        "isChosen"
+      ],
+      "rationale": "web 5・native 4 対 isSelected 1。aria-selected・HTML option の selected と同じで、React の boolean props は is を付けない慣習（disabled / checked / open）"
+    },
+    {
+      "id": "active",
+      "label": "現在地・適用中（いま開いているタブ・掛かっているフィルター）",
+      "canonical": "active",
+      "kind": "boolean",
+      "aliases": [
+        "isActive",
+        "isCurrent",
+        {
+          "name": "current",
+          "kind": "boolean"
+        }
+      ],
+      "rationale": "active 8（web 3・native 5）対 isActive 6（web のみ）。Radix NavigationMenu.Link の active と同じで、is を付けない慣習（selected / disabled）にも揃う。web の isActive は shadcn の Pagination 由来"
+    },
+    {
+      "id": "disabled",
+      "label": "有効・無効",
+      "canonical": "disabled",
+      "kind": "boolean",
+      "aliases": [
+        "enabled",
+        "isEnabled",
+        "isDisabled",
+        "inactive"
+      ],
+      "rationale": "web 27・native 37 で最多。HTML・Radix・React Native の Pressable と同じ。逆の向き（enabled）は既定値が true になり省略時の意味が割れる"
+    },
+    {
+      "id": "checked",
+      "label": "チェック・オン",
+      "canonical": "checked",
+      "kind": "boolean",
+      "aliases": [
+        "isChecked",
+        "isOn",
+        "toggled"
+      ],
+      "rationale": "HTML の checkbox・Radix Checkbox / Switch と同じ。選択中（selected）とはチェックボックス・スイッチかどうかで分ける"
+    },
+    {
+      "id": "open",
+      "label": "開いている",
+      "canonical": "open",
+      "kind": "boolean",
+      "aliases": [
+        "isOpen",
+        "opened",
+        "isOpened"
+      ],
+      "rationale": "web 10・native 11 で揺れなし。Radix の Dialog / Popover と同じ（defaultOpen / onOpenChange と対）"
+    },
+    {
+      "id": "loading",
+      "label": "読み込み中",
+      "canonical": "loading",
+      "kind": "boolean",
+      "aliases": [
+        "isLoading",
+        "busy",
+        "isBusy",
+        "pending",
+        "isPending"
+      ],
+      "rationale": "web 7・native 5 で揺れなし。is を付けない慣習に揃う"
+    },
+    {
+      "id": "invalid",
+      "label": "入力エラー",
+      "canonical": "invalid",
+      "kind": "boolean",
+      "aliases": [
+        "isInvalid",
+        "hasError",
+        "isError"
+      ],
+      "rationale": "web 2・native 4 で揺れなし。aria-invalid と同じ語。エラー文言は error（文字列・ReactNode）で別に渡す"
+    }
+  ],
+  "knownExceptions": [
+    {
+      "target": "src/components/patterns/app-header.tsx#AppHeaderNavItem.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/patterns/banner.tsx#BannerProps.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/patterns/category-nav.tsx#CategoryNavItem.isSelected",
+      "axis": "selected",
+      "canonical": "selected",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。新しい部品は selected を使う"
+    },
+    {
+      "target": "src/components/patterns/chip-selector.tsx#ChipSelectorProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/components/patterns/chip.tsx#ChipProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/components/patterns/commerce/bottom-tab-bar.tsx#BottomTabBarItem.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/patterns/commerce/filter-bar.tsx#FilterChip.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/patterns/commerce/product-card.tsx#ProductCardTag.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/patterns/filter-chip.tsx#FilterChipProps.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/patterns/filter-chip.tsx#FilterChipProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/components/patterns/photo-hero.tsx#PhotoHeroProps.loading",
+      "axis": "loading",
+      "canonical": "loading",
+      "reason": "HTML の img の loading 属性（eager / lazy）をそのまま渡す prop。読み込み中の boolean とは別物で、HTML と同じ名前のほうが分かりやすい"
+    },
+    {
+      "target": "src/components/patterns/sidebar-nav.tsx#SidebarNavItem.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/patterns/simple-pagination.tsx#SimplePaginationBaseProps.compact",
+      "axis": "density",
+      "canonical": "density",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。2 段階の boolean。新しい部品は density（enum）を使う"
+    },
+    {
+      "target": "src/components/patterns/stat-card.tsx#StatCardProps.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/patterns/tag.tsx#TagProps.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/ui/countdown-timer.tsx#CountdownTimerProps.compact",
+      "axis": "density",
+      "canonical": "density",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。2 段階の boolean。新しい部品は density（enum）を使う"
+    },
+    {
+      "target": "src/components/ui/icon-badge.tsx#IconBadgeProps.appearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。見た目の段階を表す。新しい部品は variant を使う"
+    },
+    {
+      "target": "src/components/ui/pagination.tsx#PaginationLinkOwnProps.isActive",
+      "axis": "active",
+      "canonical": "active",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web のナビ・フィルター項目は isActive（shadcn の Pagination 由来の名前が広がった）。新しい部品は active を使う"
+    },
+    {
+      "target": "src/components/ui/progress.tsx#ProgressProps.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/ui/skeleton.tsx#SkeletonProps.rounded",
+      "axis": "radius",
+      "canonical": "radius",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。Tailwind の rounded-* に合わせた名前。新しい部品は radius を使う"
+    },
+    {
+      "target": "src/components/ui/status-action-badge.tsx#StatusActionBadgeProps.compact",
+      "axis": "density",
+      "canonical": "density",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。2 段階の boolean。新しい部品は density（enum）を使う"
+    },
+    {
+      "target": "src/native/components/Calendar.tsx#CalendarProps.todayEmphasis",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。「今日」の強調の仕方。新しい部品は todayVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/native/components/Chip.tsx#ChipProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/native/components/ChipSelector.tsx#ChipSelectorProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/native/components/FilterChip.tsx#FilterChipProps.selectedAppearance",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
+    },
+    {
+      "target": "src/native/components/OrderSummary.tsx#OrderSummaryLine.emphasis",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。見た目の段階を表す。新しい部品は variant を使う"
+    },
+    {
+      "target": "src/native/components/Progress.tsx#ProgressProps.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。native の Progress は web との揃えで tone を非推奨にし variant に寄せた経緯がある。新しい部品は tone を使う"
+    },
+    {
+      "target": "src/native/components/Separator.tsx#SeparatorProps.emphasis",
+      "axis": "emphasis",
+      "canonical": "variant",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。見た目の段階を表す。新しい部品は variant を使う"
+    },
+    {
+      "target": "src/native/components/StatusActionBadge.tsx#StatusActionBadgeProps.compact",
+      "axis": "density",
+      "canonical": "density",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。2 段階の boolean。新しい部品は density（enum）を使う"
+    },
+    {
+      "target": "src/native/components/SyncStatusBadge.tsx#SyncStatusBadgeProps.status",
+      "axis": "state",
+      "canonical": "state",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。web の SyncStatusBadge は state。新しい部品は state を使う"
+    },
+    {
+      "target": "src/native/components/use-emoji-bounce.ts#EmojiBounceOptions.enabled",
+      "axis": "disabled",
+      "canonical": "disabled",
+      "reason": "部品の props ではなく useEmojiBounce の引数（表示中かつ bounce 指定のときに動かす条件）。既存の公開 API のため据え置く"
+    }
+  ]
+}
