@@ -8,6 +8,7 @@ import { build, preview } from "vite"
 import tailwindcss from "@tailwindcss/vite"
 import { chromium } from "playwright"
 import { readReadmeConsumerExample } from "./readme-consumer-example.mjs"
+import { runDateHydrationChecks } from "./lib/date-hydration-check.mjs"
 
 const root = dirname(fileURLToPath(new URL("../package.json", import.meta.url)))
 const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"))
@@ -139,6 +140,9 @@ try {
   await brokenPage.waitForFunction(() => window.__hydrated === true && window.__recoverable.length > 0)
   assert.match((await brokenPage.evaluate(() => window.__recoverable)).join("\n"), /hydration|hydrated|server rendered|errors\/418/i)
   console.log("✓ README TSX/CSS and real Node → Chromium hydration passed; broken fixtures rejected")
+  // #956: 日付・時刻の部品。サーバーとブラウザの時刻帯が違っても hydration が食い違わないこと。
+  const dates = await runDateHydrationChecks({ root, temp, browser, write, viteBuild: build, vitePreview: preview, viteOptions })
+  console.log(`✓ date components: ${dates.runs} SSR → Chromium hydrations (boundary times × UTC / Asia/Tokyo servers); ${dates.exceptions} known exceptions match test/known-exceptions.json`)
 } catch (error) {
   if (error.stdout) process.stderr.write(error.stdout)
   if (error.stderr) process.stderr.write(error.stderr)

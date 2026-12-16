@@ -976,6 +976,39 @@ export const StickyColumnsAuto: StoryObj = {
   },
 }
 
+// ─── 横スクロールの端の影 ───
+
+export const ScrollEdgeShadow: StoryObj = {
+  name: "横スクロールの端の影",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "列が表示幅に収まらないとき、隠れた列がある側の端にだけ薄い影を出す。初期表示（サーバー描画）は影なしで、" +
+          "表示後にスクロール位置を測って出す。右へスクロールすると左端にも影が出て、末尾に着くと右端の影は消える。" +
+          "全部の列が見えている表には出ない。固定列（`sticky`）がある側には、固定列の影があるので重ねて出さない" +
+          "（下の 2 つ目の表は左に固定列がある例）。影は装飾で読み上げず、フェードは `prefers-reduced-motion` で止まる。",
+      },
+    },
+  },
+  render: () => {
+    const wide: DataTableColumn<User>[] = [
+      { key: "id", header: "ID", width: "sm", render: (row) => row.id },
+      { key: "name", header: "名前", width: "md", render: (row) => row.name },
+      { key: "email", header: "メール", width: "lg", render: (row) => row.email },
+      { key: "note1", header: "備考1", width: "lg", render: () => "横スクロール確認用の長い列" },
+      { key: "note2", header: "備考2", width: "lg", render: () => "横スクロール確認用の長い列" },
+    ]
+    const withSticky = wide.map((column, index) => (index === 0 ? { ...column, sticky: "left" as const } : column))
+    return (
+      <div className="flex max-w-[560px] flex-col gap-6 p-4">
+        <DataTable rows={sampleUsers.slice(0, 3)} columns={wide} />
+        <DataTable rows={sampleUsers.slice(0, 3)} columns={withSticky} />
+      </div>
+    )
+  },
+}
+
 // ─── サーバーページング（issue #359）───
 
 export const ServerPagination: StoryObj = {

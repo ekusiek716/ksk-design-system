@@ -129,6 +129,23 @@ const en = (node: React.ReactElement) =>
   renderToStaticMarkup(<KskLabelsProvider locale="en">{node}</KskLabelsProvider>)
 const ja = (node: React.ReactElement) => renderToStaticMarkup(node)
 
+/**
+ * ブラウザで描いた結果（createRoot）。CountdownTimer / CountdownHero の残り時間・残り日数は、
+ * サーバー描画の最初の描画では「--」で、マウント後に決まる（#956）ため、その値を見るテストで使う。
+ */
+const mountedHtml = (node: React.ReactElement) => {
+  const el = document.createElement("div")
+  document.body.appendChild(el)
+  const root = createRoot(el)
+  act(() => root.render(node))
+  const out = el.innerHTML
+  act(() => root.unmount())
+  el.remove()
+  return out
+}
+const jaM = mountedHtml
+const enM = (node: React.ReactElement) => mountedHtml(<KskLabelsProvider locale="en">{node}</KskLabelsProvider>)
+
 const PAST = new Date(2000, 0, 1)
 const FUTURE_DAYS = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
 
@@ -217,22 +234,22 @@ describe("KskLabelsProvider の網羅: Provider 無しは日本語 / en で英�
 
   it("CountdownTimer / CountdownHero（label の空文字は「非表示」のまま）", () => {
     const day = <CountdownTimer targetDate={FUTURE_DAYS} granularity="day" />
-    expect(ja(day)).toContain("残り 5日")
-    expect(en(day)).toContain("Time left 5 day(s)")
-    expect(ja(<CountdownTimer targetDate={PAST} granularity="day" />)).toContain("受付終了")
-    expect(en(<CountdownTimer targetDate={PAST} granularity="day" />)).toContain("Closed")
-    expect(ja(<CountdownTimer targetDate={PAST} />)).toContain("受付終了")
-    expect(en(<CountdownTimer targetDate={PAST} />)).toContain("Closed")
-    expect(en(<CountdownTimer targetDate={PAST} endedLabel="Over" />)).toContain("Over")
-    expect(en(<CountdownTimer targetDate={FUTURE_DAYS} granularity="day" label="" />)).not.toContain("Time left")
+    expect(jaM(day)).toContain("残り 5日")
+    expect(enM(day)).toContain("Time left 5 day(s)")
+    expect(jaM(<CountdownTimer targetDate={PAST} granularity="day" />)).toContain("受付終了")
+    expect(enM(<CountdownTimer targetDate={PAST} granularity="day" />)).toContain("Closed")
+    expect(jaM(<CountdownTimer targetDate={PAST} />)).toContain("受付終了")
+    expect(enM(<CountdownTimer targetDate={PAST} />)).toContain("Closed")
+    expect(enM(<CountdownTimer targetDate={PAST} endedLabel="Over" />)).toContain("Over")
+    expect(enM(<CountdownTimer targetDate={FUTURE_DAYS} granularity="day" label="" />)).not.toContain("Time left")
     const today = new Date()
-    expect(ja(<CountdownTimer targetDate={today} granularity="day" />)).toContain("本日")
-    expect(en(<CountdownTimer targetDate={today} granularity="day" />)).toContain("Today")
-    expect(ja(<CountdownHero targetDate={FUTURE_DAYS} />)).toContain(">残り<")
-    expect(en(<CountdownHero targetDate={FUTURE_DAYS} />)).toContain(">Time left<")
-    expect(ja(<CountdownHero targetDate={PAST} />)).toContain(">経過<")
-    expect(en(<CountdownHero targetDate={PAST} />)).toContain(">Elapsed<")
-    expect(en(<CountdownHero targetDate={PAST} pastLabel="Ago" />)).toContain(">Ago<")
+    expect(jaM(<CountdownTimer targetDate={today} granularity="day" />)).toContain("本日")
+    expect(enM(<CountdownTimer targetDate={today} granularity="day" />)).toContain("Today")
+    expect(jaM(<CountdownHero targetDate={FUTURE_DAYS} />)).toContain(">残り<")
+    expect(enM(<CountdownHero targetDate={FUTURE_DAYS} />)).toContain(">Time left<")
+    expect(jaM(<CountdownHero targetDate={PAST} />)).toContain(">経過<")
+    expect(enM(<CountdownHero targetDate={PAST} />)).toContain(">Elapsed<")
+    expect(enM(<CountdownHero targetDate={PAST} pastLabel="Ago" />)).toContain(">Ago<")
   })
 
   it("MultiSelect / DropdownFilter / SimplePagination", () => {
@@ -706,16 +723,16 @@ describe('残りの部品: Provider 無し=従来の日本語 / locale="en" で�
   it("CountdownTimer の読み上げは単語で読む（表示の単位は変えない）。ja は従来どおり", () => {
     const sec = <CountdownTimer targetDate={new Date(Date.now() + (3600 + 5 * 60 + 30) * 1000 + 500)} granularity="second" />
     const aria = (html: string) => /aria-label="([^"]*)"/.exec(html)?.[1]
-    expect(aria(ja(sec))).toMatch(/^残り 1時間5分(29|30)秒$/)
-    expect(aria(en(sec))).toMatch(/^Time left 1 hour\(s\) 5 minute\(s\) (29|30) second\(s\)$/)
+    expect(aria(jaM(sec))).toMatch(/^残り 1時間5分(29|30)秒$/)
+    expect(aria(enM(sec))).toMatch(/^Time left 1 hour\(s\) 5 minute\(s\) (29|30) second\(s\)$/)
     // 表示の単位（d / h / m / s）はそのまま
-    expect(en(sec)).toContain(">h<")
+    expect(enM(sec)).toContain(">h<")
     // 単位 prop を渡したら読み上げにもそれを使う（単複は呼び出し側で）
     const custom = (
       <CountdownTimer targetDate={new Date(Date.now() + 3 * 3600 * 1000 + 500)} hourUnit=" hours" minuteUnit=" min" secondUnit=" s" />
     )
-    expect(aria(en(custom))).toMatch(/^Time left 2 hours 59 min \d+ s$|^Time left 3 hours 0 min 0 s$/)
-    expect(aria(en(<CountdownTimer targetDate={FUTURE_DAYS} granularity="day" dayUnit=" days" />))).toBe("Time left 5 days")
+    expect(aria(enM(custom))).toMatch(/^Time left 2 hours 59 min \d+ s$|^Time left 3 hours 0 min 0 s$/)
+    expect(aria(enM(<CountdownTimer targetDate={FUTURE_DAYS} granularity="day" dayUnit=" days" />))).toBe("Time left 5 days")
   })
 
   it("formatKskLabelNodes: 差し込み口が無い・複数ある・値が無いときも壊れない", () => {

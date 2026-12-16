@@ -11,7 +11,9 @@
 
 @source inline("!shadow-none");
 @source inline("-bottom-0.5");
+@source inline("-bottom-3");
 @source inline("-inset-3");
+@source inline("-left-3");
 @source inline("-mb-px");
 @source inline("-ml-2");
 @source inline("-mr-1");
@@ -22,8 +24,10 @@
 @source inline("-outline-offset-2");
 @source inline("-right-0.5");
 @source inline("-right-1");
+@source inline("-right-3");
 @source inline("-rotate-90");
 @source inline("-top-1");
+@source inline("-top-3");
 @source inline("-translate-x-1/2");
 @source inline("-translate-y-1/2");
 @source inline("-translate-y-[calc(100%_+_4rem)]");
@@ -94,6 +98,15 @@
 @source inline("[@media(any-pointer:coarse)]:min-w-11");
 @source inline("[@media(hover:hover)_and_(pointer:fine)]:transition-colors");
 @source inline("[@media(hover:hover)_and_(pointer:fine)]:w-[max(2rem,var(--Chip-Remove-Width))]");
+@source inline("[@media(hover:none)]:bg-[var(--Surface-Primary)]");
+@source inline("[@media(hover:none)]:bg-transparent");
+@source inline("[@media(hover:none)]:border");
+@source inline("[@media(hover:none)]:border-[var(--Border-Low-Emphasis)]");
+@source inline("[@media(hover:none)]:items-start");
+@source inline("[@media(hover:none)]:justify-end");
+@source inline("[@media(hover:none)]:opacity-100");
+@source inline("[@media(hover:none)]:pointer-events-none");
+@source inline("[@media(hover:none)]:size-11");
 @source inline("[scrollbar-width:none]");
 @source inline("absolute");
 @source inline("active:bg-[var(--Active-Destructive-Button)]");
@@ -703,6 +716,7 @@
 @source inline("inline-flex");
 @source inline("inline-grid");
 @source inline("inset-0");
+@source inline("inset-px");
 @source inline("inset-x-0");
 @source inline("inset-x-1");
 @source inline("inset-x-3");
@@ -852,6 +866,7 @@
 @source inline("mb-6");
 @source inline("mb-8");
 @source inline("md:bg-[var(--Surface-Secondary)]");
+@source inline("md:block");
 @source inline("md:border");
 @source inline("md:border-[var(--Border-Low-Emphasis)]");
 @source inline("md:data-[state=closed]:slide-out-to-bottom-0");

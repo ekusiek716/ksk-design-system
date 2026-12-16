@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useMounted } from "@/lib/use-mounted"
 import { useKskLabels } from "../ui/ksk-labels"
 
 interface CountdownHeroProps {
@@ -109,13 +110,17 @@ function CountdownHero({
   const contentId = React.useId()
   const actionable = Boolean(onClick || href)
   const target = React.useMemo(() => parseTargetDate(targetDate), [targetDate])
-  const daysLeft = calcDaysLeft(target)
+  // 残日数は「いまの日付」と「ブラウザの時刻帯」で決まり、サーバーとブラウザで同じにできない。
+  // マウント前（サーバー描画・hydration の最初の描画）は決めず、数字の代わりに「--」を出す
+  // （hydration の不一致を出さない）。マウント後に実際の日数へ切り替わる。
+  const mounted = useMounted()
+  const daysLeft = mounted ? calcDaysLeft(target) : null
   const isToday = daysLeft === 0
-  const isPast = daysLeft < 0
-  const daysAbs = Math.abs(daysLeft)
+  const isPast = daysLeft !== null && daysLeft < 0
+  const daysAbs = daysLeft === null ? 0 : Math.abs(daysLeft)
   const displayLabel = isToday ? todayLabel : isPast ? pastLabel : label
   // today 時は todayValue（指定時）を数字の代わりに表示。単位は従来どおり today では出さない。
-  const valueText = isToday ? (todayValue ?? "0") : String(daysAbs)
+  const valueText = daysLeft === null ? "--" : isToday ? (todayValue ?? "0") : String(daysAbs)
   const serifFont = "var(--font-display-serif, Georgia, 'Noto Serif JP', serif)"
 
   return (

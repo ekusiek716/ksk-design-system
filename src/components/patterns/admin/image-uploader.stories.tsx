@@ -6,6 +6,15 @@ export default meta
 type Story = StoryObj<typeof ImageUploader>
 
 export const Default: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "削除ボタンは、マウス端末ではホバー / フォーカスで暗幕と一緒に出る。hover できない端末（スマホ・タブレット、" +
+          "`@media (hover: none)`）では暗幕を出さず、削除ボタンを右上に常時表示し、押せる範囲を 44px にする。",
+      },
+    },
+  },
   render: () => (
     <ImageUploader
       images={[

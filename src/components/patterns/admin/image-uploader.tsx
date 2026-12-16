@@ -26,11 +26,26 @@ function ImageUploader({ images = [], onAdd, onRemove, maxImages = 10, columns =
       {images.map((img, i) => (
         <div key={i} className="relative aspect-square rounded-lg bg-[var(--Surface-Tertiary)] border border-[var(--Border-Low-Emphasis)] overflow-hidden group">
           <img src={img.src} alt={img.alt} className="absolute inset-0 size-full object-cover" />
-          {/* ホバー時の削除オーバーレイ */}
-          <div className="absolute inset-0 bg-[var(--Overlay-Medium)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center justify-center">
-            <button type="button" className="size-8 rounded-full bg-[var(--Surface-Primary)]/80 flex items-center justify-center" aria-label={formatKskLabel(defaultLabels.imageUploaderRemove, { name: img.alt })} onClick={() => onRemove?.(i)}>
-              {/* ゴミ箱アイコン */}
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M6 4V3a1 1 0 011-1h2a1 1 0 011 1v1M5 4v8a1 1 0 001 1h4a1 1 0 001-1V4" stroke="var(--Caution-Base)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {/*
+            削除オーバーレイ。
+            マウス端末: ホバー / フォーカスで暗幕と削除ボタンを出す。
+            hover できない端末（スマホ・タブレット）: 暗幕は出さず、削除ボタンを右上に常時表示し、
+            押せる範囲を 44px にする。見た目の丸は 32px のまま（小さなサムネイルを覆いすぎない）。
+          */}
+          <div className="absolute inset-0 bg-[var(--Overlay-Medium)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity motion-reduce:transition-none flex items-center justify-center [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100 [@media(hover:none)]:items-start [@media(hover:none)]:justify-end [@media(hover:none)]:pointer-events-none">
+            <button
+              type="button"
+              data-slot="image-uploader-remove"
+              className="size-8 rounded-full flex items-center justify-center [@media(hover:none)]:size-11"
+              // 暗幕は hover:none でタップを通すため pointer-events-none。ボタンだけ受ける（クラスでなく inline style: consumer の @source 漏れ対策）
+              style={{ pointerEvents: "auto" }}
+              aria-label={formatKskLabel(defaultLabels.imageUploaderRemove, { name: img.alt })}
+              onClick={() => onRemove?.(i)}
+            >
+              <span className="size-8 rounded-full bg-[var(--Surface-Primary)]/80 [@media(hover:none)]:bg-[var(--Surface-Primary)] [@media(hover:none)]:border [@media(hover:none)]:border-[var(--Border-Low-Emphasis)] flex items-center justify-center">
+                {/* ゴミ箱アイコン */}
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M6 4V3a1 1 0 011-1h2a1 1 0 011 1v1M5 4v8a1 1 0 001 1h4a1 1 0 001-1V4" stroke="var(--Caution-Base)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </span>
             </button>
           </div>
           {/* 画像番号 */}

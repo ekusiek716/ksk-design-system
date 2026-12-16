@@ -82,6 +82,7 @@ gh workflow run visual-baselines-update.yml -f ref=<PRのブランチ名>
 | `a11y` | ストーリー側で axe を弱めている箇所。`parameters.a11y` の `config.rules` / `options.rules`（配列 `[{ id, enabled: false }]` でもオブジェクト `{ "id": { enabled: false } }` でも、キーの順番によらず）、`test: "off"` / `"todo"`、`disable: true`。TypeScript の構文木で `src/` と `test/visual/` の `.stories.tsx` / `.stories.ts` を走査する。変数やスプレッドで静的に読めない書き方は失敗。`target` は `<ファイル>#<変数名>`（`export default {...}` は `#default`）、`rule` はルールID か `test:off` / `test:todo` / `disable` | `npm run check`（`scripts/check-known-exceptions.mjs`）と `npm run test:a11y` の開始時（`vitest.a11y.config.ts` の globalSetup） |
 | `contrast` | `scripts/check-contrast.mjs` のトークンペアのうち基準未達のもの。`pair` は照合キー（例: `light:input-border`） | `npm run check`（`scripts/check-contrast.mjs`。基準を満たした登録・存在しない組も失敗） |
 | `visual` | 画像比較で変化ピクセルを許容する場面（`scenario` と `maxChangedPixels`）。既定は0で、登録が無い限り1ピクセルも許容しない | `npm run test:visual` / `npm run test:visual:guards` |
+| `hydration` | サーバーとブラウザで時刻帯が違うと hydration が食い違う日付部品の既定の挙動。`target` は `scripts/fixtures/consumer-hydration-dates.mjs` の `exception: true` の case 名、`rule` は `server-timezone`。食い違わなくなった登録・登録の無い食い違いはどちらも失敗 | `npm run test:consumer:web`（`scripts/lib/date-hydration-check.mjs`。形式と期限は `npm run check` も） |
 
 見直し期限が **30日以内** に迫った登録は、失敗させずに `npm run check` と `npm run test:a11y` で警告を出します（期限日に無関係なPRが一斉に止まらないよう、先に見直すため）。期限が来たら、直すか、理由を見直して期限を延ばすPRを出します。延長だけを繰り返さないよう、issueで判断を残してください。
 

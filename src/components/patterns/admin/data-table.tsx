@@ -2,6 +2,8 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { isImeComposing } from "@/lib/ime"
+import { useComposedRef } from "@/lib/compose-ref"
+import { useScrollEdges, type ScrollEdges } from "@/lib/use-scroll-edges"
 import { formatKskLabel, useKskLabels } from "../../ui/ksk-labels"
 import { Checkbox } from "../../ui/checkbox"
 import { Avatar, AvatarImage, AvatarFallback } from "../../ui/avatar"
@@ -434,6 +436,8 @@ function getStickyCellProps(
     style: {
       [side]: offset,
       backgroundColor: bg,
+      // 固定列の目印（端の影を出さない側の判定用。`left:` の文字列一致だと padding-left 等と区別できない）
+      [`--ksk-sticky-${side}`]: "1",
     } as React.CSSProperties,
   }
 }
@@ -474,6 +478,13 @@ function ChevronIcon({ open }: { open: boolean }) {
 // ─── 1. DataTable ───
 
 interface DataTableProps<TRow = unknown> extends React.ComponentProps<"div"> {
+  /**
+   * 横スクロールの端の影を重ねるための外枠（`data-slot="data-table-frame"`）に付けるクラス。
+   * `className` / `ref` / その他の props は従来どおり内側のスクロール要素（`data-slot="data-table"`）に付く。
+   * 親の中での配置（`flex-1` / `self-*` / `order-*` / `col-span-*` / `hidden md:block` など）は
+   * 外枠の `frameClassName` に書く。縦スクロール（`max-h-*` / `overflow-y-auto`）は `className`
+   */
+  frameClassName?: string
   rows?: readonly TRow[]
   columns?: readonly DataTableColumn<TRow>[]
   getRowId?: (row: TRow, index: number) => DataTableRowId
@@ -511,8 +522,92 @@ interface DataTableProps<TRow = unknown> extends React.ComponentProps<"div"> {
   selectAllLabel?: string
 }
 
+/**
+ * 表の横スクロール領域（`data-slot="data-table"`）と、隠れた列があることを示す端の影。
+ *
+ * - スクロール領域そのもの（className / ref / props の受け口）は従来どおり。外側に `relative` の
+ *   枠を 1 枚足し、その中に端の影（装飾）を重ねる。
+ * - 影は、スクロールで画面の外に隠れた内容がある側にだけ出す。初期（SSR・初回描画）は影なし。
+ * - すでに固定列（sticky）の影がある側には出さない（二重に濃くならない）。
+ * - フェードは Motion トークンで行い、`prefers-reduced-motion` では即時に切り替える。
+ * - 影は装飾なので読み上げない（`aria-hidden`）。
+ */
+function DataTableScrollFrame({
+  className,
+  frameClassName,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<"div"> & { frameClassName?: string }) {
+  const [node, setNode] = React.useState<HTMLDivElement | null>(null)
+  const composedRef = useComposedRef<HTMLDivElement>(setNode, ref)
+  // 固定列（sticky）がある側は、固定列の影ですでに示しているので、端の影は出さない。
+  const edges = useScrollEdges(node, detectStickySides)
+  const showLeft = edges.left
+  const showRight = edges.right
+
+  return (
+    <div data-slot="data-table-frame" className={cn("relative isolate min-w-0 max-w-full", frameClassName)}>
+      <div
+        data-slot="data-table"
+        ref={composedRef}
+        className={cn(
+          "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+      <div
+        aria-hidden="true"
+        data-slot="data-table-scroll-shadow"
+        className="pointer-events-none absolute inset-px z-10 overflow-hidden rounded-lg"
+      >
+        {/*
+          影の元になる要素は枠の外側（-left-3 / -right-3）に置き、枠の overflow-hidden で本体を切り落として
+          影だけを内側へ落とす。固定列と同じ影のトークンを使うので、見た目がそろう。
+        */}
+        <span
+          data-side="left"
+          data-visible={showLeft ? "true" : "false"}
+          className={cn(
+            SCROLL_SHADOW_CLASS,
+            "-left-3 shadow-[var(--shadow-sticky-inline-start)]",
+            showLeft && "opacity-100"
+          )}
+        />
+        <span
+          data-side="right"
+          data-visible={showRight ? "true" : "false"}
+          className={cn(
+            SCROLL_SHADOW_CLASS,
+            "-right-3 shadow-[var(--shadow-sticky-inline-end)]",
+            showRight && "opacity-100"
+          )}
+        />
+      </div>
+    </div>
+  )
+}
+
+const SCROLL_SHADOW_CLASS =
+  "absolute -top-3 -bottom-3 w-3 opacity-0 transition-opacity duration-[var(--Motion-Duration-Fast)] motion-reduce:transition-none"
+
+/**
+ * 固定列（`getStickyCellProps` が inline style に付ける目印 `--ksk-sticky-left` / `-right`）がある側を調べる。
+ * スクロールのたびに呼ばれるので、ブラウザ標準のセレクターで最初の 1 件を見つけたら止める。
+ */
+function detectStickySides(root: HTMLElement): ScrollEdges {
+  return {
+    left: root.querySelector('[style*="--ksk-sticky-left"]') !== null,
+    right: root.querySelector('[style*="--ksk-sticky-right"]') !== null,
+  }
+}
+
 function DataTable<TRow = unknown>({
   className,
+  frameClassName,
   children,
   rows,
   columns,
@@ -699,28 +794,14 @@ function DataTable<TRow = unknown>({
 
   if (!isHighLevel) {
     return (
-      <div
-        data-slot="data-table"
-        className={cn(
-          "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
-          className
-        )}
-        {...props}
-      >
+      <DataTableScrollFrame className={className} frameClassName={frameClassName} {...props}>
         {children}
-      </div>
+      </DataTableScrollFrame>
     )
   }
 
   const table = (
-    <div
-      data-slot="data-table"
-      className={cn(
-        "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
-        className
-      )}
-      {...props}
-    >
+    <DataTableScrollFrame className={className} frameClassName={frameClassName} {...props}>
       <DataTableTable className={tableClassName}>
         <DataTableHeader>
           <tr>
@@ -896,7 +977,7 @@ function DataTable<TRow = unknown>({
           })}
         </DataTableBody>
       </DataTableTable>
-    </div>
+    </DataTableScrollFrame>
   )
 
   if (!paginationEnabled) return table

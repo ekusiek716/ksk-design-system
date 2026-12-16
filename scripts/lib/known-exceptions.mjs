@@ -14,6 +14,8 @@
 //              rule 無効化・test:"off"/"todo"・disable:true）
 //   contrast … scripts/check-contrast.mjs のトークンペアのうち基準未達のもの
 //   visual   … 画像比較で、変化ピクセルを許容する場面（maxChangedPixels）
+//   hydration… サーバーとブラウザで時刻帯が違うと hydration が食い違う日付部品の既定の挙動
+//              （scripts/fixtures/consumer-hydration-dates.mjs の exception: true の case）
 //
 // 使う側: scripts/check-known-exceptions.mjs（npm run check）、
 // scripts/check-contrast.mjs、scripts/check-visual.mjs、
@@ -25,7 +27,7 @@ import ts from "typescript"
 
 export const LEDGER_PATH = "test/known-exceptions.json"
 export const WARN_WITHIN_DAYS = 30
-const SECTIONS = { a11y: ["target", "rule"], contrast: ["pair"], visual: ["scenario", "maxChangedPixels"] }
+const SECTIONS = { a11y: ["target", "rule"], contrast: ["pair"], visual: ["scenario", "maxChangedPixels"], hydration: ["target", "rule"] }
 // ストーリーを探す場所（.stories.tsx / .stories.ts）。
 const STORY_DIRS = ["src", "test/visual"]
 
