@@ -204,14 +204,21 @@
   --Surface-Inverse:               var(--Primitive-White);
   --Surface-Accent-Primary:        var(--Primitive-Brand-500);
   --Surface-Accent-Primary-Light:  var(--Primitive-Brand-900);
-  --Surface-Caution:               #2d1414; /* Red-900(#7F1D1D)より彩度を落とした暗赤色 */
-  --Surface-Success:               var(--Primitive-Green-900);
-  --Surface-Warning:               var(--Primitive-Amber-900);
-  --Surface-Info:                  var(--Primitive-Blue-900);
+  /* 状態色の地（Dark）は Primitive-400 を 14% だけ重ねる半透明。不透明の 900 だと
+     地だけが濃く浮き、置かれた面（Surface-Primary / Secondary）となじまなかった。
+     下の Subtle（同じ 400 を 20%）より一段淡い、という light と同じ強さの順を保つ。
+     半透明なので、写真やページの上に浮く使い方（Toast・画像の上のタグ）では
+     Surface-Primary を下に敷くこと（toast.tsx / product-card.tsx を参照）。
+     文字との組（Text-<状態>・Text-High/Medium/Low）は置かれる面へ合成した実色で
+     scripts/check-contrast.mjs が 4.5:1 を検査する。 */
+  --Surface-Caution:               rgba(248, 113, 113, 0.14);  /* Red-400 @ 14% */
+  --Surface-Success:               rgba(74, 222, 128, 0.14);   /* Green-400 @ 14% */
+  --Surface-Warning:               rgba(251, 191, 36, 0.14);   /* Amber-400 @ 14% */
+  --Surface-Info:                  rgba(96, 165, 250, 0.14);   /* Blue-400 @ 14% */
   --Surface-Highlight:             var(--Primitive-Amber-700);
 
   /* Subtle 階層（Dark） — Primitive-400 系をベースに alpha 20% で
-     暗背景上でも視認できる中強度 fill。 */
+     暗背景上でも視認できる中強度 fill（地の Surface-<状態> は同じ 400 の 14%）。 */
   --Surface-Caution-Subtle:        rgba(248, 113, 113, 0.20);  /* Red-400 @ 20% */
   --Surface-Success-Subtle:        rgba(74, 222, 128, 0.20);   /* Green-400 @ 20% */
   --Surface-Info-Subtle:           rgba(96, 165, 250, 0.20);   /* Blue-400 @ 20% */
@@ -237,7 +244,9 @@
   --Text-Shadow-on-Image:  0 2px 8px rgba(0, 0, 0, 0.45);
   --Text-Accent-Primary:   var(--Primitive-Brand-300);
   --Text-Success:          var(--Primitive-Green-400);
-  --Text-Caution:          var(--Primitive-Red-400);
+  /* Caution だけ 300。400 だと Surface-Secondary に重ねた Surface-Caution（Red-400 @ 14%）の上で
+     4.38:1 と AA を割る（他の状態色の文字は 1 段上げなくても 6:1 以上ある）。 */
+  --Text-Caution:          var(--Primitive-Red-300);
   --Text-Warning:          var(--Primitive-Orange-300);
   --Text-Info:             var(--Primitive-Blue-300);
   /* Dark では Surface-Inverse が白になるため、その上の destructive は濃赤。 */

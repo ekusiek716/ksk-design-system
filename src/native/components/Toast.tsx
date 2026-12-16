@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, View, Text as RNText, Pressable } from "re
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { createToastOutletId, useToastOutletRegistration, useTopToastOutlet } from "../toast-outlet-stack"
+import { flattenSurface } from "../flatten-surface"
 
 /**
  * Toast (native) — 正本: src/components/ui/toast.tsx（Web 版）。
@@ -320,12 +321,15 @@ function ToastView({ toast: item, onDismiss }: { toast: ToastItem; onDismiss: ()
     ]).start()
   }, [opacity, translate])
 
+  // ダークの状態色の地は半透明。画面の上に浮く Toast は下が透けると読めないので、
+  // Surface-Primary に重ねた実色を敷く（web の toast.tsx と同じ見た目）。
+  const onPrimary = (c: string) => flattenSurface(c, theme.surface.primary)
   const palette = {
     default: { bg: theme.surface.primary, fg: theme.text["high-emphasis"] },
-    info: { bg: theme.surface.info, fg: theme.text.info },
-    success: { bg: theme.surface.success, fg: theme.text.success },
-    warning: { bg: theme.surface.warning, fg: theme.text.warning },
-    caution: { bg: theme.surface.caution, fg: theme.text.caution },
+    info: { bg: onPrimary(theme.surface.info), fg: theme.text.info },
+    success: { bg: onPrimary(theme.surface.success), fg: theme.text.success },
+    warning: { bg: onPrimary(theme.surface.warning), fg: theme.text.warning },
+    caution: { bg: onPrimary(theme.surface.caution), fg: theme.text.caution },
   }[item.tone ?? "default"]
 
   return (

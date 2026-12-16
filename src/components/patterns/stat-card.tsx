@@ -41,31 +41,41 @@ const ELEVATION_CLASS = {
   md: "shadow-[var(--shadow-md)]",
 } as const
 
-const variantStyles: Record<StatCardVariant, { card: string; icon: string; hoverBg: string }> = {
+// 増減の補足ラベル（trend.label）。状態色の地（success / caution / info）の上では、ダークの
+// Text-Low（白 48%）が地へ合成されて 3.9〜4.5:1 と AA を割るため、ダークだけ Text-Medium にする
+// （ライトは Text-Low でも 7:1 以上あるので変えない）。scripts/check-contrast.mjs がこの指定を確かめる。
+const TREND_LABEL_ON_STATUS = "text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]"
+
+const variantStyles: Record<StatCardVariant, { card: string; icon: string; hoverBg: string; trendLabel: string }> = {
   default:  {
     card: "border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)]",
     icon: "text-[var(--Object-Medium-Emphasis)]",
     hoverBg: "hover:bg-[var(--Surface-Secondary)]",
+    trendLabel: "text-[var(--Text-Low-Emphasis)]",
   },
   success:  {
     card: "border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Success)]",
     icon: "text-[var(--Object-Success)]",
     hoverBg: "hover:brightness-[0.98]",
+    trendLabel: TREND_LABEL_ON_STATUS,
   },
   caution:  {
     card: "border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Caution)]",
     icon: "text-[var(--Object-Caution)]",
     hoverBg: "hover:brightness-[0.98]",
+    trendLabel: TREND_LABEL_ON_STATUS,
   },
   info:     {
     card: "border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Info)]",
     icon: "text-[var(--Text-Info)]",
     hoverBg: "hover:brightness-[0.98]",
+    trendLabel: TREND_LABEL_ON_STATUS,
   },
   accent:   {
     card: "border-[var(--Brand-Primary)]/20 bg-[var(--Surface-Accent-Primary-Light)]",
     icon: "text-[var(--Object-Accent-Primary)]",
     hoverBg: "hover:brightness-[0.98]",
+    trendLabel: "text-[var(--Text-Low-Emphasis)]",
   },
 }
 
@@ -176,7 +186,7 @@ function StatCard({
             {trend.value}%
           </span>
           {trend.label && (
-            <span className="text-[var(--Text-Low-Emphasis)]">
+            <span className={styles.trendLabel}>
               {trend.label}
             </span>
           )}

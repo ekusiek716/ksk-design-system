@@ -21,11 +21,12 @@ const PROVIDER_CONFIG: Record<
   { labelKey: SocialLoginLabelKey; platform: string; iconTone: "brand" | "mono"; className: string }
 > = {
   line: {
+    // hover の Surface-Success は dark で半透明なので、Surface-Primary の上に重ねる（背景色ごと差し替えると下が透ける）
     labelKey: "socialLoginLine",
     platform: "line",
     iconTone: "brand",
     className:
-      "border-[var(--Brand-Line)] text-[var(--Text-High-Emphasis)] bg-[var(--Surface-Primary)] hover:bg-[var(--Surface-Success)]",
+      "border-[var(--Brand-Line)] text-[var(--Text-High-Emphasis)] bg-[var(--Surface-Primary)] hover:bg-[image:linear-gradient(var(--Surface-Success),var(--Surface-Success))]",
   },
   google: {
     labelKey: "socialLoginGoogle",
