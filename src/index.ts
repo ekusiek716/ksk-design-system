@@ -126,6 +126,13 @@ export type { CommitTextareaProps } from "./components/ui/commit-textarea"
 export { CommitAutoGrowTextarea } from "./components/ui/commit-auto-grow-textarea"
 export type { CommitAutoGrowTextareaProps } from "./components/ui/commit-auto-grow-textarea"
 export { useCommitDraft } from "./components/ui/use-commit-draft"
+export { useDynamicListFocus } from "./components/ui/use-dynamic-list-focus"
+export type {
+  UseDynamicListFocusOptions,
+  UseDynamicListFocusResult,
+  DynamicListFocusTarget,
+  DynamicListStatusProps,
+} from "./components/ui/use-dynamic-list-focus"
 export type { UseCommitDraftResult } from "./components/ui/use-commit-draft"
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./components/ui/tooltip"
 export { ProgressRing } from "./components/ui/progress-ring"

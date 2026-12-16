@@ -451,6 +451,20 @@ interface KskLabels {
   presenceOnline?: string
   /** PresenceIndicator（online=false）の読み上げ名に入れる状態。statusText を渡したときはそちらが優先 */
   presenceOffline?: string
+  /** useDynamicListFocus が項目を削除したときに読み上げる文。`{name}` を項目名に置き換える（削除の関数に名前を渡したとき） */
+  listItemRemoved?: string
+  /** useDynamicListFocus が項目を削除したときに読み上げる文（項目名を渡さなかったとき） */
+  listItemRemovedUnnamed?: string
+  /** AccordionTrigger の `invalid`（中の入力にエラーがある）のときに見出しへ足す読み上げ専用の語 */
+  accordionInvalid?: string
+  /** FileUpload の画像の寸法の検査: 画像として読み込めなかった */
+  fileUploadImageUnreadable?: string
+  /** FileUpload の画像の寸法の検査: 幅が足りない。`{min}` を最小の幅（px）、`{actual}` を選んだ画像の幅（px）に置き換える */
+  fileUploadImageMinWidth?: string
+  /** FileUpload の画像の寸法の検査: 高さが足りない。`{min}` を最小の高さ（px）、`{actual}` を選んだ画像の高さ（px）に置き換える */
+  fileUploadImageMinHeight?: string
+  /** FileUpload の画像の寸法の検査: 縦横比が合わない。`{ratio}` を求める縦横比（"16:9" や "1.78"）、`{actual}` を選んだ画像の縦横比に置き換える */
+  fileUploadImageAspectRatio?: string
 }
 
 /** 全キーを解決済みの文言（部品の中・既定値で使う）。 */
@@ -667,6 +681,13 @@ const JA_LABELS: ResolvedKskLabels = {
   agendaEmptyDay: "予定なし",
   presenceOnline: "オンライン",
   presenceOffline: "オフライン",
+  listItemRemoved: "「{name}」を削除しました",
+  listItemRemovedUnnamed: "項目を削除しました",
+  accordionInvalid: "エラーあり",
+  fileUploadImageUnreadable: "画像を読み込めませんでした",
+  fileUploadImageMinWidth: "幅 {min}px 以上の画像を選んでください（この画像は {actual}px）",
+  fileUploadImageMinHeight: "高さ {min}px 以上の画像を選んでください（この画像は {actual}px）",
+  fileUploadImageAspectRatio: "縦横比が合いません。{ratio}（幅:高さ）に近い画像を選んでください（この画像は {actual}）",
 }
 
 /** en の既定文言（KskLabelsProvider locale="en"） */
@@ -880,6 +901,13 @@ const EN_LABELS: ResolvedKskLabels = {
   agendaEmptyDay: "No events",
   presenceOnline: "Online",
   presenceOffline: "Offline",
+  listItemRemoved: "Removed \"{name}\"",
+  listItemRemovedUnnamed: "Item removed",
+  accordionInvalid: "Has errors",
+  fileUploadImageUnreadable: "Couldn't read this image",
+  fileUploadImageMinWidth: "Choose an image at least {min}px wide (this one is {actual}px)",
+  fileUploadImageMinHeight: "Choose an image at least {min}px tall (this one is {actual}px)",
+  fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (width:height); this one is {actual}",
 }
 
 const KSK_DEFAULT_LABELS: Record<KskLocale, ResolvedKskLabels> = { ja: JA_LABELS, en: EN_LABELS }
