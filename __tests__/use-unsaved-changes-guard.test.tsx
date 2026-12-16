@@ -36,11 +36,13 @@ function fireBeforeUnload() {
   return event
 }
 
-let guardRef: { current: UnsavedChangesGuard | null } = { current: null }
+const guardRef: { current: UnsavedChangesGuard | null } = { current: null }
 
 function Form({ dirty, beforeUnload }: { dirty: boolean; beforeUnload?: boolean }) {
   const guard = useUnsavedChangesGuard({ dirty, beforeUnload })
-  guardRef.current = guard
+  React.useEffect(() => {
+    guardRef.current = guard
+  })
   return <ConfirmDialog {...guard.dialogProps} onConfirm={guard.dialogProps.onConfirm} />
 }
 
@@ -236,7 +238,9 @@ describe("useUnsavedChangesGuard — 文言", () => {
   it("オプションで文言を差し替えられる", () => {
     function Custom() {
       const guard = useUnsavedChangesGuard({ dirty: true, title: "下書きを破棄しますか？", leaveLabel: "破棄", stayLabel: "戻る" })
-      guardRef.current = guard
+      React.useEffect(() => {
+        guardRef.current = guard
+      })
       return <ConfirmDialog {...guard.dialogProps} />
     }
     act(() => root.render(<Custom />))
