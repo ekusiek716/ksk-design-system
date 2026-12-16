@@ -718,7 +718,9 @@ describe("CountdownHero — backwards-compat", () => {
     future.setDate(future.getDate() + 42)
     const out = html(<CountdownHero targetDate={future} />)
     expect(out).toContain('data-slot="countdown-hero"')
-    expect(out).toContain("42")
+    // 残り日数は「いまの日付」で決まるので、サーバー描画（最初の描画）は「--」。
+    // マウント後に実際の日数が出ることは __tests__/countdown-ssr-placeholder.test.tsx で見る（#956）
+    expect(out).toContain("--")
   })
 
   it("ISO 文字列 targetDate でもレンダリング可能", () => {

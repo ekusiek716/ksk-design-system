@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { useLatestRef } from "@/lib/use-latest-ref"
+import { useMounted } from "@/lib/use-mounted"
 import { formatKskLabel, useKskLabels } from "./ksk-labels"
 
 type Granularity = "day" | "hour" | "minute" | "second"
@@ -43,6 +44,14 @@ interface CountdownTimerProps {
 }
 
 type State = "active" | "today" | "ended"
+
+/**
+ * サーバー描画と hydration の最初の描画で出す、数字の代わりの表示。
+ * 残り時間・残り日数は「いまの時刻」と「ブラウザの時刻帯」で決まり、サーバーとブラウザで
+ * 同じにできない。そのため最初の描画は両者で同じ「--」にして、マウント後に実際の値へ切り替える
+ * （hydration の不一致を出さない）。
+ */
+const PENDING = "--"
 
 function pad(n: number) {
   return String(n).padStart(2, "0")
@@ -87,11 +96,13 @@ function DayCountdown({
   const label = labelProp ?? defaultLabels.countdownRemaining
   const endedLabel = endedLabelProp ?? defaultLabels.countdownEnded
   const todayLabel = todayLabelProp ?? defaultLabels.countdownToday
+  const mounted = useMounted()
   const [now, setNow] = React.useState(() => Date.now())
+  // マウント前（サーバー描画・hydration の最初の描画）は残日数を決めない。null のとき「--」を出す
   const daysLeft = React.useMemo(() => {
     void now
-    return calcDaysLeft(targetDate)
-  }, [now, targetDate])
+    return mounted ? calcDaysLeft(targetDate) : null
+  }, [now, targetDate, mounted])
   React.useEffect(() => {
     // 翌日 0:00 で再計算 (シンプルに 1 時間ごと polling で済ませる)
     const id = setInterval(() => setNow(Date.now()), 60 * 60 * 1000)
@@ -101,13 +112,13 @@ function DayCountdown({
   // onEnd を依存に入れると、その場の関数で渡されたとき終了後の再描画のたびに呼び直してしまう。
   // ref 越しに呼び、終了に切り替わったときと、期限が別の日時に変わったときだけ通知する（#812）
   const onEndRef = useLatestRef(onEnd)
-  const ended = daysLeft < 0
+  const ended = daysLeft !== null && daysLeft < 0
   const targetMs = targetDate.getTime()
   React.useEffect(() => {
     if (ended) onEndRef.current?.()
   }, [ended, targetMs, onEndRef])
 
-  if (daysLeft < 0) {
+  if (daysLeft !== null && daysLeft < 0) {
     return (
       <span
         data-slot="countdown-timer"
@@ -150,7 +161,7 @@ function DayCountdown({
       data-granularity="day"
       data-state="active"
       data-variant={variant}
-      aria-label={`${label} ${spokenDays(daysLeft)}`}
+      aria-label={daysLeft === null ? label || undefined : `${label} ${spokenDays(daysLeft)}`}
       className={cn(
         "inline-flex items-baseline gap-1 px-3 py-2 rounded-lg font-variant-nums",
         variant === "filled"
@@ -161,7 +172,7 @@ function DayCountdown({
     >
       {/* opacity での減衰は AA 未達（白@80% on Brand-600 ≈ 3.9:1）。階層はサイズ差で表現する */}
       {label && <span className="typo-caption mr-1">{label}</span>}
-      <span className="typo-heading-3xl leading-none tabular-nums">{daysLeft}</span>
+      <span className="typo-heading-3xl leading-none tabular-nums">{daysLeft ?? PENDING}</span>
       <span className="typo-label-sm">{dayUnit}</span>
     </span>
   )
@@ -197,10 +208,13 @@ function TimeCountdown({
   const secondUnit = secondUnitProp ?? defaultLabels.countdownUnitSecond
   const label = labelProp ?? defaultLabels.countdownRemaining
   const endedLabel = endedLabelProp ?? defaultLabels.countdownEnded
+  const mounted = useMounted()
   const [remaining, setRemaining] = React.useState(() => calcRemaining(targetDate))
-  const [state, setState] = React.useState<State>(() =>
+  const [endedState, setState] = React.useState<State>(() =>
     Date.now() >= targetDate.getTime() ? "ended" : "active",
   )
+  // マウント前（サーバー描画・hydration の最初の描画）は終了かどうかも決めない（時刻で変わるため）
+  const state: State = mounted ? endedState : "active"
   const endedRef = React.useRef(false)
   // onEnd を依存に入れると、その場の関数で渡されたとき終了後の再描画のたびに呼び直してしまう。
   // ref 越しに呼ぶ（#812）。期限も Date の作り直しで張り直さないよう、時刻（ms）で比べる
@@ -249,24 +263,27 @@ function TimeCountdown({
   }
 
   const { h, m, s } = remaining
+  // マウント前は数字を出さず「--」にする（時間の桁は出す側に倒して、マウント後の幅の変化を小さくする）
+  const num = (value: number) => (mounted ? pad(value) : PENDING)
+  const showHours = !mounted || h > 0
 
   const segments = (() => {
     if (granularity === "hour") {
-      return [{ num: pad(h), unit: hourUnit }, { num: pad(m), unit: minuteUnit }]
+      return [{ num: num(h), unit: hourUnit }, { num: num(m), unit: minuteUnit }]
     }
     if (granularity === "minute") {
       return [
-        ...(h > 0 ? [{ num: pad(h), unit: hourUnit }] : []),
-        { num: pad(m), unit: minuteUnit },
+        ...(showHours ? [{ num: num(h), unit: hourUnit }] : []),
+        { num: num(m), unit: minuteUnit },
       ]
     }
     // second (default)
     return compact
-      ? [{ num: pad(m), unit: minuteUnit }, { num: pad(s), unit: secondUnit }]
+      ? [{ num: num(m), unit: minuteUnit }, { num: num(s), unit: secondUnit }]
       : [
-          ...(h > 0 ? [{ num: pad(h), unit: hourUnit }] : []),
-          { num: pad(m), unit: minuteUnit },
-          { num: pad(s), unit: secondUnit },
+          ...(showHours ? [{ num: num(h), unit: hourUnit }] : []),
+          { num: num(m), unit: minuteUnit },
+          { num: num(s), unit: secondUnit },
         ]
   })()
 
@@ -279,7 +296,7 @@ function TimeCountdown({
       data-state="active"
       data-variant={variant}
       aria-live="off"
-      aria-label={`${label} ${spokenTime(h, m, s)}`}
+      aria-label={mounted ? `${label} ${spokenTime(h, m, s)}` : label || undefined}
       className={cn(
         "inline-flex items-center gap-1 px-3 py-2 rounded-lg font-variant-nums",
         isFilled

@@ -160,6 +160,16 @@ export function Example() {
 
 DSリポジトリの開発者向け検査として、`npm run test:consumer:web` は、配布READMEの上記例を空consumerで型検査・CSSビルドし、Node SSRからChromiumへのhydrationと操作を検査します。初回は `npx playwright install chromium` が必要です。
 
+### SSR で日付・時刻の部品を使うとき
+
+サーバー（UTC など）とブラウザの時刻帯が違うと、「いまの日付」や「ブラウザの時刻帯」で表示を決める部品は、サーバーが作った画面とブラウザが作る画面が食い違い、hydration エラーになります。
+
+- **DatePicker / DateTimePicker**: `value` に渡す日時は、その環境の時刻帯で描かれます。サーバーとブラウザで同じ壁時計の値になるよう、`new Date(y, m - 1, d, h, mi)` で作ってください（`new Date("2027-01-01T15:30:00Z")` のような絶対時刻は、UTC では 1/1・日本時間では 1/2 と描かれます）。日付だけなら `DateField`（`"YYYY-MM-DD"` の文字列）が安全です。
+- **Calendar / MonthCalendar / AgendaList**: 「今日」の強調がその環境の現在日で決まります。`today`（Calendar は `defaultMonth` も）を、サーバーとブラウザで同じ値で渡してください。
+- **CountdownTimer / CountdownHero**: 部品側で対処済みです。最初の描画（サーバー描画と hydration）は数字が「--」で、マウント後に残りの時間・日数が出ます。
+
+この挙動は `npm run test:consumer:web` が、境界の時刻（日本時間の 0:30 など）× サーバーの時刻帯（UTC / Asia/Tokyo）で検査しています。上の「渡せば避けられる」部品の既定の挙動は `test/known-exceptions.json` の `hydration` 区分に期限付きで登録しています（issue #956）。
+
 `npm run test:consumer:types` は、pack した tarball を空consumerに入れ、4つの公開エントリ（`.` / `./class-names` / `./native` / `./native/ui`）の型が `moduleResolution` の `nodenext` / `node16` / `bundler` のどれでも解決される（`any` に落ちない）ことを検査します。
 
 新規クライアント案件では、テーマファイルで `--Primitive-Brand-500` などブランドカラーの 10 行を定義するだけで、全コンポーネントがそのブランドカラーで動作します。

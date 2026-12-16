@@ -24,5 +24,42 @@
     }
   ],
   "contrast": [],
-  "visual": []
+  "visual": [],
+  "hydration": [
+    {
+      "target": "DatePicker（絶対時刻の value）",
+      "rule": "server-timezone",
+      "reason": "絶対時刻の Date は、その環境の時刻帯で日付を描く。サーバー UTC・ブラウザ JST だと日付が割れる。利用側が new Date(y, m, d, h, mi) か DateField の文字列で値を作れば避けられる（検査済み）。",
+      "issue": "#956",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "target": "DateTimePicker（絶対時刻の value）",
+      "rule": "server-timezone",
+      "reason": "絶対時刻の Date は、その環境の時刻帯で日付・時刻を描く。サーバー UTC・ブラウザ JST だと割れる。利用側が new Date(y, m, d, h, mi) で値を作れば避けられる（検査済み）。",
+      "issue": "#956",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "target": "Calendar（today なし）",
+      "rule": "server-timezone",
+      "reason": "今日の強調と既定の表示月が環境の現在日で決まる。today と defaultMonth を渡せば避けられる（検査済み）。既定を変えるかは issue で判断する。",
+      "issue": "#956",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "target": "MonthCalendar（today なし）",
+      "rule": "server-timezone",
+      "reason": "今日の強調が環境の現在日で決まる。today を渡せば避けられる（検査済み）。既定を変えるとキーボードの初期位置の扱いも変わるため issue で判断する。",
+      "issue": "#956",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "target": "AgendaList（today なし）",
+      "rule": "server-timezone",
+      "reason": "「今日」の行の強調・読み上げが環境の現在日で決まる。today を渡せば避けられる（検査済み）。既定を変えるかは issue で判断する。",
+      "issue": "#956",
+      "reviewBy": "2027-03-31"
+    }
+  ]
 }
