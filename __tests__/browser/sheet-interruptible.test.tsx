@@ -216,6 +216,48 @@ describe("下シート（swipeToClose）: 出入り", () => {
   })
 })
 
+describe("下シート（swipeToClose）: 開き直す", () => {
+  it("閉じてから開き直しても、1 回目と同じ距離（画面の下のすぐ外）から入る", async () => {
+    const el = await openSwipeSheet()
+    await frame()
+    const firstStart = offsetOf(el)
+    await settled(el)
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
+    })
+    await until(() => content() == null, "外れる")
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
+    })
+    await until(() => content() != null, "また出る")
+    const again = content()!
+    await frame()
+    // 前回の閉じた位置の記録が残っていると、2 倍遠く（画面の外の奥）から入ってくる
+    // （1 回目は最初のフレームで少し進んでいるので、比べるのは 2 割の幅で）
+    expect(offsetOf(again)).toBeLessThan(firstStart * 1.2)
+    expect(offsetOf(again)).toBeGreaterThan(firstStart * 0.7)
+    await settled(again)
+  })
+
+  it("閉じる動きの間の Esc で、閉じたシートをもう一度「閉じる」と知らせない", async () => {
+    const onOpenChange = vi.fn()
+    const el = await openSwipeSheet({ onOpenChange })
+    await settled(el)
+    el.focus()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    await frame()
+    expect(content()).not.toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    await until(() => content() == null, "外れる")
+  })
+})
+
 describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   it.each([0.3, 0.7])("開く途中の %s で掴むと、その位置で止まり、指に 1:1 で付いてくる", async (progress) => {
     const el = await openSwipeSheet()
@@ -502,7 +544,8 @@ describe("下シート（swipeToClose なし）", () => {
     await until(() => content() != null, "シートが出る")
     const el = content()!
     await frame()
-    expect(offsetOf(el)).toBeGreaterThan(100)
+    const firstStart = offsetOf(el)
+    expect(firstStart).toBeGreaterThan(100)
     await until(() => el.style.transform === "", "止まって transform を外す")
     await act(async () => {
       document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
@@ -511,6 +554,13 @@ describe("下シート（swipeToClose なし）", () => {
     await frame()
     expect(offsetOf(el)).toBeGreaterThan(0)
     await until(() => content() == null, "外れる")
+    // 開き直しても同じ距離から入る
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
+    })
+    await until(() => content() != null, "また出る")
+    await frame()
+    expect(offsetOf(content()!)).toBeLessThan(firstStart * 1.2)
   })
 })
 

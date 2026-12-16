@@ -127,7 +127,7 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
     last = t
     let ended = true
     if (fade) {
-      const p = Math.min(1, (t - fade.start) / fade.ms)
+      const p = Math.min(1, Math.max(0, (t - fade.start) / fade.ms))
       fadeValue = fade.from + (fade.to - fade.from) * p
       ended = p >= 1
     } else if (spring) {

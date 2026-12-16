@@ -527,8 +527,13 @@ function Sheet({
     [isControlledSnap, setActiveSnapPointProp]
   )
 
+  // #789: 今開いているか（effect で同期。下の説明を参照）。handleOpenChange でも読む。
+  const openRef = React.useRef(actualOpen)
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
+      // 閉じる動きの間（Content はまだ残っている）の Esc・背景のクリックで、閉じたシートを
+      // もう一度「閉じる」と知らせない（開閉を反転する onOpenChange だと開き直してしまう）。
+      if (!next && !openRef.current) return
       // Same logic on close: only reset our internal state if we own it.
       if (!next && !isControlledSnap && snapPoints && snapPoints.length > 0) {
         setInternalSnap(snapPoints[0])
@@ -569,7 +574,6 @@ function Sheet({
   // commit 後の effect で同期すれば発火時点には最新の値になっている。
   // Sheet ごと外されたときは配下の SheetContent も外れて contentCountRef が 0 になるため、
   // openRef を戻さなくても閉じた扱いになる。
-  const openRef = React.useRef(actualOpen)
   const contentCountRef = React.useRef(0)
   const restoreFocusRef = React.useRef<HTMLElement | null>(null)
   const openedAtRef = React.useRef<number | null>(null)
@@ -784,7 +788,16 @@ function useEdgeSheetMotion(
       writeOverlayOpacity(overlayRef.current, overlayOpacityFor(offset, closedRef.current) * (fade ?? 1))
     },
   })
-  const { motion } = sheet
+  const { motion, attach: attachMotion } = sheet
+  // 要素が外れたら、かけている transform の記録も 0 に戻す（次に開いたときの新しい要素には
+  // transform が無い。残すと閉じた位置を測り違え、2 倍遠くから入ってくる）。
+  const attach = React.useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) appliedRef.current = 0
+      attachMotion(node)
+    },
+    [attachMotion]
+  )
   // 押した瞬間に、動いている途中（開く途中・戻る途中）ならその場で止めて指に渡す（掴む）。
   // 止まっているときは、ドラッグと決まるまで掴まない（ボタンを押すだけの操作で状態を変えない）。
   // 閉じる途中は取り消せない（開閉は親が決めたもの）ので false。
@@ -794,7 +807,7 @@ function useEdgeSheetMotion(
     if (motion.phase !== "idle") grabbedRef.current = motion.grab()
     return true
   }, [motion])
-  return { ...sheet, overlayRef, grabbedRef, grabOnPress, measure }
+  return { ...sheet, attach, overlayRef, grabbedRef, grabOnPress, measure }
 }
 
 /** ドラッグインジケーター（Apple HIG: 36×5pt, gray, centered） */
@@ -1166,6 +1179,8 @@ function SheetContent({
   const setPlainContentNode = React.useCallback(
     (node: HTMLDivElement | null) => {
       setContentNode(node)
+      // 外れたら transform の記録を 0 に戻す（次に開く新しい要素には transform が無い）
+      if (!node) plainAppliedRef.current = 0
       attachPlainMotion(node)
     },
     [setContentNode, attachPlainMotion]
@@ -2636,7 +2651,7 @@ function SnapBottomSheetContent({
       dismissible &&
       projectPosition(visible, -offsetVelocity, decelerationRates.fast) < minSnap * 0.5
     ) {
-      settle(maxSnap - minSnap, offsetVelocity, springPresets.momentum)
+      settle(maxSnap - snapRatios[0], offsetVelocity, springPresets.momentum)
       // #821: ドラッグ中は途中の比率（例 0.15）を consumer の setActiveSnapPoint へ
       // 流しているため、そのまま閉じると制御版の親に snapPoints に無い値が残り、
       // 次に開いたときシートがほぼ画面外に出る（↑/↓ キーも効かない）。
