@@ -20,7 +20,8 @@ import { cva, type VariantProps } from "class-variance-authority"
  */
 /**
  * 見た目より小さいボタン（xs / sm / icon-sm）の当たり判定を 44×44px まで広げる
- * 透明な before 擬似要素（issue #601。Chip と同じ方式）。
+ * 透明な before 擬似要素（issue #601。Chip と同じ方式）。実体は共通クラス `ksk-tap-target`
+ * （src/styles/tap-target.css。@layer components に置くので、consumer の `before:*` は必ず勝つ）。
  *
  * - 見た目の寸法・レイアウトは変えない（ボタンの中心から上下左右に 44px 四方へ
  *   はみ出すだけ）。Chip のように縦 margin で行の高さを予約する方式は、既存
@@ -37,8 +38,7 @@ import { cva, type VariantProps } from "class-variance-authority"
  *   icon / icon-lg / icon-xl を使う。
  * - consumer が `overflow-hidden` を足すと拡張部分が切られて効かなくなる。
  */
-const TOUCH_TARGET_EXTENSION =
-  "relative before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:size-full before:min-h-11 before:min-w-11 before:content-['']"
+const TOUCH_TARGET_EXTENSION = "ksk-tap-target"
 
 /** 当たり判定拡張を付ける variant（glass 系を除く全部）。 */
 const TOUCH_TARGET_VARIANTS = [

@@ -54,9 +54,9 @@ function KebabMenu({ items, className, menuLabel, ...props }: KebabMenuProps) {
           data-slot="kebab-menu"
           className={cn(
             "flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--Surface-Secondary)] transition-colors",
-            // 見た目は 32px のまま、当たり判定を 44px に広げる（DetailSheetHeader の閉じるボタンと同じ透明な before。issue #752）。
-            // relative は before の基準。consumer が className で absolute 等を渡せば tailwind-merge でそちらが勝ち、基準は保たれる
-            "relative before:absolute before:top-1/2 before:left-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:size-full before:min-h-11 before:min-w-11 before:content-['']",
+            // 見た目は 32px のまま、当たり判定を 44px に広げる（共通クラス ksk-tap-target = 透明な before。src/styles/tap-target.css。issue #752）。
+            // host の relative もこのクラスが持つ。consumer が className で absolute 等を渡せばそちらが勝ち、基準は保たれる
+            "ksk-tap-target",
             className
           )}
           aria-label={menuLabel ?? defaultLabels.menu}

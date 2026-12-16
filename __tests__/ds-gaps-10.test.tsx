@@ -116,17 +116,13 @@ describe("KebabMenu の既定文言と当たり判定 (#752)", () => {
   it("見た目の大きさ（size-8）は変えず、透明な before で当たり判定を 44px に広げる", () => {
     const cls = trigger(host(<KebabMenu items={items} />)).className
     expect(cls).toContain("size-8")
-    expect(cls).toContain("relative")
-    expect(cls).toContain("before:absolute")
-    expect(cls).toContain("before:min-h-11")
-    expect(cls).toContain("before:min-w-11")
-    expect(cls).toContain("before:content-['']")
+    // before の寸法・位置と host の relative は共通クラスが持つ（src/styles/tap-target.css）
+    expect(cls).toContain("ksk-tap-target")
   })
 
-  it("className の absolute は relative を置き換え、before の基準は保たれる", () => {
+  it("className の absolute はそのまま渡り、当たり判定も残る（position の勝敗は @layer components で決まる）", () => {
     const cls = trigger(host(<KebabMenu items={items} className="absolute top-2 right-2" />)).className.split(/\s+/)
     expect(cls).toContain("absolute")
-    expect(cls).not.toContain("relative")
-    expect(cls).toContain("before:min-w-11")
+    expect(cls).toContain("ksk-tap-target")
   })
 })

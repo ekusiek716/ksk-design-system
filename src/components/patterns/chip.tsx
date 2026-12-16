@@ -28,6 +28,7 @@ const chipVariants = cva(
       //   margin を付けずに擬似要素だけ広げると、`flex-wrap gap-2` の md チップは
       //   行間 40px に対し当たり判定 44px となり 4px 重なって誤タップになる。
       //   横 margin は付けない（付けるとチップ同士の見た目の間隔まで広がるため）。
+      //   擬似要素の実体は共通クラス `ksk-tap-target-y`（src/styles/tap-target.css）。
       // - 横: 擬似要素ではなく本体に min-w-11 を効かせる。横は gap-2(8px) しか
       //   間隔が無く、擬似要素で広げると隣のチップの当たり判定と重なって
       //   誤タップになる（WCAG 2.5.8 のターゲット非重複にも反する）。
@@ -47,13 +48,13 @@ const chipVariants = cva(
         // my-* は「44px - 本体の高さ」の半分。20+12*2 / 28+8*2 / 32+6*2 / 36+4*2 = いずれも 44px。
         // xs は本文行の中に混ぜる極小ピル（h-5 = 20px）。見た目は小さいが、
         // 当たり判定は sm/md/lg と同じく縦 44px（before 擬似要素 + my-3）・横 44px（min-w-11）を維持する。
-        xs: "h-5 my-3 min-w-11 px-2 typo-label-xs before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']",
+        xs: "h-5 my-3 min-w-11 px-2 typo-label-xs ksk-tap-target-y",
         // sm/md/lg に tile のような shrink-0 は不要。min-width は flex-shrink の
         // 下限として効くので、min-w-11 だけで 44px は割られない。tile が #280 で
         // shrink-0 を必要としたのは size-12 が width であって min-width ではないため。
-        sm: "h-7 my-2 min-w-11 px-2.5 typo-label-xs before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']",
-        md: "h-8 my-1.5 min-w-11 px-3 typo-label-sm before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']",
-        lg: "h-9 my-1 min-w-11 px-4 typo-label-sm before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']",
+        sm: "h-7 my-2 min-w-11 px-2.5 typo-label-xs ksk-tap-target-y",
+        md: "h-8 my-1.5 min-w-11 px-3 typo-label-sm ksk-tap-target-y",
+        lg: "h-9 my-1 min-w-11 px-4 typo-label-sm ksk-tap-target-y",
         // shrink-0: flex row 内で min-content 幅まで潰れて 48px タッチターゲットが崩れるのを防ぐ
         tile: "size-12 shrink-0 typo-body-md",
       },
@@ -267,7 +268,7 @@ function Chip({
   // min-widthで44pxを保ち、横へ当たり判定をはみ出させず隣の操作と分離する。
   // × も独立したタップ対象なので、縦は本体と同じく透明 before 擬似要素で 44px に拡張する。
   const removeTouchTarget =
-    "before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']"
+    "ksk-tap-target-y"
   const removeButtonSize = {
     xs: `h-5 w-11 ${removeTouchTarget}`,
     sm: `h-7 w-11 ${removeTouchTarget}`,

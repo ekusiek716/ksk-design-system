@@ -35,10 +35,10 @@ export const PILL_ITEM_SHAPE = "relative rounded-[var(--Control-Radius)] px-[var
 
 /**
  * pill は見た目の高さ(h-9/h-8)を維持したまま、当たり判定だけをトラック全高(44px)まで
- * 透明な before 擬似要素で拡張する。本体の height は変更しない（belle-todo 事例の再発防止）。
+ * 透明な before 擬似要素（共通クラス `ksk-tap-target-y`。src/styles/tap-target.css）で拡張する。
+ * 本体の height は変更しない（belle-todo 事例の再発防止）。
  */
-export const PILL_ITEM_HIT_AREA =
-  "before:absolute before:inset-x-0 before:top-1/2 before:-translate-y-1/2 before:min-h-11 before:content-['']"
+export const PILL_ITEM_HIT_AREA = "ksk-tap-target-y"
 
 /** フォーカスリングと無効時 */
 export const SEGMENT_ITEM_FOCUS_DISABLED =

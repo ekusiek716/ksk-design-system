@@ -1,0 +1,61 @@
+/* =============================================================
+   KSK Design System — 押せる範囲の拡張（tap target）
+
+   見た目は小さいまま、透明な ::before で「押せる範囲」だけを 44px まで広げる共通クラス。
+   WCAG 2.5.5 / Apple HIG の 44×44 を、見た目のサイズを変えずに満たすための書き方で、
+   Button・Chip・Tabs / PillToggle の pill・DetailSheet / Dialog の閉じるボタン・KebabMenu が使う。
+   以前は各部品が `before:absolute before:top-1/2 … before:min-h-11 before:content-['']` を
+   個別に書いていて、直すときに 8 か所を揃える必要があった。
+
+   クラス:
+     ksk-tap-target    縦横とも 44px 以上に広げる（正方形に近い操作子。アイコンボタン等）
+     ksk-tap-target-y  縦だけ 44px 以上に広げる（横長の操作子。Chip・pill の項目）
+                       横は本体の min-w-11 などで確保する。擬似要素で広げると、隣の操作子の
+                       押せる範囲と重なって誤タップになるため（chip.tsx の size 参照）。
+
+   レイヤ:
+     `@layer components`（Tailwind の `utilities` より下）に置く。利用側が className に渡す
+     `before:size-8` / `before:min-h-14` / `absolute` などの utility は、詳細度・出現順に関係なく
+     必ずこちらに勝つ。@utility（utilities レイヤ）にすると同じレイヤで出現順の勝負になるので避けた。
+     拡張量・位置・サイズを変えたい消費側は、className に utility を足すだけでよい。
+
+   host の `position`:
+     拡張部分の基準になるので relative を持たせる。これも components レイヤなので、
+     利用側が `absolute` / `fixed` / `sticky` を渡せばそちらが勝ち、基準としても保たれる。
+
+   使うときの注意:
+     - 拡張部分は host の外へはみ出す。host の `overflow-hidden`、`overflow-x-auto` の親では
+       切られて効かない（chip.tsx の「置き場所の制約」参照）。
+     - glass 系（`.glass-specular` が非レイヤー CSS で ::before を使う）には付けない。
+     - 44px は 2.75rem の固定値。Tailwind の `--spacing` を変えた消費側でも下限が動かないよう、
+       `min-h-11`（= --spacing × 11）ではなく rem で書く。
+   ============================================================= */
+
+@layer components {
+  .ksk-tap-target,
+  .ksk-tap-target-y {
+    position: relative;
+  }
+
+  .ksk-tap-target::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .ksk-tap-target-y::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    translate: 0 -50%;
+    min-height: 2.75rem;
+  }
+}

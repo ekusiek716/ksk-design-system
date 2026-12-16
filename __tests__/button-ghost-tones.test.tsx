@@ -35,7 +35,7 @@ describe("Button の文字だけの弱い variant（#664 / #671）", () => {
   })
 
   it.each(TONES)("variant=%s は小さいサイズで当たり判定拡張（#601）も付く", (variant) => {
-    expect(classesOf(buttonVariants({ variant, size: "sm" }))).toContain("before:min-h-11")
+    expect(classesOf(buttonVariants({ variant, size: "sm" }))).toContain("ksk-tap-target")
   })
 
   it("loading / disabled の挙動は ghost と同じ", () => {
