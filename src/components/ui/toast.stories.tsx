@@ -4,7 +4,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
-import { expect, userEvent, within } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { Toaster, useToast, toast } from "./toast"
 import { Button } from "./button"
 
@@ -308,7 +308,8 @@ export const BottomCenter: Story = {
 
 /**
  * トーストが表示され、live region 経由でスクリーンリーダーに通知されること。
- * viewport は常設 + aria-live="polite"、caution だけ role="alert" で割り込む設計。
+ * polite / assertive の空の読み上げ領域を通知より先に常設し、文言はそこへ足す。caution だけ
+ * assertive で割り込む。見た目のカード・入れ物には読み上げのロールを付けない（二重読み防止）。
  */
 export const AnnouncesViaLiveRegion: Story = {
   tags: ["interaction", "!autodocs"],
@@ -334,19 +335,43 @@ export const AnnouncesViaLiveRegion: Story = {
     const canvas = within(canvasElement)
     const body = within(document.body)
 
-    // live region はトーストが出る前から常設されていること
+    // 読み上げ領域はトーストが出る前から空で常設されていること
     // （後から挿入された live region は読み上げられない SR があるため）
     const viewport = body.getByRole("region", { name: "通知" })
-    await expect(viewport).toHaveAttribute("aria-live", "polite")
+    await expect(viewport).not.toHaveAttribute("aria-live")
+    const polite = document.querySelector<HTMLElement>('[data-slot="toast-live-polite"]')!
+    const assertive = document.querySelector<HTMLElement>('[data-slot="toast-live-assertive"]')!
+    await expect(polite).toHaveAttribute("aria-live", "polite")
+    await expect(assertive).toHaveAttribute("aria-live", "assertive")
+    await expect(polite.textContent).toBe("")
+    await expect(assertive.textContent).toBe("")
+
+    // 実ブラウザで、領域そのものは差し替わらず中身だけが足されることを記録する
+    const added: string[] = []
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        const region = record.target === polite ? "polite" : record.target === assertive ? "assertive" : null
+        if (region) record.addedNodes.forEach((node) => added.push(`${region}:${node.textContent}`))
+      }
+    })
+    observer.observe(polite, { childList: true })
+    observer.observe(assertive, { childList: true })
 
     await userEvent.click(canvas.getByTestId("fire"))
-    const toastEl = await body.findByText("保存しました")
+    const toastEl = await body.findByText("保存しました", { selector: '[data-slot="toast"] p' })
     await expect(viewport.contains(toastEl)).toBe(true)
-    await expect(await body.findByText("変更が反映されました")).toBeInTheDocument()
+    await waitFor(() => expect(polite.textContent).toContain("変更が反映されました"))
 
-    // caution は割り込み通知として role="alert" が付く
+    // caution は assertive の領域へ入る。カードには role を付けない
     await userEvent.click(canvas.getByTestId("fire-caution"))
-    const alert = await body.findByRole("alert")
-    await expect(alert).toHaveTextContent("エラー")
+    await waitFor(() => expect(assertive.textContent).toContain("エラー"))
+    observer.disconnect()
+    await expect(document.querySelector('[data-slot="toast-live-polite"]')).toBe(polite)
+    await expect(document.querySelector('[data-slot="toast-live-assertive"]')).toBe(assertive)
+    await expect(added).toEqual(["polite:保存しました変更が反映されました", "assertive:エラー"])
+    for (const card of document.querySelectorAll('[data-slot="toast"]')) {
+      await expect(card.hasAttribute("role")).toBe(false)
+    }
+    await expect(body.queryByRole("alert")).toBeNull()
   },
 }

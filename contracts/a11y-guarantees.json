@@ -405,6 +405,11 @@
             "kind": "interaction",
             "file": "src/components/ui/toast.stories.tsx",
             "story": "AnnouncesViaLiveRegion"
+          },
+          {
+            "kind": "unit",
+            "file": "__tests__/toast-live-regions.test.tsx",
+            "test": "通知の文言は既存の領域へ足される（領域そのものは差し替えない）"
           }
         ]
       },

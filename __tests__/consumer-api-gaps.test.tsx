@@ -66,7 +66,9 @@ describe("consumer API regression coverage", () => {
     const shadowHost = document.createElement("div"); document.body.append(shadowHost)
     const shadow = shadowHost.attachShadow({ mode: "open" }); const explicit = document.createElement("div"); document.body.append(explicit)
     render(<PortalContainerProvider container={shadow}><Toaster /></PortalContainerProvider>)
-    expect(shadow.querySelector("[data-slot='toast-viewport']")?.getAttribute("aria-live")).toBe("polite")
+    expect(shadow.querySelector("[data-slot='toast-viewport']")).not.toBeNull()
+    // 読み上げ領域も viewport と同じ描画先（shadow root）に入る
+    expect(shadow.querySelector("[data-slot='toast-live-polite']")?.getAttribute("aria-live")).toBe("polite")
     render(<PortalContainerProvider container={shadow}><Toaster container={explicit} /></PortalContainerProvider>)
     expect(shadow.querySelector("[data-slot='toast-viewport']")).toBeNull(); expect(explicit.querySelector("[data-slot='toast-viewport']")).not.toBeNull()
     render(<PortalContainerProvider container={shadow}><Toaster container={null} /></PortalContainerProvider>)
