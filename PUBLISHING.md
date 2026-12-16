@@ -221,7 +221,9 @@ bash scripts/update-consumers.sh <version> <影響リポ...>
 |---|---|---|
 | patch | バグ修正・内部最適化 | 1.15.2 → 1.15.3 |
 | minor | 新コンポーネント追加・新 prop 追加（既存壊さない） | 1.15.x → 1.16.0 |
-| major | 既存 prop 削除・コンポーネント rename・default 値変更 | 1.x → 2.0.0 |
+| major | 既存 prop 削除・コンポーネント rename・利用側が壊れる変更（定義は [RELEASE.md の「何が破壊的変更か」](./RELEASE.md#何が破壊的変更か)） | 1.x → 2.0.0 |
+
+default 値（既定の見た目・読み上げ・動き）の変更は、従来に戻す手段があり、RELEASE.md / MIGRATION.md に前後と戻し方を書き、アクセシビリティの改善か不具合修正であるときだけ minor で出してよい（RELEASE.md の「要確認の変更」）。条件を満たさなければ major。
 
 破壊変更時は `scripts/codemod/` に migration script を必ず添える。
 `MIGRATION.md` に rename テーブル / before-after を文書化。
@@ -242,6 +244,21 @@ v1.36.0 以降は npm registry 経由配布。公開経路は
 （issue #259）。長寿命の `NPM_TOKEN` やローカルの `npm login` は不要で、
 `scripts/release.sh` を含めローカルから `npm publish` を直接実行する経路はない。
 push 後は publish.yml の完了を待ち、レジストリ反映を確認してから consumers へ配布する。
+
+## 公開済みの版を非推奨にする（npm deprecate）
+
+公開した版に問題があり、利用側に「この版は使わないで」と伝えたいときは、`.github/workflows/deprecate.yml`（手動実行のみ）を使う。版を取り下げる（unpublish）わけではなく、`npm install` 時に警告が出るだけで、取り消せる。API を段階的に消すための非推奨（RELEASE.md の「非推奨にしてから消すまで」）とは別物。
+
+```bash
+# 付ける（版は完全一致の X.Y.Z のみ。main から実行する）
+gh workflow run deprecate.yml --ref main -f version=2.23.0 -f message="2.23.1 で直りました。更新してください"
+# 取り消す（message を空にする）
+gh workflow run deprecate.yml --ref main -f version=2.23.0 -f message=""
+```
+
+- 実行後に registry の値を読み直して、付いた / 外れたことを確かめる。
+- 認証は publish.yml と同じ npm Trusted Publishing (OIDC)。**初回の実行前に**、npmjs.com のパッケージ設定で `deprecate.yml` を Trusted Publisher に登録する（登録は workflow のファイル名ごと）。npm が deprecate を Trusted Publishing の対象にしているかは、この workflow を書いた時点で確認できていない。対象外なら 401 / 403 で落ちるので、その場合は認証方式を別途判断する。
+- 公開済みの版への警告は利用側全員に出る。実行は、版・文言を確認したうえで行う。
 
 ## 緊急時（publish.yml が失敗した場合）
 

@@ -1,0 +1,117 @@
+name: Deprecate npm version
+
+# 公開済みの版に「この版は使わないで」（npm deprecate）を付ける、手動実行だけの workflow。
+# 版を取り下げる（unpublish）のではなく、`npm install` 時に警告を出すだけ。取り消しもできる。
+#
+# 使い方:
+#   gh workflow run deprecate.yml --ref main -f version=2.23.0 -f message="2.23.1 で直りました。更新してください"
+#   取り消し（message を空にする）:
+#   gh workflow run deprecate.yml --ref main -f version=2.23.0 -f message=""
+#   または GitHub Actions の UI から Deprecate npm version → Run workflow
+#
+# 守っていること:
+#   - 版は完全一致の安定版（X.Y.Z）だけ。範囲（`<2` や `*`）は受け付けない（全版に付けてしまう事故を防ぐ）
+#   - 入力は環境変数経由で渡し、シェルのコマンド文字列に直接埋め込まない（入力でコマンドを注入されない）
+#   - main 以外の ref からは動かさない
+#   - リポジトリを checkout せず、依存のインストールも・リポジトリ内のスクリプトも動かさない
+#     （公開系の権限 id-token: write を持つ job で、外部のコードを動かさない。publish.yml と同じ考え方）
+#   - 実行後に registry の値を読み直して、付いた / 外れたことを確かめる
+#
+# 認証: publish.yml と同じ npm Trusted Publishing (OIDC)。長寿命のトークンは使わない。
+# 前提と未確認点（初回の実行前に確認すること）:
+#   - Trusted Publisher は npmjs.com のパッケージ設定で「リポジトリ + workflow ファイル名」ごとに登録する。
+#     publish.yml の登録とは別に、この deprecate.yml も登録が要る。
+#   - npm の公式文書は Trusted Publishing の対象を publish 系の操作としており、deprecate が対象に
+#     含まれるかは、この workflow を書いた時点で確認できていない。対象外なら npm が 401 / 403 を返して
+#     落ちる（その場合は下のステップが原因を表示する）。トークンを使う運用に変えるかは別の判断。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "非推奨にする版（完全一致の X.Y.Z。例: 2.23.0）"
+        required: true
+        type: string
+      message:
+        description: "利用者に出す警告文。空にすると非推奨を取り消す"
+        required: false
+        default: ""
+        type: string
+
+# 同じ版への同時実行を避ける（付け外しが競合しないように）
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deprecate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # OIDC トークン発行に必須（Trusted Publishing）
+    steps:
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24 # npm >= 11.5.1 が Trusted Publishing に必須
+          registry-url: https://registry.npmjs.org
+
+      # job の if: で飛ばすと、main 以外から動かしても「成功」に見えてしまうので、明示的に落とす。
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::main から実行してください（--ref main）: $GITHUB_REF"
+            exit 1
+          fi
+
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version は完全一致の X.Y.Z だけ指定できます（範囲は不可）: $VERSION"
+            exit 1
+          fi
+          if [ "$(npm view "ksk-design-system@$VERSION" version 2>/dev/null || true)" != "$VERSION" ]; then
+            echo "::error::ksk-design-system@$VERSION は npm にありません"
+            exit 1
+          fi
+          LATEST="$(npm view ksk-design-system version)"
+          if [ "$LATEST" = "$VERSION" ]; then
+            echo "::warning::$VERSION は最新版です。新規インストールのたびに警告が出ます"
+          fi
+
+      - name: Deprecate (or undeprecate)
+        env:
+          VERSION: ${{ inputs.version }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          if [ -n "$MESSAGE" ]; then
+            echo "deprecate ksk-design-system@$VERSION"
+          else
+            echo "undeprecate ksk-design-system@$VERSION (message is empty)"
+          fi
+          if ! npm deprecate "ksk-design-system@$VERSION" "$MESSAGE"; then
+            echo "::error::npm deprecate が失敗しました。401 / 403 なら、npmjs.com で deprecate.yml が Trusted Publisher に登録されていないか、Trusted Publishing が deprecate を対象にしていない可能性があります（このファイル冒頭の注記を参照）"
+            exit 1
+          fi
+
+      # registry の反映は少し遅れることがあるので、数回読み直す。
+      - name: Verify registry
+        env:
+          VERSION: ${{ inputs.version }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          for attempt in $(seq 1 6); do
+            CURRENT="$(npm view "ksk-design-system@$VERSION" deprecated 2>/dev/null || true)"
+            if [ "$CURRENT" = "$MESSAGE" ]; then
+              echo "ok: ksk-design-system@$VERSION deprecated=[${CURRENT}]"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::registry の値が期待と違います: [${CURRENT}]（期待: [${MESSAGE}]）"
+          exit 1
