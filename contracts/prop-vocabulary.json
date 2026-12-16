@@ -297,6 +297,12 @@
       "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。選択中の見た目の段階（primary / subtle）。新しい部品は selectedVariant のように末尾を variant にする"
     },
     {
+      "target": "src/components/patterns/keyboard-aware-sheet-footer.tsx#FocusComfortScrollOptions.enabled",
+      "axis": "disabled",
+      "canonical": "disabled",
+      "reason": "部品の props ではなくフックの引数（条件が揃ったときだけ動かす）。既存の公開 API のため据え置く"
+    },
+    {
       "target": "src/components/patterns/photo-hero.tsx#PhotoHeroProps.loading",
       "axis": "loading",
       "canonical": "loading",
@@ -361,6 +367,18 @@
       "axis": "density",
       "canonical": "density",
       "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。2 段階の boolean。新しい部品は density（enum）を使う"
+    },
+    {
+      "target": "src/components/ui/toast.tsx#Toast.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている（native の Toast は tone）。新しい部品は tone を使い、variant は見た目の段階だけにする"
+    },
+    {
+      "target": "src/components/ui/toast.tsx#ToastOptions.variant",
+      "axis": "tone",
+      "canonical": "tone",
+      "reason": "既存の公開 API。名前を変えると利用側が壊れるため据え置く。色の意味を variant で受けている（native の Toast は tone）。新しい部品は tone を使い、variant は見た目の段階だけにする"
     },
     {
       "target": "src/native/components/Calendar.tsx#CalendarProps.todayEmphasis",

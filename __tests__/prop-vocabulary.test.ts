@@ -162,6 +162,26 @@ describe("scanAll（TypeScript の型で拾う）", () => {
     ])
   })
 
+  it("export 一覧で公開した型と、union の全部の枝の値を拾う", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ksk-prop-vocab-"))
+    mkdirSync(join(dir, "src/components"), { recursive: true })
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, target: "ES2020", lib: ["ES2020"], noEmit: true } }))
+    writeFileSync(
+      join(dir, "src/components/item.ts"),
+      [
+        "interface NavItem { isActive?: boolean }",
+        "interface Hidden { isOpen?: boolean }",
+        "export type { NavItem }",
+        "export type BannerProps = { variant: \"default\" } | { variant: \"warning\" }",
+      ].join("\n"),
+    )
+    const found = scanAll(dir, [{ platform: "web", dir: "src/components", tsconfig: "tsconfig.json" }])
+    expect(found.map((d: { owner: string; prop: string }) => `${d.owner}.${d.prop}`).sort()).toEqual(["BannerProps.variant", "NavItem.isActive"])
+    expect(found.find((d: { prop: string }) => d.prop === "variant")?.values).toEqual(["default", "warning"])
+    const { violations } = summarize(vocabulary, found)
+    expect(violations.map((v: { prop: string; rule: string }) => `${v.prop}:${v.rule}`).sort()).toEqual(["isActive:alias", "variant:values"])
+  })
+
   it("リポジトリ全体の揺れが台帳と一致している（npm run check と同じ判定）", () => {
     const { violations } = summarize(vocabulary, scanAll(root))
     expect(crossCheck(vocabulary, violations)).toEqual([])

@@ -88,7 +88,13 @@ function publicShapes(source) {
     else if (ts.isModuleDeclaration(node) && node.body && ts.isModuleBlock(node.body)) node.body.statements.forEach(collect)
   }
   source.statements.forEach(collect)
-  const picked = new Set(all.filter((node) => node.name.text.endsWith("Props") || isExported(node)))
+  // `interface NavItem {...}; export type { NavItem }` のように、export 一覧で公開した型も含める
+  const exportedNames = new Set()
+  for (const statement of source.statements) {
+    if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue
+    for (const element of statement.exportClause.elements) exportedNames.add((element.propertyName ?? element.name).text)
+  }
+  const picked = new Set(all.filter((node) => node.name.text.endsWith("Props") || isExported(node) || exportedNames.has(node.name.text)))
   const queue = [...picked]
   while (queue.length) {
     const node = queue.pop()
@@ -166,14 +172,17 @@ export function scanScope(root, scope) {
       }
     }
   }
-  // 同じ owner・prop が重複（interface の再宣言・同名の別型）したら 1 件にまとめる
-  const seen = new Set()
-  return found.filter((item) => {
-    const key = `${item.file}::${item.owner}::${item.prop}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  // 同じ owner・prop が重複（union の各枝・interface の再宣言）したら 1 件にまとめる。
+  // enum は全部の枝の値を合わせる（`{ variant: "default" } | { variant: "warning" }` を
+  // 最初の枝だけで判定すると、後ろの枝の値が検査をすり抜けるため）。
+  const merged = new Map()
+  for (const item of found) {
+    const key = `${item.file}::${item.owner}::${item.prop}::${item.kind}`
+    const prev = merged.get(key)
+    if (!prev) merged.set(key, item)
+    else if (item.kind === "enum") prev.values = [...new Set([...prev.values, ...item.values])].sort()
+  }
+  return [...merged.values()]
 }
 
 export function scanAll(root, scopes = SCOPES) {
