@@ -63,6 +63,22 @@ export const ALLOWLIST = [
     reason: "ネイティブの殻（WKWebView 等）が実測した上端の safe area を書き込む任意フック（issue #682）。product-theme.css の --Safe-Area-Inset-Top が var(--Native-Safe-Area-Inset-Top, 0px) で未設定でも無害",
   },
   {
+    name: "--tw-inset-ring-shadow",
+    reason: "Tailwind v4 の ring / shadow ユーティリティが box-shadow の合成に使う内部変数（--tw-inset-shadow と同じ仲間）。field-guard.css の自動入力の box-shadow は、フォーカス・エラーの ring を消さないために同じ合成で書く。ring を使わない要素では未宣言なので、影なし（0 0 #0000）のフォールバックを付けている",
+  },
+  {
+    name: "--tw-ring-offset-shadow",
+    reason: "Tailwind v4 の ring / shadow ユーティリティが box-shadow の合成に使う内部変数（--tw-inset-shadow と同じ仲間）。field-guard.css の自動入力の box-shadow は、フォーカス・エラーの ring を消さないために同じ合成で書く。ring を使わない要素では未宣言なので、影なし（0 0 #0000）のフォールバックを付けている",
+  },
+  {
+    name: "--tw-ring-shadow",
+    reason: "Tailwind v4 の ring / shadow ユーティリティが box-shadow の合成に使う内部変数（--tw-inset-shadow と同じ仲間）。field-guard.css の自動入力の box-shadow は、フォーカス・エラーの ring を消さないために同じ合成で書く。ring を使わない要素では未宣言なので、影なし（0 0 #0000）のフォールバックを付けている",
+  },
+  {
+    name: "--tw-shadow",
+    reason: "Tailwind v4 の ring / shadow ユーティリティが box-shadow の合成に使う内部変数（--tw-inset-shadow と同じ仲間）。field-guard.css の自動入力の box-shadow は、フォーカス・エラーの ring を消さないために同じ合成で書く。ring を使わない要素では未宣言なので、影なし（0 0 #0000）のフォールバックを付けている",
+  },
+  {
     name: "--kb-h",
     reason: "消費側アプリが visualViewport 等から書き込む「キーボードが覆っている高さ」。sheet-keyboard.css は var(--kb-h, 0px) で未設定でも無害（#487）",
   },

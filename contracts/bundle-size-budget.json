@@ -113,10 +113,10 @@
           ]
         }
       ],
-      "baselineBytes": 11343,
+      "baselineBytes": 11353,
       "budgetBytes": 12500,
-      "baselineRawBytes": 39596,
-      "baselineBrotliBytes": 9779
+      "baselineRawBytes": 39632,
+      "baselineBrotliBytes": 9802
     },
     {
       "id": "class-names-button-variants",
