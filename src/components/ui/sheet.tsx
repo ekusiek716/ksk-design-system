@@ -743,6 +743,21 @@ function overlayOpacityFor(offset: number, closed: number): number {
   return closed > 0 ? Math.min(1, Math.max(0, 1 - offset / closed)) : 1
 }
 
+/**
+ * 次にマウスのボタンを離したとき（どこで離しても）に一度だけ呼ぶ。window の捕獲段階で受けるので、
+ * 要素の外・Portal の外で離しても届く。要素の中で離したときは要素側の処理も走るが、
+ * ジェスチャの後始末は 2 回目が何もしない作りにしてある。
+ */
+function onNextPointerRelease(done: (timeStamp: number) => void) {
+  const release = (event: PointerEvent) => {
+    window.removeEventListener("pointerup", release, true)
+    window.removeEventListener("pointercancel", release, true)
+    done(event.timeStamp)
+  }
+  window.addEventListener("pointerup", release, true)
+  window.addEventListener("pointercancel", release, true)
+}
+
 function writeOverlayOpacity(el: HTMLElement | null, value: number) {
   if (el) el.style.opacity = value >= 1 ? "" : String(value)
 }
@@ -1910,6 +1925,9 @@ function SwipeToCloseBottomSheet({
     if (e.pointerType === "touch") return
     if (e.button != null && e.button !== 0) return
     beginGesture(e.clientX, e.clientY, e.target, e.timeStamp, true)
+    // 動いている途中を掴んだら、シートの外で離しても必ず終える（ポインタを握るのはドラッグと
+    // 決まってから。それまでに外へ出て離すと pointerup が Content に届かず、止めたまま残る）。
+    if (grabbedRef.current) onNextPointerRelease(endGesture)
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -2307,6 +2325,9 @@ function SwipeToCloseSideDrawer({
     if (e.pointerType === "touch") return
     if (e.button != null && e.button !== 0) return
     beginGesture(e.clientX, e.clientY, e.target, e.timeStamp, true)
+    // 動いている途中を掴んだら、シートの外で離しても必ず終える（ポインタを握るのはドラッグと
+    // 決まってから。それまでに外へ出て離すと pointerup が Content に届かず、止めたまま残る）。
+    if (grabbedRef.current) onNextPointerRelease(endGesture)
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return

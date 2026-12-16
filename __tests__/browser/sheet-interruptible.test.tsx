@@ -305,6 +305,23 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
     await settled(el)
   })
 
+  it("開く途中をマウスで押し、ドラッグと決まる前にシートの外で離しても、止まったまま残らない", async () => {
+    const el = await openSwipeSheet()
+    await frame()
+    const from = offsetOf(el)
+    await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+    const handle = el.querySelector("[data-sheet-drag-handle]")!
+    pointer(handle, "pointerdown", 100, 300)
+    const held = offsetOf(el)
+    await frame()
+    expect(offsetOf(el)).toBeCloseTo(held, 1)
+    // 背景（シートの外）へ出て、そこで離す
+    pointer(overlay()!, "pointermove", 100, 290)
+    pointer(overlay()!, "pointerup", 100, 290, 0)
+    await settled(el)
+    expect(content()).not.toBeNull()
+  })
+
   it("掴んで動かさずに離す（タップ）と、開く動きの続きをする", async () => {
     const el = await openSwipeSheet()
     await frame()
