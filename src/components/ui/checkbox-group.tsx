@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { useKskLabels } from "./ksk-labels"
+import { ChoiceInvalidContext, CHOICE_INVALID_BORDER_CLASS } from "@/lib/choice-invalid-context"
 
 /**
  * CheckboxGroup / CheckboxGroupItem — チェックボックスグループ
@@ -60,7 +61,11 @@ function CheckboxGroup({
         )}
       </legend>
 
-      <div className={cn("grid gap-2", gridCols)}>{children}</div>
+      {/* エラー中は未選択の選択肢の枠を赤くする。子へは context で渡し、子の描画は data-invalid（読み上げに出ない）。
+          読み上げは fieldset の aria-invalid とエラー文の role="alert" が担う */}
+      <ChoiceInvalidContext.Provider value={!!error}>
+        <div className={cn("grid gap-2", gridCols)}>{children}</div>
+      </ChoiceInvalidContext.Provider>
 
       {helpText && !error && (
         <p className="typo-body-xs text-[var(--Text-Low-Emphasis)]">{helpText}</p>
@@ -84,6 +89,7 @@ function CheckboxGroupItem({
   description?: React.ReactNode
 }) {
   const id = React.useId()
+  const invalid = React.useContext(ChoiceInvalidContext)
 
   return (
     <div
@@ -93,7 +99,12 @@ function CheckboxGroupItem({
       {/* DS の Checkbox（素モード）を利用し、塗りつぶしチェックの見た目を
           他のチェックボックス（ui/checkbox・MultiSelect 等）と統一する。
           ラベルの横並び + description レイアウトはこのコンポーネント側で維持。 */}
-      <Checkbox id={id} className="mt-0.5" {...props} />
+      <Checkbox
+        id={id}
+        data-invalid={invalid || undefined}
+        className={cn("mt-0.5", CHOICE_INVALID_BORDER_CLASS)}
+        {...props}
+      />
       <div className="flex flex-col gap-0.5">
         <Label
           htmlFor={id}

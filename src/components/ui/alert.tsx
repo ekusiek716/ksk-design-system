@@ -117,6 +117,13 @@ const borderedIconMap = {
   warning: { Icon: Warning2, color: "text-[var(--Text-Warning)]" },
 } as const
 
+/**
+ * アイコンの入れ物。高さは 1 行目の行の高さ（タイトルも説明も 14px・行間 1.5 の同じ寸法なので
+ * `typo-body-sm` で寸法を借りて `1lh` にする）。製品ごとの文字スケール（--Product-Type-Scale）にも追従する。
+ * 固定の h-6 などにすると、1 行目の文字の中心とアイコンの中心が 1.5px 以上ずれる。
+ */
+const ICON_BOX_CLASS = "typo-body-sm flex h-[1lh] shrink-0 items-center"
+
 type AlertProps = React.ComponentProps<"div"> &
   VariantProps<typeof alertVariants> & {
     /**
@@ -173,7 +180,7 @@ function Alert({
           {...props}
         >
           {icon != null && (
-            <span data-slot="alert-icon" aria-hidden="true" className={cn("flex shrink-0 items-center [&_svg]:size-5", titleColor)}>
+            <span data-slot="alert-icon" aria-hidden="true" className={cn(ICON_BOX_CLASS, "[&_svg]:size-5", titleColor)}>
               {icon}
             </span>
           )}
@@ -196,6 +203,9 @@ function Alert({
     const { Icon, color: iconColor } = borderedIconMap[variant]
     const titleColor = alertTitleVariants[variant] ?? ""
     const iconNode = icon ?? <Icon size={24} className={cn("shrink-0", iconColor)} />
+    // アイコンは 1 行目の行の高さの箱に入れ、箱の中で縦中央に置く（1 行目の文字と高さがそろう）。
+    // 24px のアイコンは箱（21px）からはみ出すが、中央そろえなので上下に 1.5px ずつ出るだけ。
+    const iconBox = <span data-slot="alert-icon" className={ICON_BOX_CLASS}>{iconNode}</span>
 
     return (
       <AlertVariantContext.Provider value={variant}>
@@ -207,11 +217,11 @@ function Alert({
           {...props}
         >
           <div className={alertInnerVariants({ variant })}>
-            {iconNode}
+            {iconBox}
             <div className="flex-1 min-w-0">
               {title && <div className={cn("typo-label-md", titleColor)}>{title}</div>}
               {description && (
-                <div className="typo-body-sm text-[var(--Text-Medium-Emphasis)] mt-1">
+                <div className={cn("typo-body-sm text-[var(--Text-Medium-Emphasis)]", title && "mt-1")}>
                   {description}
                 </div>
               )}
