@@ -11,7 +11,20 @@ import { useDynamicListFocus } from "./use-dynamic-list-focus"
 
 const meta: Meta = {
   title: "Hooks/useDynamicListFocus",
-  parameters: { layout: "padded" },
+  parameters: {
+    layout: "padded",
+    docs: {
+      description: {
+        component: [
+          "行を追加・削除できるリスト（入力行・宛先・タグなど）のフォーカスと読み上げを扱うフックです。",
+          "削除すると、押した × が DOM から外れてフォーカスが画面の先頭へ落ち、何が消えたのかも伝わりません。",
+          "追加したら新しい行の最初の入力欄へ、削除したら直前の行（無ければ `fallback` の追加ボタン、それも無ければ直後の行）へフォーカスを移し、「「○○」を削除しました」を読み上げます。",
+          "",
+          "使い方: 行の要素に `ref={list.itemRef(id)}`、追加・削除の state 更新と同じイベントハンドラの中で `list.focusAfterAdd(id)` / `list.focusAfterRemove(id, name)` を呼び、読み上げ用に `<div {...list.statusProps} />` を常に描画します。",
+        ].join("\n"),
+      },
+    },
+  },
 }
 export default meta
 
