@@ -43,8 +43,6 @@
 @import "./styles/categorical.css";
 @import "./styles/typography.css";
 @import "./styles/field-guard.css";
-/* 押せる範囲だけを 44px に広げる共通クラス ksk-tap-target(-y)。@layer components（利用側の utility が必ず勝つ） */
-@import "./styles/tap-target.css";
 @import "./styles/glass.css";
 @import "./styles/bottom-nav.css";
 @import "./styles/motion.css";

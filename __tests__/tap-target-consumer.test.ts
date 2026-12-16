@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { buildConsumerCss } from "../scripts/lib/consumer-css.mjs"
 
@@ -7,6 +8,14 @@ import { buildConsumerCss } from "../scripts/lib/consumer-css.mjs"
  * 実ブラウザでの前後比較・押せる範囲は __tests__/browser/tap-target.test.tsx。ここは consumer 入口
  * （README どおり `@import "tailwindcss"; @import "ksk-design-system/preset";`）のビルド結果を見る。
  */
+/** CSS の相対 @import を再帰的に展開する（コメント内の例示は実 import と誤認しない） */
+function resolveCss(path: string, seen = new Set<string>()): string {
+  if (seen.has(path)) return ""
+  seen.add(path)
+  const source = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+  return source.replace(/@import\s+"(\.[^"]+)"\s*;/g, (_m, rel: string) => resolveCss(join(dirname(path), rel), seen))
+}
+
 describe("ksk-tap-target の CSS（consumer 入口）", () => {
   it("preset だけで、候補に挙げなくても CSS が出る（safelist や @source に頼らない）", async () => {
     const css = await buildConsumerCss([])
@@ -33,5 +42,14 @@ describe("ksk-tap-target の CSS（consumer 入口）", () => {
     const files = globSync("src/{components,lib}/**/*.{ts,tsx}").filter((f) => !f.includes(".stories."))
     const offenders = files.filter((f) => /before:min-[hw]-11/.test(readFileSync(f, "utf8")))
     expect(offenders).toEqual([])
+  })
+
+  it("preset を使わない個別 subpath 構成（tokens/product-theme を読む）でも定義が届く", () => {
+    // README の個別 subpath 構成（primitive + themes/* + semantic + product-theme + glass）。
+    // クラス走査では生成されない通常の CSS なので、読み込み経路に無いと 44px の当たり判定が静かに消える
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { exports: Record<string, { default: string }> }
+    const css = resolveCss(pkg.exports["./tokens/product-theme"].default.replace(/^\.\//, ""))
+    expect(css).toMatch(/\.ksk-tap-target::before/)
+    expect(css).toMatch(/\.ksk-tap-target-y::before/)
   })
 })

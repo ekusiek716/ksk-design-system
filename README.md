@@ -106,6 +106,8 @@ Section Spacing だけが欲しい場合は
 それぞれ単体が欲しい場合は
 `@import "ksk-design-system/tokens/z-index";` /
 `@import "ksk-design-system/tokens/shadow";` を使ってください。
+押せる範囲を 44px に広げる共通クラス（`ksk-tap-target` / `ksk-tap-target-y`。Button・Chip・タブ等が使う）も
+`ksk-design-system/tokens/product-theme` に含まれます。
 
 Tailwind CSS v4 は `node_modules` を既定では走査しません。`@source` がないと、
 DS 内部だけで使うレイアウト・サイズ・状態クラスが生成されず、コンポーネントの表示や操作が崩れます。
