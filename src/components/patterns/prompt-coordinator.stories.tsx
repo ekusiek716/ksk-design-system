@@ -138,7 +138,7 @@ export const Default: Story = {}
 
 export const QueuesAndResumes: Story = {
   name: "予約した案内を順番に表示する",
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const reviewCard = within(canvas.getByRole("region", { name: "レビューのお願い" }))

@@ -107,8 +107,19 @@ describe("表示設定", () => {
     expect(matchesDisplayQuery("(min-width: 768px)", { viewportWidth: 767 })).toBe(false)
     expect(matchesDisplayQuery("(min-width: 768px) and (max-width: 1024px)", { viewportWidth: 800 })).toBe(true)
     expect(matchesDisplayQuery("(max-width: 500px), (forced-colors: active)", { forcedColors: true })).toBe(true)
-    expect(matchesDisplayQuery("(some-future-feature: yes)")).toBe(false)
     expect(matchesDisplayQuery("screen")).toBe(true)
+    expect(matchesDisplayQuery("only screen and (min-width: 48rem)", { viewportWidth: 768 })).toBe(true)
+    expect(matchesDisplayQuery("(min-width: 48rem)", { viewportWidth: 767 })).toBe(false)
+    expect(matchesDisplayQuery("(width >= 768px)", { viewportWidth: 768 })).toBe(true)
+    expect(matchesDisplayQuery("(width < 600px)", { viewportWidth: 768 })).toBe(false)
+    expect(matchesDisplayQuery("(prefers-reduced-motion)", { reducedMotion: true })).toBe(true)
+  })
+
+  it("読めないクエリは false にせず throw する（違う分岐を通ったテストが通らないように）", () => {
+    expect(() => matchesDisplayQuery("(some-future-feature: yes)")).toThrow("未対応")
+    expect(() => matchesDisplayQuery("not (hover: hover)")).toThrow("`not`")
+    expect(() => matchesDisplayQuery("(min-width: 30em) and (min-resolution: 2dppx)")).toThrow("min-resolution")
+    expect(() => matchesDisplayQuery("(min-width: 10vw)")).toThrow("px / rem / em")
   })
 
   it("set は一部だけ変え、読んでいる部品へ通知する", () => {
@@ -137,6 +148,28 @@ describe("stubDomApis", () => {
     observer.disconnect()
     resize.trigger()
     expect(callback).toHaveBeenCalledTimes(1)
+  })
+
+  it("callback の第 2 引数は observer 本体（実物と同じ）。観測していない要素への trigger は失敗にする", () => {
+    const { resize } = stubDomApis()
+    let received: ResizeObserver | undefined
+    const observer = new ResizeObserver((_entries, self) => {
+      received = self
+      self.disconnect()
+    })
+    const target = document.createElement("div")
+    observer.observe(target)
+    resize.trigger(target, { width: 10 })
+    expect(received).toBe(observer)
+    expect(resize.observed()).toEqual([])
+    expect(() => resize.trigger(target)).toThrow("observe() されていません")
+  })
+
+  it("stubDomApis の matchMedia は、実物と同じく light・動き可の表示設定になる", () => {
+    stubDomApis()
+    expect(window.matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true)
+    expect(window.matchMedia("(prefers-color-scheme: light)").matches).toBe(true)
+    expect(window.matchMedia("(prefers-color-scheme: dark)").matches).toBe(false)
   })
 
   it("IntersectionObserver の既定は交差している。scrollIntoView は呼び出しを記録する", () => {
@@ -172,5 +205,33 @@ describe("時刻", () => {
 
   it("前のテストの偽の時計は残らない", () => {
     expect(vi.isFakeTimers()).toBe(false)
+  })
+
+  it("step が 0 以下だと、止まらなくなる前に失敗にする", () => {
+    fixTime()
+    expect(() => advance(100, 0)).toThrow("step")
+  })
+})
+
+describe("後始末の順序", () => {
+  it("部品を外すとき（cleanup）には、偽の matchMedia と偽の時計がまだ生きている", () => {
+    const seen: string[] = []
+    fixTime()
+    stubMatchMedia(true)
+    function Probe() {
+      React.useEffect(
+        () => () => {
+          seen.push(`matchMedia=${typeof window.matchMedia} fake=${vi.isFakeTimers()}`)
+          ;(globalThis as { __seen?: string[] }).__seen = seen
+        },
+        [],
+      )
+      return null
+    }
+    mount(<Probe />)
+  })
+
+  it("（上の cleanup の結果）外す時点では両方とも生きていた", () => {
+    expect((globalThis as { __seen?: string[] }).__seen).toEqual(["matchMedia=function fake=true"])
   })
 })

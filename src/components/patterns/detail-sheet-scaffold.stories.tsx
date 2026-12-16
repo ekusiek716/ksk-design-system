@@ -87,7 +87,7 @@ export const EditableTitle: Story = {
  * trailing の間隔は 8px で、KebabMenu と閉じるボタンの当たり判定（44px）が重ならない（issue #752）。
  */
 export const WithCloseButton: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [closed, setClosed] = React.useState(0)
     return (
@@ -190,7 +190,7 @@ export const WithoutLeading: Story = {
  * 明示するときは bordered（true / false）。
  */
 export const CloseOnly: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="max-w-md rounded-2xl border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)]">
       <DetailSheetScaffold header={<DetailSheetHeader onClose={() => {}} />}>

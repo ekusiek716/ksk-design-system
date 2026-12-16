@@ -13,13 +13,13 @@
  *     view.render(<Button disabled>保存</Button>) // 同じ root へ再描画
  *   })                                            // 後始末は afterEach で自動
  *
- * 後始末は、この module を import した時点で `afterEach` に登録される（テストファイルごとに
- * module が分かれるので、他のファイルには影響しない）。`mount()` を何回呼んでもよい。
+ * 後始末は `mount()` を呼んだ時に登録され、テストが終わると自動で走る（cleanup.ts）。
+ * `mount()` を何回呼んでもよい。
  */
 import type * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach } from "vitest"
+import { CLEANUP_ORDER, onCleanup } from "./cleanup"
 
 // React に「テストの act の中で更新する」と伝える。無いと、act の外の更新で警告が出る。
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,8 +33,6 @@ export interface Mounted {
   /** 途中で外したいときだけ。呼ばなくても、テストの後で自動で外す。何回呼んでもよい。 */
   unmount(): void
 }
-
-const live = new Set<Mounted>()
 
 export interface MountOptions {
   /** host を差し込む先。省略は document.body。 */
@@ -56,12 +54,11 @@ export function mount(node?: React.ReactNode, options: MountOptions = {}): Mount
     unmount() {
       if (done) return
       done = true
-      live.delete(mounted)
       act(() => root.unmount())
       host.remove()
     },
   }
-  live.add(mounted)
+  onCleanup(CLEANUP_ORDER.mount, () => mounted.unmount())
   if (node !== undefined) mounted.render(node)
   return mounted
 }
@@ -70,7 +67,3 @@ export function mount(node?: React.ReactNode, options: MountOptions = {}): Mount
 export async function flush(): Promise<void> {
   await act(async () => {})
 }
-
-afterEach(() => {
-  for (const mounted of [...live]) mounted.unmount()
-})

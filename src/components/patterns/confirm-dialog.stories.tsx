@@ -102,7 +102,7 @@ function UseConfirmDemo() {
  * 閉じた後は呼び出し元のボタンへフォーカスが戻る。
  */
 export const UseConfirm: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <ConfirmDialogProvider>
       <UseConfirmDemo />

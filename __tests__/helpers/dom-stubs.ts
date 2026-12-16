@@ -3,8 +3,7 @@
  * scrollIntoView / pointer capture）を、テストが終わったら元に戻す形で入れる。
  *
  * 各ファイルが `vi.stubGlobal("matchMedia", ...)` の 9 行や `if (!Element.prototype.scrollIntoView)` を
- * 自分で書いていた型の置き換え。差し替えは `afterEach` で自動で戻る（この module を import した
- * ファイルだけに効く）。
+ * 自分で書いていた型の置き換え。差し替えはテストが終わると自動で戻る（cleanup.ts）。
  *
  *   const { resize } = stubDomApis()          // 1 行で ResizeObserver / IntersectionObserver / scrollIntoView を入れる
  *   resize.trigger(target, { width: 320 })    // 観測中の要素へ「大きさが変わった」を送る
@@ -15,15 +14,15 @@
  * 「視差効果を減らす」「ダーク」などの表示設定の切り替えは display-preferences.ts。
  */
 import { act } from "react"
-import { afterEach, vi } from "vitest"
-
-const restorers: Array<() => void> = []
+import { vi } from "vitest"
+import { CLEANUP_ORDER, onCleanup } from "./cleanup"
+import { matchesDisplayQuery } from "./display-query"
 
 /** globalThis の値を差し替え、afterEach で元の状態（無かったなら無い状態）に戻す。 */
 function replaceGlobal(name: string, value: unknown) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, name)
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-  restorers.push(() => {
+  onCleanup(CLEANUP_ORDER.domStubs, () => {
     if (previous) Object.defineProperty(globalThis, name, previous)
     else delete (globalThis as Record<string, unknown>)[name]
   })
@@ -33,15 +32,11 @@ function replaceGlobal(name: string, value: unknown) {
 function replaceMember(target: object, key: string, value: unknown) {
   const previous = Object.getOwnPropertyDescriptor(target, key)
   Object.defineProperty(target, key, { value, configurable: true, writable: true })
-  restorers.push(() => {
+  onCleanup(CLEANUP_ORDER.domStubs, () => {
     if (previous) Object.defineProperty(target, key, previous)
     else delete (target as Record<string, unknown>)[key]
   })
 }
-
-afterEach(() => {
-  while (restorers.length) restorers.pop()!()
-})
 
 /* ------------------------------------------------------------------ */
 /*  matchMedia                                                          */
@@ -126,7 +121,11 @@ export function stubMatchMedia(source: MatchSource = false): MatchMediaStub {
 export interface ObserverStub<Entry> {
   /** observe() された要素（観測をやめたものは除く）。 */
   observed(): Element[]
-  /** 観測中の要素へ通知を送る（act の中で）。target を省くと観測中の全要素。 */
+  /**
+   * 観測中の要素へ通知を送る（act の中で）。target を省くと観測中の全要素（0 件なら何もしない）。
+   * target が observe() されていなければ throw する。
+   * 実物と違い、observe() した直後の最初の通知は出さない。必要なら trigger で送る。
+   */
   trigger(target?: Element, entry?: Entry): void
   /** 作られた observer の数。 */
   readonly instances: number
@@ -135,6 +134,8 @@ export interface ObserverStub<Entry> {
 interface ObserverShape {
   callback: (entries: unknown[], observer: unknown) => void
   targets: Set<Element>
+  /** callback の第 2 引数に渡す observer 本体（実物と同じく、観測を始めた instance 自身）。 */
+  self: unknown
 }
 
 function stubObserver<Entry>(
@@ -145,7 +146,7 @@ function stubObserver<Entry>(
   class FakeObserver {
     private shape: ObserverShape
     constructor(callback: (entries: unknown[], observer: unknown) => void) {
-      this.shape = { callback, targets: new Set() }
+      this.shape = { callback, targets: new Set(), self: this }
       created.push(this.shape)
     }
     observe(target: Element) {
@@ -171,16 +172,20 @@ function stubObserver<Entry>(
       return created.flatMap((shape) => [...shape.targets])
     },
     trigger(target, entry) {
+      let delivered = 0
       act(() => {
         for (const shape of created) {
           const targets = target ? [target].filter((t) => shape.targets.has(t)) : [...shape.targets]
           if (targets.length === 0) continue
+          delivered += 1
           shape.callback(
             targets.map((t) => toEntry(t, entry)),
-            shape,
+            shape.self,
           )
         }
       })
+      // 要素を間違えると「通知しても変わらない」テストが黙って通ってしまうので、届け先が無ければ失敗にする
+      if (target && delivered === 0) throw new Error(`${name}: trigger の対象が observe() されていません（観測中: ${created.flatMap((s) => [...s.targets]).length} 件）`)
     },
   }
 }
@@ -243,7 +248,8 @@ export function stubPointerCapture() {
 
 /**
  * jsdom に無い DOM API をまとめて入れる: ResizeObserver / IntersectionObserver / scrollIntoView /
- * pointer capture / matchMedia（既定は全クエリ不一致）。部品を出す前に呼ぶ。
+ * pointer capture / matchMedia（既定の表示設定: light・動き可・強制カラーなし・マウス・幅 1024。
+ * 切り替えたいときは `stubDisplayPreferences()` を別に呼ぶ）。部品を出す前に呼ぶ。
  */
 export function stubDomApis() {
   stubPointerCapture()
@@ -251,6 +257,6 @@ export function stubDomApis() {
     resize: stubResizeObserver(),
     intersection: stubIntersectionObserver(),
     scrollIntoView: stubScrollIntoView(),
-    matchMedia: stubMatchMedia(false),
+    matchMedia: stubMatchMedia((query) => matchesDisplayQuery(query)),
   }
 }

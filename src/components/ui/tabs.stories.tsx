@@ -77,7 +77,7 @@ export const WithDisabledTab: Story = {
  * タブの列は Tabs の幅の半分までで、長いラベルはタブの中で折り返す。矢印キーは上下で移動する。
  */
 export const Vertical: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <Tabs defaultValue="account" orientation="vertical">
       <TabsList>

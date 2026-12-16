@@ -101,7 +101,7 @@ export const TodayWithValue: Story = {
  * 遷移なら `href`。呼び出し側で `<Button unstyled>` に包んだり `active:opacity-*` を足したりしない。
  */
 export const Interactive: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [count, setCount] = React.useState(0)
     return (

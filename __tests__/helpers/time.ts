@@ -8,18 +8,20 @@
  * （サーバーと環境の時刻帯の差は別の問題。部品に `today` を渡せるものは渡す方が確実。）
  */
 import { act } from "react"
-import { afterEach, vi } from "vitest"
+import { vi } from "vitest"
+import { CLEANUP_ORDER, onCleanup } from "./cleanup"
 
 /** 既定の固定時刻。日本時間 2026-12-17 12:00（UTC 03:00）。 */
 export const DEFAULT_NOW = "2026-12-17T03:00:00.000Z"
 
-let faked = false
-
 /** 偽のタイマーを入れ、現在時刻を `now` に固定する。テストが終われば自動で本物に戻る。 */
 export function fixTime(now: string | number | Date = DEFAULT_NOW): void {
-  if (faked) vi.useRealTimers()
   vi.useFakeTimers({ now: new Date(now) })
-  faked = true
+  onCleanup(CLEANUP_ORDER.time, () => vi.useRealTimers())
+}
+
+function assertStep(step: number) {
+  if (!(step > 0)) throw new Error(`advance の step は 0 より大きい数にしてください（${step}）`)
 }
 
 /**
@@ -28,6 +30,7 @@ export function fixTime(now: string | number | Date = DEFAULT_NOW): void {
  * fixTime() か vi.useFakeTimers() の後で呼ぶ。
  */
 export function advance(ms: number, step = 10): void {
+  assertStep(step)
   for (let left = ms; left > 0; left -= step) {
     act(() => {
       vi.advanceTimersByTime(Math.min(step, left))
@@ -37,15 +40,10 @@ export function advance(ms: number, step = 10): void {
 
 /** advance の非同期版。Promise の解決（マイクロタスク）も流しながら進める。 */
 export async function advanceAsync(ms: number, step = 10): Promise<void> {
+  assertStep(step)
   for (let left = ms; left > 0; left -= step) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(Math.min(step, left))
     })
   }
 }
-
-afterEach(() => {
-  if (!faked) return
-  faked = false
-  vi.useRealTimers()
-})

@@ -21,7 +21,8 @@ const components = [
   ...processDirectory(path.join(root, "src/components/ui"), "ui"),
   ...processDirectory(path.join(root, "src/components/patterns"), "patterns"),
 ]
-const declared = collectDeclaredStoryComponents([path.join(root, "src"), path.join(root, "test/visual")])
+// src/native の story は読まない（native の `component: Button` が web の Button の story とみなされないように）
+const declared = collectDeclaredStoryComponents(["src/components", "src/stories", "test/visual"].map((dir) => path.join(root, dir)))
 const hasStoryFile = (importPath) => existsSync(path.join(root, "src", importPath.replace(/^@\//, "") + ".stories.tsx"))
 
 const gaps = findStoryGaps(components, declared, hasStoryFile)

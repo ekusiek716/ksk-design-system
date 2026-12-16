@@ -22,7 +22,8 @@
 //
 // 使う側: scripts/check-known-exceptions.mjs（npm run check）、
 // scripts/check-contrast.mjs、scripts/check-visual.mjs、
-// vitest.a11y.config.ts の globalSetup、test/visual/orphans.test.mjs
+// vitest.a11y.config.ts の globalSetup、test/visual/orphans.test.mjs、
+// scripts/check-story-coverage.mjs（stories 区分）
 // =============================================================
 import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { join, relative } from "node:path"

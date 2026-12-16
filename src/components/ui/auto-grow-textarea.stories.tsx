@@ -14,7 +14,7 @@ export default meta
 type Story = StoryObj<typeof AutoGrowTextarea>
 
 export const DefaultComment: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   play: async ({ canvasElement }) => {
     const textarea = canvasElement.querySelector("textarea")!
     const container = textarea.closest('[data-slot="auto-grow-textarea"]')!.parentElement!

@@ -14,7 +14,7 @@ export default meta
 type Story = StoryObj<typeof StarRating>
 
 export const Interactive: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState(3)
     return (
@@ -62,7 +62,7 @@ export const Interactive: Story = {
 }
 
 export const AllowClear: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState(3)
     const [v2, setV2] = React.useState(3)
@@ -153,7 +153,7 @@ export const InFormFieldGroup: Story = {
 
 /** KskLabelsProvider locale="en" で既定の読み上げ文言が英語になる（issue #746）。 */
 export const EnglishLabels: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState(3)
     return (

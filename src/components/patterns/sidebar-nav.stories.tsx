@@ -76,7 +76,7 @@ export const LongLabel: Story = {
  * だけのスタブで代用している。
  */
 export const RouterLinkRender: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   args: {
     items: items.map((item) => ({
       ...item,

@@ -30,8 +30,11 @@ const config: StorybookConfig = {
   // 外す（excludeFromSidebar / excludeFromDocsStories は tag ごとの静的な除外で、
   // サイドバーのタグ絞り込みでの出し入れとは別）。
   // index.json には残るので、`npm run test:interaction`（vitest.storybook.config.ts の
-  // tags.include）・`npm run test:a11y`・`npm run test:docs`・画像比較は、これまでどおり
-  // 全件を対象にする。URL（?path=/story/<id>）で直接開くことも変わらない。
+  // tags.include）・`npm run test:a11y`・画像比較は、これまでどおり全件を対象にする。
+  // URL（?path=/story/<id>）で直接開くことも変わらない。`npm run test:docs` が開く Docs ページの
+  // 一覧は変わらないが、各ページに並ぶ story からは外れる。
+  // ただし Docs の「推奨例」（Primary）は先頭の story をタグに関係なく出す。見本の先頭に
+  // `interaction` を付けると、サイドバーからは消えるのに Docs の先頭には出る、という食い違いになる。
   // 見本としても見せたい play 付き story（Guides/操作できる完成例）は `interaction-demo` を付ける
   // （vitest.storybook.config.ts の tags.include に入っていて、隠さない）。
   tags: {
