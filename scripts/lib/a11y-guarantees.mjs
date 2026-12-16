@@ -5,7 +5,7 @@
 // - 主張ごとに verifiedBy が 1 件以上あり、その kind は語の methods に含まれる
 // - verifiedBy が指すテストが実在する
 //     unit        … __tests__/ 直下系（__tests__/browser/ 以外）の .test.ts(x)。タイトルの一部が
-//                   it / test / describe（it.each(...)( を含む）の行にある
+//                   it / test / describe（it.each(...)( を含む）の第 1 引数にある（コメント・skip・todo は除く）
 //     browser     … __tests__/browser/ の .test.tsx。同上
 //     interaction … .stories.tsx の export const <story> が tags に "interaction" と play を持つ
 //     axe         … .stories.tsx が存在する（vitest.a11y.config.ts が全ストーリーに axe を当てる）
@@ -14,6 +14,7 @@
 // =============================================================
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import { stripComments } from "./strip-comments.mjs"
 
 export const LEDGER_PATH = "contracts/a11y-guarantees.json"
 const GROUPS = ["ui", "patterns", "commerce", "admin", "shells"]
@@ -30,31 +31,38 @@ export function componentNames(root) {
   return names
 }
 
-/** タイトルの一部がテストの宣言行にあるか（it("…") / test.each(...)("…") / 次の行に続くタイトルも見る） */
-function hasTestTitle(source, title) {
-  const lines = source.split(/\r?\n/)
-  for (let index = 0; index < lines.length; index++) {
-    if (!lines[index].includes(title)) continue
-    const here = lines[index]
-    const prev = lines[index - 1] ?? ""
-    // it( / test.each([...])( / describe( の行、または it.each(...) の後に続く ")(" の行
-    const isDeclaration = (line) => /\b(?:it|test|describe)(?:\.\w+)*\s*\(|\)\s*\(\s*["'`]/.test(line)
-    if (isDeclaration(here) || isDeclaration(prev)) return true
+/**
+ * 実際に回るテストの宣言のタイトル（第 1 引数の文字列リテラル）を集める。
+ * コメントを潰してから見て、it.skip / it.todo / .fails / describe.skip は除く（回らない・失敗を期待するテストは検証にならない）。
+ * it.each(table)("…") / test.each([...] as const)(\n "…") の形も拾う。
+ */
+export function activeTestTitles(source) {
+  const code = stripComments(source)
+  const titles = []
+  const re = /\b(it|test|describe)((?:\s*\.\s*[A-Za-z]+)*)\s*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*)?\(\s*(["'`])((?:\\.|(?!\4)[^\\])*)\4/g
+  for (const match of code.matchAll(re)) {
+    const chain = (match[2] ?? "").replace(/\s+/g, "")
+    if (/\.(?:skip|todo|fails|skipIf|runIf)\b/.test(chain)) continue
+    const isEach = /\.each$/.test(chain)
+    // it(...)( は .each のときだけ。.each なのに表が無いものは宣言ではない
+    if (Boolean(match[3]) !== isEach) continue
+    titles.push(match[5])
   }
-  return false
+  return titles
 }
 
-/** export const <story> のブロック（次の export まで）に tags: [... "interaction" ...] と play があるか */
-function hasInteractionStory(source, story) {
-  const start = source.search(new RegExp(`^export const ${story}\\b`, "m"))
+/** export const <story> のブロック（次の export まで）に tags: [... "interaction" ...] と play があるか（コメントは除く） */
+export function interactionStoryStatus(source, story) {
+  const code = stripComments(source)
+  const start = code.search(new RegExp(`^export const ${story}\\b`, "m"))
   if (start < 0) return { exists: false }
-  const rest = source.slice(start + 1)
+  const rest = code.slice(start + 1)
   const next = rest.search(/^export /m)
   const block = next < 0 ? rest : rest.slice(0, next)
   return {
     exists: true,
-    tagged: /tags\s*:\s*\[[^\]]*["']interaction["']/.test(block),
-    hasPlay: /\bplay\s*:/.test(block),
+    tagged: /\btags\s*:\s*\[[^\]]*["']interaction["']/.test(block),
+    hasPlay: /\bplay\s*(?::|\(|,)/.test(block),
   }
 }
 
@@ -79,7 +87,9 @@ function checkVerification(root, component, guarantee, ref, allowedKinds) {
     else if (ref.kind === "unit" && inBrowserDir) errors.push(`${at}: __tests__/browser/ は browser です（unit ではない）: ${ref.file}`)
     else if (ref.kind === "browser" && !inBrowserDir) errors.push(`${at}: browser は __tests__/browser/ を指します: ${ref.file}`)
     if (typeof ref.test !== "string" || ref.test.length < 4) errors.push(`${at}: test（テストのタイトルの一部）がありません`)
-    else if (!hasTestTitle(source, ref.test)) errors.push(`${at}: ${ref.file} にタイトル「${ref.test}」のテストがありません`)
+    else if (!activeTestTitles(source).some((title) => title.includes(ref.test))) {
+      errors.push(`${at}: ${ref.file} にタイトル「${ref.test}」の（skip / todo でない）テストがありません`)
+    }
   }
   if (ref.kind === "interaction" || ref.kind === "axe") {
     if (!/^src\/.+\.stories\.tsx$/.test(ref.file)) errors.push(`${at}: ${ref.kind} は src/ の .stories.tsx を指します: ${ref.file}`)
@@ -87,7 +97,7 @@ function checkVerification(root, component, guarantee, ref, allowedKinds) {
   if (ref.kind === "interaction") {
     if (typeof ref.story !== "string" || !/^[A-Za-z_$][\w$]*$/.test(ref.story)) errors.push(`${at}: story（export 名）がありません`)
     else {
-      const story = hasInteractionStory(source, ref.story)
+      const story = interactionStoryStatus(source, ref.story)
       if (!story.exists) errors.push(`${at}: ${ref.file} に export const ${ref.story} がありません`)
       else if (!story.tagged || !story.hasPlay) {
         errors.push(`${at}: ${ref.file} の ${ref.story} は tags に "interaction" と play を持つストーリーではありません（npm run test:interaction で回らない）`)

@@ -96,6 +96,9 @@ describe("P055: 利用側の定義の集め方", () => {
     // var(--X${…}) の参照は定義として数えない
     const notDefined = collectDefinitionsFromSource("const v = `var(--g-t${i})`", new Set(), { script: true })
     expect(inspect(".a { gap: var(--g-t4) }", notDefined)).toHaveLength(1)
+    // Tailwind の bg-(--Surface-${t}) も参照なので、--Surface-* 全体を定義済みにしない
+    const twRef = collectDefinitionsFromSource("const c = `bg-(--Surface-${t}) bg-(color:--Text-${t})`", new Set(), { script: true })
+    expect(inspect(".a { color: var(--Surface-Typo) }", twRef)).toHaveLength(1)
   })
 
   it("定義は node_modules / dist を除いたプロジェクト全体から探す", () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { checkA11yGuarantees, componentNames, loadLedger } from "../scripts/lib/a11y-guarantees.mjs"
+import {
+  activeTestTitles,
+  checkA11yGuarantees,
+  componentNames,
+  interactionStoryStatus,
+  loadLedger,
+} from "../scripts/lib/a11y-guarantees.mjs"
 
 const root = process.cwd()
 
@@ -52,7 +58,7 @@ describe("読みやすさの保証の台帳", () => {
       ]
     })
     const text = errors.join("\n")
-    expect(text).toContain("タイトル「そんなテストは無い」のテストがありません")
+    expect(text).toContain("タイトル「そんなテストは無い」の（skip / todo でない）テストがありません")
     expect(text).toContain("__tests__/no-such-file.test.tsx が見つかりません")
   })
 
@@ -88,5 +94,30 @@ describe("読みやすさの保証の台帳", () => {
       ledger.pending.names.push("Button")
     })
     expect(both.join("\n")).toContain("pending: Button は components にもあります")
+  })
+
+  it("skip / todo / fails・コメントアウト・別テストの本文の文字列はタイトルとして数えない", () => {
+    const source = [
+      'it.skip("飛ばしたテスト", () => {})',
+      'it.todo("まだのテスト")',
+      'it.fails("失敗を期待するテスト", () => {})',
+      '// it("コメントのテスト", () => {})',
+      'it("関係ないテスト", () => {',
+      '  expect(x).toBe("本文の文字列")',
+      '})',
+      'describe.skip("飛ばした群", () => {})',
+      'it.each(["a", "b"] as const)(',
+      '  "%s: 表で回るテスト",',
+      '  () => {},',
+      ')',
+      'test.concurrent("並行のテスト", async () => {})',
+    ].join("\n")
+    expect(activeTestTitles(source)).toEqual(["関係ないテスト", "%s: 表で回るテスト", "並行のテスト"])
+  })
+
+  it("コメントアウトした play は play として数えない", () => {
+    const story = 'export const A: Story = {\n  tags: ["interaction"],\n  // play: async () => {},\n}\nexport const B: Story = { tags: ["interaction"], play: async () => {} }\n'
+    expect(interactionStoryStatus(story, "A")).toMatchObject({ exists: true, tagged: true, hasPlay: false })
+    expect(interactionStoryStatus(story, "B")).toMatchObject({ exists: true, tagged: true, hasPlay: true })
   })
 })

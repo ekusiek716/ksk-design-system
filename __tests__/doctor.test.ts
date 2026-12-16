@@ -6,7 +6,15 @@ import { spawnSync } from "node:child_process"
 import { DOCS, diagnose, satisfies } from "../bin/doctor.js"
 
 const pkgRoot = process.cwd()
-const dsVersion = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")).version as string
+const dsPackage = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"))
+const dsVersion = dsPackage.version as string
+/** 入っている DS の package.json（版の要件はここから読む） */
+const installedDsManifest = {
+  name: "ksk-design-system",
+  version: dsVersion,
+  peerDependencies: dsPackage.peerDependencies,
+  dependencies: dsPackage.dependencies,
+}
 
 type Files = Record<string, string | object>
 
@@ -27,7 +35,7 @@ function healthyWeb(extra: Files = {}): Files {
       dependencies: { "ksk-design-system": dsVersion, react: "19.2.0", "react-dom": "19.2.0" },
       devDependencies: { tailwindcss: "4.1.0" },
     },
-    "node_modules/ksk-design-system/package.json": { name: "ksk-design-system", version: dsVersion },
+    "node_modules/ksk-design-system/package.json": installedDsManifest,
     "node_modules/react/package.json": { version: "19.2.0" },
     "node_modules/react-dom/package.json": { version: "19.2.0" },
     "node_modules/tailwindcss/package.json": { version: "4.1.0" },
@@ -84,7 +92,7 @@ describe("doctor: 版の組み合わせ", () => {
   })
 
   it("入っている DS が package.json の範囲外なら D101、基準の版と違えば D104", () => {
-    const found = ids(healthyWeb({ "node_modules/ksk-design-system/package.json": { version: "2.6.4" } }))
+    const found = ids(healthyWeb({ "node_modules/ksk-design-system/package.json": { ...installedDsManifest, version: "2.6.4" } }))
     expect(found).toEqual(expect.arrayContaining(["D101", "D104"]))
   })
 
@@ -209,3 +217,74 @@ describe("doctor: ワークスペースと CLI", () => {
     expect(result.status).toBe(1)
   })
 })
+
+describe("doctor: レビュー指摘の回帰", () => {
+  it("ワークスペースの子で実行しても、ルートへ hoist された依存を見つける", () => {
+    const dir = project({
+      ...healthyWeb(),
+      "apps/web/package.json": { name: "web", dependencies: { "ksk-design-system": dsVersion, react: "^19", "react-dom": "^19" } },
+      "apps/web/node_modules/foo/package.json": { version: "1.0.0" },
+    })
+    const found = diagnose(join(dir, "apps/web"), { pkgRoot }).findings.map((finding) => finding.id)
+    expect(found).not.toContain("D101")
+    expect(found).not.toContain("D102")
+  })
+
+  it("プロジェクトより上の無関係な node_modules（~/node_modules 等）だけでは「入っている」と数えない", () => {
+    const files = healthyWeb()
+    for (const key of Object.keys(files)) if (key.startsWith("node_modules/")) delete files[key]
+    const parent = project({ "node_modules/react/package.json": { version: "18.0.0" } })
+    const dir = join(parent, "app")
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), typeof content === "string" ? content : JSON.stringify(content))
+    }
+    expect(diagnose(dir, { pkgRoot }).findings.map((finding) => finding.id)).toEqual(["D100"])
+  })
+
+  it("Tailwind の分割記法・自前の CSS 経由の @import \"tailwindcss\" は D202 にしない", () => {
+    const split = '@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n@import "ksk-design-system/preset";\n@source "../node_modules/ksk-design-system/dist";\n'
+    expect(ids(healthyWeb({ "src/app.css": split }))).not.toContain("D202")
+    const viaFile = '@import "./tw.css";\n@import "ksk-design-system/preset";\n@source "../node_modules/ksk-design-system/dist";\n'
+    expect(ids(healthyWeb({ "src/app.css": viaFile, "src/tw.css": '@import "tailwindcss";\n' }))).not.toContain("D202")
+  })
+
+  it("先に utilities より前へ並べた独自の層は D303 にしない", () => {
+    expect(ids(healthyWeb({ "src/layers.css": "@layer app, theme, base, components, utilities;\n@layer app { .x { color: red } }\n" }))).not.toContain("D303")
+    expect(ids(healthyWeb({ "src/app.css": '@layer legacy;\n@import "tailwindcss";\n@import "ksk-design-system/preset";\n@source "../node_modules/ksk-design-system/dist";\n@layer legacy { .x { color: red } }\n' }))).not.toContain("D303")
+  })
+
+  it("D401 はルートの特別なファイルだけ。別名 import の呼び出しも拾う", () => {
+    const base = healthyWeb()
+    const pkg = base["package.json"] as { dependencies: Record<string, string> }
+    pkg.dependencies.next = "15.0.0"
+    const shared = 'import { buttonVariants } from "ksk-design-system"\nexport const cls = () => buttonVariants()\n'
+    expect(ids({ ...base, "app/_components/shared.tsx": shared })).not.toContain("D401")
+    const aliased = 'import { buttonVariants as bv } from "ksk-design-system"\nexport default function Layout() { return <a className={bv()} /> }\n'
+    expect(ids({ ...base, "app/layout.tsx": aliased })).toContain("D401")
+  })
+
+  it("D501 は ksk-ds-lint-ignore P055 を尊重し、lint と件数を揃える", () => {
+    const css = "/* ksk-ds-lint-ignore P055 -- 殻アプリが実行時に注入する高さ */\n.a { height: var(--Shell-Injected-Height, 0px) }\n"
+    expect(ids(healthyWeb({ "src/a.css": css }))).not.toContain("D501")
+  })
+
+  it("版の要件は入っている DS の package.json で判定する（新しい doctor が古い DS に新しい下限を当てない）", () => {
+    const found = ids(
+      healthyWeb({
+        "package.json": { name: "app", dependencies: { "ksk-design-system": "1.66.1", react: "19.2.0", "react-dom": "19.2.0" } },
+        "node_modules/ksk-design-system/package.json": { version: "1.66.1", dependencies: { "radix-ui": "^1.4.0" }, peerDependencies: { react: "^19.0.0" } },
+        "node_modules/radix-ui/package.json": { version: "1.4.3" },
+      }),
+    )
+    expect(found).toContain("D104")
+    expect(found).not.toContain("D103")
+  })
+
+  it("semver: ~4 は 4.x、ハイフン範囲は判定しない", () => {
+    expect(satisfies("4.1.0", "~4")).toBe(true)
+    expect(satisfies("4.1.0", "~4.0.0")).toBe(false)
+    expect(satisfies("1.5.0", "1.0.0 - 2.0.0")).toBeNull()
+  })
+})
+

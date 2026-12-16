@@ -198,9 +198,10 @@ export function collectDefinitionsFromSource(source, out = new Set(), { script =
   for (const re of DEFINITION_RES) for (const match of text.matchAll(re)) out.add(match[1])
   if (script) for (const match of text.matchAll(SCRIPT_NAME_LITERAL_RE)) out.add(match[1])
   for (const match of text.matchAll(DYNAMIC_DEFINITION_RE)) {
-    // 直後が `}:` / `}"` のように宣言として使われているものだけ（var(--X${…}) の参照は除く）
-    const before = text.slice(Math.max(0, (match.index ?? 0) - 4), match.index ?? 0)
-    if (/var\(\s*$/.test(before)) continue
+    // 参照（var(--X${…}) / Tailwind の bg-(--X${…})・bg-(color:--X${…})）は定義として数えない。
+    // 数えると `--Surface-*` 全体が定義済み扱いになり、打ち間違いまで黙る
+    const before = text.slice(Math.max(0, (match.index ?? 0) - 40), match.index ?? 0)
+    if (/(?:var\(\s*|-\(\s*(?:[a-z-]+:)?)$/.test(before)) continue
     if (match[1].length > 3) out.add(`${match[1]}${PREFIX_MARK}`)
   }
   return out

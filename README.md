@@ -244,7 +244,7 @@ DSリポジトリの開発者向け検査として、`npm run test:consumer:web`
 
 導入のしかた（版の組み合わせ・DS の CSS の読み込み方・`@layer`・Server Component からの呼び出し・
 テーマの上書き）を、**ファイルを読むだけで**診断します。ファイルは書き換えず、ネットワークも使いません。
-npm / yarn / pnpm のワークスペースは、`ksk-design-system` を依存に持つパッケージごとに見ます。
+npm / yarn / pnpm のワークスペース（`apps/*` のような 1 段の `*` まで）は、`ksk-design-system` を依存に持つパッケージごとに見ます。
 
 ```bash
 npx ksk-ds doctor                 # カレントのプロジェクトを診断
@@ -254,25 +254,28 @@ npx ksk-ds doctor --strict        # warning でも exit 1
 ```
 
 指摘ごとに「直し方」1 行と「根拠」（この README / `UPDATING.md` / `DESIGN.md` の節）を出します。
-error があれば exit 1、info は終了コードに影響しません。診断の基準は、実行した doctor を同梱した DS の版です。
+error があれば exit 1、info は終了コードに影響しません。版の要件（peerDependencies・Radix の下限）は
+**入っている DS の `package.json`** で判定します（新しい doctor を `npx` で叩いても、古い DS に新しい要件を当てません）。
 
 | ID | 重さ | 見ること |
 |---|---|---|
+| D000 | error | `package.json` が読めない（プロジェクトのルートで実行していない） |
+| D001 | error | どの `package.json` の依存にも `ksk-design-system` が無い |
 | D100 | info | `node_modules` が無い（版の検査を飛ばしたことを知らせる） |
-| D101 | error | 入っている DS が `package.json` の範囲を満たさない・未インストール |
+| D101 | error | 入っている DS が `package.json` の範囲を満たさない・未インストール（`file:` / git 等の範囲でない指定は判定しない） |
 | D102 | error | react / react-dom / react-native / tailwindcss / typescript が DS の peerDependencies を満たさない |
 | D103 | error | 解決された `radix-ui` が DS の下限未満（`UPDATING.md` の Radix の節） |
-| D104 | info | 診断の基準の版と、入っている DS の版が違う |
+| D104 | info | 実行した doctor の版と、入っている DS の版が違う |
 | D201 | warning | DS の CSS の入口（`preset` / `preset-core` / `styles.css`）を同じパッケージで 2 回以上読んでいる |
-| D202 | error | DS の CSS を読むファイルに `@import "tailwindcss"` が無い・DS より後にある |
+| D202 | error | DS の CSS を読むファイルに `@import "tailwindcss"`（`tailwindcss/*.css` の分割記法・それを読む自前の CSS を含む）が無い・DS より後にある |
 | D203 | error | テーマ（`themes/*` や `--Primitive-Brand-*` を持つ自前の CSS）を preset より前に読んでいる |
 | D204 | warning | `:root` / `@theme` で `--Primitive-Brand-*` の段を一部だけ上書きしている（`.dark` 等での部分的な持ち上げは対象外） |
 | D205 | info | `preset` を使うのに `@source` で `ksk-design-system/dist` を走査していない |
 | D301 | warning | `html` / `:root` の `font-size` を上書きしている（`--Product-Type-Unit` を rem にしていれば error） |
 | D302 | error | `@layer` の並び順の宣言が `theme, base, components, utilities` と違う |
-| D303 | warning | 独自の名前の `@layer` を作っている |
-| D401 | error | Next.js App Router の Server Component が `*Variants()` を `ksk-design-system`（本体）から呼んでいる |
-| D501 | warning | DS にも自分にも無い CSS 変数の参照（P055 と同じ判定。件数と先頭 5 件） |
+| D303 | warning | 独自の名前の `@layer` を作っている（先に `utilities` より前へ並べた層は対象外） |
+| D401 | error | Next.js App Router の `page` / `layout` / `template` / `default` / `loading` / `not-found` / `route`（`"use client"` なし）が `*Variants()` を `ksk-design-system`（本体）から呼んでいる |
+| D501 | warning | DS にも自分にも無い CSS 変数の参照（P055 と同じ判定・同じ ignore。件数と先頭 5 件） |
 | D601 | info | ルートの `CLAUDE.md` / `AGENTS.md` が DS のルールを指していない（`npx ksk-ds init`） |
 
 自動生成ヘッダを持つファイルと、Tailwind がビルドした CSS（先頭に `/*! tailwindcss v4…` のバナー）は、
