@@ -191,6 +191,41 @@ describe("× で消した Chip の後のフォーカス", () => {
   })
 })
 
+describe("iframe の中に描いた Chip", () => {
+  it("iframe の document の body へ落ちたフォーカスも「失われた」と判定して次の Chip へ移す", async () => {
+    const frame = document.createElement("iframe")
+    document.body.appendChild(frame)
+    const frameDoc = frame.contentDocument!
+    const host = frameDoc.createElement("div")
+    frameDoc.body.appendChild(host)
+    const frameRoot = createRoot(host)
+    function Tags2() {
+      const [ids, setIds] = React.useState(["a", "b"])
+      return (
+        <div>
+          {ids.map((id) => (
+            <Chip key={id} removable onRemove={() => setIds((cur) => cur.filter((x) => x !== id))}>
+              {id}
+            </Chip>
+          ))}
+        </div>
+      )
+    }
+    act(() => frameRoot.render(<Tags2 />))
+    const button = host.querySelector<HTMLElement>('[data-slot="chip-remove"]')!
+    act(() => button.focus())
+    expect(frameDoc.activeElement).toBe(button)
+    act(() => button.click())
+    await flush()
+    const next = Array.from(host.querySelectorAll<HTMLElement>('[data-slot="chip"] button')).find(
+      (b) => b.getAttribute("data-slot") !== "chip-remove" && b.textContent === "b",
+    )!
+    expect(frameDoc.activeElement).toBe(next)
+    act(() => frameRoot.unmount())
+    frame.remove()
+  })
+})
+
 describe("触らない場合", () => {
   it("消費側が onRemove の中で自分でフォーカスを移したら、そのまま", async () => {
     mount(

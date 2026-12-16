@@ -77,8 +77,10 @@ export function prepareChipRemoveFocus(
       // × が残っている。フォーカスもそのままなら削除待ち、動いていれば誰かが移したので終わり
       return getActiveElement(removeButton) !== removeButton
     }
+    // iframe の中へ描いた Chip もあるので、グローバルの document でなく Chip が属する document と比べる
+    const doc = chip.ownerDocument
     const active = getActiveElement(chip)
-    if (active && active !== document.body && active !== document.documentElement) return true
+    if (active && active !== doc.body && active !== doc.documentElement) return true
     const target =
       (chip.isConnected ? chipBody(chip) : null) ??
       next.map(chipBody).find(Boolean) ??
