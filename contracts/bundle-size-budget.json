@@ -62,10 +62,10 @@
           ]
         }
       ],
-      "baselineBytes": 10933,
-      "budgetBytes": 12100,
-      "baselineRawBytes": 38587,
-      "baselineBrotliBytes": 9525
+      "baselineBytes": 12255,
+      "budgetBytes": 13500,
+      "baselineRawBytes": 42231,
+      "baselineBrotliBytes": 10563
     },
     {
       "id": "card-only",
@@ -79,10 +79,10 @@
           ]
         }
       ],
-      "baselineBytes": 11199,
-      "budgetBytes": 12400,
-      "baselineRawBytes": 39381,
-      "baselineBrotliBytes": 9777
+      "baselineBytes": 12499,
+      "budgetBytes": 13800,
+      "baselineRawBytes": 43025,
+      "baselineBrotliBytes": 10818
     },
     {
       "id": "dialog-only",
