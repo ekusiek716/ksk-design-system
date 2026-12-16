@@ -131,6 +131,16 @@ describe("readImageDimensions", () => {
     expect(revoked).toEqual(created)
   })
 
+  it("理由つきの abort(reason) でも AbortError にそろえる（isAbortError で見分けられる）", async () => {
+    registerImage("slow.png", "hang")
+    const controller = new AbortController()
+    const pending = readImageDimensions(file("slow.png"), { signal: controller.signal })
+    controller.abort(new Error("custom"))
+    const error = await pending.catch((e: unknown) => e)
+    expect(isAbortError(error)).toBe(true)
+    expect((error as Error).message).not.toBe("custom")
+  })
+
   it("最初から中断済みなら、URL を作らずに AbortError", async () => {
     registerImage("a.png", 10, 10)
     const controller = new AbortController()

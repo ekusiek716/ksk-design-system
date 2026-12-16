@@ -208,13 +208,30 @@ describe("useDynamicListFocus — 削除", () => {
     vi.useFakeTimers()
     act(() => root.render(<List removeDelay={300} />))
     press(remove("b"))
-    // まだ行が残っている間は動かさない
+    // まだ行が残っている間は動かさず、「削除しました」も言わない（消えなかったときに嘘にならないように）
     expect(document.activeElement).toBe(remove("b"))
+    expect(status().textContent).toBe("")
     act(() => {
       vi.advanceTimersByTime(300)
     })
     expect(container.querySelector('[data-row="b"]')).toBeNull()
     expect(document.activeElement).toBe(container.querySelector('input[aria-label="りんご"]'))
+    expect(clean(status().textContent)).toBe("「みかん」を削除しました")
+  })
+
+  it("非同期で消す間に、利用者が別の欄へフォーカスを移したら、行が消えても奪い返さない", () => {
+    vi.useFakeTimers()
+    act(() => root.render(<List removeDelay={1500} />))
+    press(remove("b"))
+    const other = container.querySelector<HTMLInputElement>('input[aria-label="ぶどう"]')!
+    act(() => other.focus())
+    act(() => {
+      vi.advanceTimersByTime(1500)
+    })
+    expect(container.querySelector('[data-row="b"]')).toBeNull()
+    expect(document.activeElement).toBe(other)
+    // 読み上げは、行が消えた時点で出る
+    expect(clean(status().textContent)).toBe("「みかん」を削除しました")
   })
 
   it("消費側が結局消さなかったときは、2 秒で諦めて何もしない", () => {
@@ -228,8 +245,9 @@ describe("useDynamicListFocus — 削除", () => {
     act(() => {
       vi.advanceTimersByTime(3000)
     })
-    // 5 秒後に消えても、予約は切れているので移さない（フォーカスは失われたまま）
+    // 5 秒後に消えても、予約は切れているので移さず、読み上げもしない（フォーカスは失われたまま）
     expect(document.activeElement).toBe(document.body)
+    expect(status().textContent).toBe("")
   })
 })
 
@@ -313,6 +331,56 @@ describe("useDynamicListFocus — 追加", () => {
     const inputs = container.querySelectorAll("input")
     expect(inputs).toHaveLength(4)
     expect(document.activeElement).toBe(inputs[3])
+  })
+
+  it("非同期で足すとき（予約の後に別の描画が挟まる）も、行が現れたらそこへ移る。2 秒で諦める", () => {
+    vi.useFakeTimers()
+    function AsyncAdd({ delay }: { delay: number }) {
+      const [rows, setRows] = React.useState<string[]>(["a"])
+      const [busy, setBusy] = React.useState(false)
+      const list = useDynamicListFocus({ keys: rows })
+      return (
+        <div>
+          <ul>
+            {rows.map((id) => (
+              <li key={id} ref={list.itemRef(id)}>
+                <input aria-label={id} />
+              </li>
+            ))}
+          </ul>
+          <span data-busy>{busy ? "保存中" : ""}</span>
+          <button
+            type="button"
+            data-add
+            onClick={() => {
+              list.focusAfterAdd("new")
+              setBusy(true) // 行が増える前に別の描画が挟まる
+              setTimeout(() => setRows((cur) => [...cur, "new"]), delay)
+            }}
+          >
+            追加
+          </button>
+        </div>
+      )
+    }
+    act(() => root.render(<AsyncAdd delay={500} />))
+    press(container.querySelector<HTMLButtonElement>("[data-add]")!)
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(document.activeElement).toBe(container.querySelector('input[aria-label="new"]'))
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    act(() => root.render(<AsyncAdd delay={3000} />))
+    const add = container.querySelector<HTMLButtonElement>("[data-add]")!
+    press(add)
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+    // 2 秒を過ぎてから現れた行へは移さない
+    expect(container.querySelector('input[aria-label="new"]')).not.toBeNull()
+    expect(document.activeElement).toBe(add)
   })
 
   it("追加を続けても、そのつど最新の行へ移る", () => {

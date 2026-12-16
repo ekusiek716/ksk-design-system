@@ -42,7 +42,7 @@ interface UseDynamicListFocusResult {
   itemRef: (key: string) => (element: HTMLElement | null) => void
   /**
    * 項目を追加する **前に** 呼ぶ（追加の state 更新と同じイベントハンドラの中で）。
-   * 次の描画で新しい項目が現れたら、その項目へフォーカスを移す。
+   * 新しい項目が描画に現れたら（非同期で足すときは現れるまで 2 秒待つ）、その項目へフォーカスを移す。
    */
   focusAfterAdd: (key: string) => void
   /**
@@ -50,6 +50,8 @@ interface UseDynamicListFocusResult {
    * 削除する項目の中（または画面の先頭）にフォーカスがあったときだけ、削除後に直前の項目（無ければ
    * `fallback`、それも無ければ直後の項目）へフォーカスを移し、「「○○」を削除しました」を読み上げる。
    * フォーカスが別の場所にあるとき（外から削除したとき）はフォーカスに触らず、読み上げだけする。
+   * 消費側が非同期で消すときは、行が実際に消えてから移し・読み上げる（消えなければ 2 秒で諦めて、どちらもしない。
+   * 待つ間に利用者がフォーカスを別の場所へ移したときは、奪わない）。
    * @param name 読み上げる項目名。省略すると「項目を削除しました」
    */
   focusAfterRemove: (key: string, name?: string) => void
@@ -91,7 +93,16 @@ const resolveTarget = (target: DynamicListFocusTarget | undefined) =>
 
 type Pending =
   | { type: "add"; key: string }
-  | { type: "remove"; key: string; previous: string | undefined; next: string | undefined; move: boolean }
+  | {
+      type: "remove"
+      key: string
+      previous: string | undefined
+      next: string | undefined
+      /** 呼んだ時点で、消す行の中（または失われた状態）にフォーカスがあったか */
+      move: boolean
+      /** 行が実際に消えた時点で読み上げる文 */
+      message: string
+    }
 
 /**
  * 行を追加・削除できるリストの、フォーカスと読み上げの面倒を見るフック。
@@ -112,7 +123,7 @@ type Pending =
  * ```
  *
  * 触らない場合: 削除のとき、フォーカスが削除する行の外（別の入力欄など）にあるときは移さない。
- * 追加・削除した結果が 2 秒以内に描画へ現れなかったとき（非同期で消すなど）は何もしない。
+ * 追加・削除した結果が 2 秒以内に描画へ現れなかったとき（非同期で消すなど）は、フォーカスも読み上げも何もしない。
  */
 function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListFocusOptions): UseDynamicListFocusResult {
   const labels = useKskLabels()
@@ -120,7 +131,7 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
   const refCallbacks = React.useRef(new Map<string, (element: HTMLElement | null) => void>())
   const pending = React.useRef<Pending | null>(null)
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latest = React.useRef({ keys, fallback })
+  const latestKeys = React.useRef(keys)
   const [message, setMessage] = React.useState("")
   // 同じ文言が続けて出ても読み上げ直されるように、末尾の不可視文字を交互に変える
   const flip = React.useRef(false)
@@ -139,15 +150,20 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
     [clearPending],
   )
 
-  // 描画のたびに最新の並びを控え、予約された移動を行う（追加・削除の state 更新が描画された直後）
+  // 描画のたびに最新の並びを控え、予約された移動を行う（追加・削除の state 更新が描画された直後）。
+  // 依存配列を持たないのは、消費側の state（行の一覧）が変わった描画を逃さないため。setMessage は予約が
+  // あるときに 1 回だけ呼び（呼ぶ前に予約を消す）、その再描画では予約が無いので連鎖しない。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => {
-    latest.current = { keys, fallback }
+    latestKeys.current = keys
     for (const key of Array.from(refCallbacks.current.keys())) {
       if (!keys.includes(key) && !elements.current.has(key)) refCallbacks.current.delete(key)
     }
     const job = pending.current
     if (!job) return
-    // 消す行がまだ描画に残っている（消費側が非同期で消す途中）なら、消えるまで待つ（上限は PENDING_LIMIT_MS）
+    // 追加した行がまだ描画に現れていない（消費側が非同期で足す途中）、または消す行がまだ残っている
+    // （非同期で消す途中）なら、現れる・消えるまで待つ（上限は PENDING_LIMIT_MS）
+    if (job.type === "add" && !elements.current.get(job.key)?.isConnected) return
     if (job.type === "remove" && keys.includes(job.key) && elements.current.get(job.key)?.isConnected) return
     clearPending()
     const rowFocus = (key: string | undefined) => {
@@ -158,7 +174,14 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
       focusFirstAvailable(rowFocus(job.key))
       return
     }
+    // 行が実際に消えてから読み上げる（非同期の削除が失敗したときに「削除しました」と言わない）
+    flip.current = !flip.current
+    setMessage(job.message + (flip.current ? "" : "\u200b"))
     if (!job.move) return
+    // 待っている間に利用者が別の場所へフォーカスを移したときは奪わない（消えた行の中なら、いまは body に落ちている）
+    const active = getActiveElement()
+    const doc = active?.ownerDocument
+    if (active && active !== doc?.body && active !== doc?.documentElement) return
     // 先頭を消した・最後の 1 件を消したとき（直前が無い）は fallback、それも駄目なら直後の行
     if (focusFirstAvailable(rowFocus(job.previous))) return
     if (focusFirstAvailable([resolveTarget(fallback)])) return
@@ -185,7 +208,7 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
 
   const focusAfterRemove = React.useCallback(
     (key: string, name?: string) => {
-      const currentKeys = latest.current.keys
+      const currentKeys = latestKeys.current
       const index = currentKeys.indexOf(key)
       const row = elements.current.get(key)
       const active = getActiveElement(row)
@@ -199,14 +222,12 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
         previous: index > 0 ? currentKeys[index - 1] : undefined,
         next: index >= 0 ? currentKeys[index + 1] : undefined,
         move,
+        message: removedMessage
+          ? removedMessage(name)
+          : name
+            ? formatKskLabel(labels.listItemRemoved, { name })
+            : labels.listItemRemovedUnnamed,
       })
-      const text = removedMessage
-        ? removedMessage(name)
-        : name
-          ? formatKskLabel(labels.listItemRemoved, { name })
-          : labels.listItemRemovedUnnamed
-      flip.current = !flip.current
-      setMessage(text + (flip.current ? "" : "\u200b"))
     },
     [labels, removedMessage, setPending],
   )

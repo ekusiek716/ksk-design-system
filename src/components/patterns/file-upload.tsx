@@ -160,10 +160,15 @@ function FileUpload({
           const issue = await checkImageDimensions(file, rule, { signal: controller.signal })
           if (issue) {
             const message = dimensionMessage(issue)
-            setError(candidates.length > 1 ? `${file.name}: ${message}` : message)
+            const { labels } = dimensionsRef.current
+            setError(
+              candidates.length > 1 ? formatKskLabel(labels.fileUploadImageItemError, { name: file.name, message }) : message,
+            )
             return
           }
         }
+        // 前提に頼らず、中断済みなら何も反映しない
+        if (controller.signal.aborted) return
         // 検査の間に一覧が変わっている（削除した）かもしれないので、最新の一覧で組み直す
         const latest = validate(incoming)
         if (latest) commitFiles(latest)
@@ -252,6 +257,13 @@ function FileUpload({
         onChange={onInputChange}
         disabled={disabled}
       />
+
+      {/* 検査中の読み上げ（画面には出ない）。領域は規則があるあいだ常に置き、中身だけ変える（後から現れる領域は読み上げられない） */}
+      {imageDimensions && (
+        <span role="status" className="sr-only">
+          {checking ? defaultLabels.fileUploadImageChecking : ""}
+        </span>
+      )}
 
       {/* Error */}
       {error && (

@@ -330,6 +330,8 @@ describe("KskLabelsProvider", () => {
       fileUploadImageMinWidth: "幅 {min}px 以上の画像を選んでください（この画像は {actual}px）",
       fileUploadImageMinHeight: "高さ {min}px 以上の画像を選んでください（この画像は {actual}px）",
       fileUploadImageAspectRatio: "縦横比が合いません。{ratio} に近い画像を選んでください（この画像は {actual}）",
+      fileUploadImageItemError: "{name}：{message}",
+      fileUploadImageChecking: "画像を確認しています",
     })
   })
 
@@ -551,6 +553,8 @@ describe("KskLabelsProvider", () => {
       fileUploadImageMinWidth: "Choose an image at least {min}px wide (this one is {actual}px)",
       fileUploadImageMinHeight: "Choose an image at least {min}px tall (this one is {actual}px)",
       fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (this one is {actual})",
+      fileUploadImageItemError: "{name}: {message}",
+      fileUploadImageChecking: "Checking images",
     })
   })
 

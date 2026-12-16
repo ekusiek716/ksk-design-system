@@ -54,8 +54,8 @@ class ImageReadError extends Error {
   }
 }
 
-const abortError = (signal?: AbortSignal): unknown =>
-  signal?.reason ?? new DOMException("The operation was aborted.", "AbortError")
+/** 中断の理由は呼び出し側が `abort(reason)` で何を渡しても、常に AbortError にそろえる（`isAbortError` で見分けられるように） */
+const abortError = (): DOMException => new DOMException("The operation was aborted.", "AbortError")
 
 /** 中断（AbortSignal）によるエラーか */
 function isAbortError(error: unknown): boolean {
@@ -73,7 +73,7 @@ function readImageDimensions(file: Blob, options: { signal?: AbortSignal } = {})
   const { signal } = options
   return new Promise<ImageSize>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(abortError(signal))
+      reject(abortError())
       return
     }
     if (typeof Image === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
@@ -95,7 +95,7 @@ function readImageDimensions(file: Blob, options: { signal?: AbortSignal } = {})
     function onAbort() {
       // 読み込み中の取得も止める
       img.src = ""
-      finish(() => reject(abortError(signal)))
+      finish(() => reject(abortError()))
     }
     img.onload = () =>
       finish(() => {

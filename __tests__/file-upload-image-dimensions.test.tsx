@@ -13,6 +13,7 @@ import { FileUpload, type FileUploadProps } from "../src/components/patterns/fil
 import { KskLabelsProvider } from "../src/components/ui/ksk-labels"
 import {
   created,
+  finishHung,
   installFakeImage,
   registerImage,
   resetFakeImage,
@@ -165,7 +166,7 @@ describe("FileUpload imageDimensions — 検査", () => {
     pick(input, [file("a.png"), file("b.png"), file("c.png")])
     await settle()
     expect(onUpload).not.toHaveBeenCalled()
-    expect(alertText()).toBe("b.png: 幅 1000px 以上の画像を選んでください（この画像は 100px）")
+    expect(alertText()).toBe("b.png：幅 1000px 以上の画像を選んでください（この画像は 100px）")
     expect(listed()).toEqual([])
   })
 
@@ -278,17 +279,38 @@ describe("FileUpload imageDimensions — 中断と URL の解放", () => {
     registerImage("b.png", 2000, 2000)
     registerImage("slow.png", "hang")
     const { input } = mount({ multiple: true, imageDimensions: { minWidth: 1000 } })
-    pick(input, [file("a.png")])
-    await settle()
-    pick(input, [file("b.png")])
+    pick(input, [file("a.png"), file("b.png")])
     await settle()
     expect(listed()).toEqual(["a.png", "b.png"])
-    // 削除ボタン（a.png）→ 一覧は b.png だけ。続けて選んだ画像は最新の一覧へ足される
+    // 時間のかかる画像を選ぶ（検査中）
+    pick(input, [file("slow.png")])
+    // 検査中に a.png を削除する。一覧は b.png だけ
     act(() => container.querySelector<HTMLButtonElement>("li button")!.click())
     expect(listed()).toEqual(["b.png"])
-    registerImage("c.png", 2000, 2000)
-    pick(input, [file("c.png")])
-    await settle()
-    expect(listed()).toEqual(["b.png", "c.png"])
+    // 検査が終わると、削除した後の一覧（b.png）に足される。古い一覧（a.png, b.png）に足して a.png を復活させない
+    await act(async () => {
+      finishHung("slow.png", 2000, 2000)
+      await tick()
+    })
+    expect(listed()).toEqual(["b.png", "slow.png"])
+  })
+
+  it("検査中だけ、読み上げ用の status に「画像を確認しています」が出る。規則が無ければ領域を足さない", async () => {
+    registerImage("slow.png", "hang")
+    const { input } = mount({ imageDimensions: { minWidth: 1 } })
+    const region = () => container.querySelector('[role="status"]')!
+    expect(region().textContent).toBe("")
+    pick(input, [file("slow.png")])
+    expect(region().textContent).toBe("画像を確認しています")
+    await act(async () => {
+      finishHung("slow.png", 100, 100)
+      await tick()
+    })
+    expect(region().textContent).toBe("")
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    mount()
+    expect(container.querySelector('[role="status"]')).toBeNull()
   })
 })

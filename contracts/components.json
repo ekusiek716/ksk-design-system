@@ -2397,7 +2397,7 @@
       ],
       "rules": [
         "画像専用なら ImageUploader を使う",
-        "imageDimensions（minWidth / minHeight / aspectRatio + aspectTolerance。既定 ±2%）は accept / maxSize の後に非同期で検査し、合わない画像・読めない画像は 1 枚も受け付けずにエラーを出す。検査中は aria-busy。次の選択・アンマウントで検査を中断し、検査のために作った objectURL は必ず解放する。文言は KskLabels の fileUploadImage* か imageDimensionsLabel"
+        "imageDimensions（minWidth / minHeight / aspectRatio + aspectTolerance。既定 ±2%）は accept / maxSize の後に非同期で検査し、合わない画像・読めない画像は 1 枚も受け付けずにエラーを出す。検査中は aria-busy と画面に出ない role=\"status\"（fileUploadImageChecking）。次の選択・アンマウントで検査を中断し、検査のために作った objectURL は必ず解放する。文言は KskLabels の fileUploadImage*（エラー文は imageDimensionsLabel でも差し替え）"
       ]
     },
     {

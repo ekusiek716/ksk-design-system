@@ -15,6 +15,9 @@ export const revoked: string[] = []
 /** src に代入された値の履歴（中断で "" が入るのを見る） */
 export const srcAssignments: string[] = []
 
+/** "hang" の画像のうち、まだ読み込みが終わっていないもの（名前 → 終わらせる関数）。`finishHung` で後から成功させる */
+const hung = new Map<string, () => void>()
+
 export function registerImage(name: string, widthOrMode: number | "error" | "hang", height?: number) {
   behaviors.set(name, typeof widthOrMode === "number" ? { width: widthOrMode, height: height ?? widthOrMode } : widthOrMode)
 }
@@ -33,7 +36,18 @@ class FakeImage {
     srcAssignments.push(value)
     if (!value) return
     const behavior = behaviors.get(urlToName.get(value) ?? "") ?? "error"
-    if (behavior === "hang") return
+    if (behavior === "hang") {
+      const name = urlToName.get(value) ?? ""
+      hung.set(name, () => {
+        if (this.current !== value) return
+        const size = behaviors.get(`${name}#done`)
+        const { width, height } = size && size !== "error" && size !== "hang" ? size : { width: 1, height: 1 }
+        this.naturalWidth = width
+        this.naturalHeight = height
+        this.onload?.()
+      })
+      return
+    }
     setTimeout(() => {
       if (this.current !== value) return
       if (behavior === "error") {
@@ -66,7 +80,15 @@ export function installFakeImage() {
   }) as typeof URL.revokeObjectURL
 }
 
+/** "hang" にしていた画像の読み込みを、指定の寸法で成功として終わらせる */
+export function finishHung(name: string, width: number, height: number) {
+  behaviors.set(`${name}#done`, { width, height })
+  hung.get(name)?.()
+  hung.delete(name)
+}
+
 export function resetFakeImage() {
+  hung.clear()
   behaviors.clear()
   urlToName.clear()
   created.length = 0
