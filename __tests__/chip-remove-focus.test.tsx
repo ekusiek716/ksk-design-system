@@ -191,6 +191,23 @@ describe("× で消した Chip の後のフォーカス", () => {
   })
 })
 
+describe("フォーカスできない候補（hidden・display:none の Chip）", () => {
+  it("次の Chip が表示されていなければ、フォーカスが実際に乗る次の候補（その先の Chip）へ移す", async () => {
+    mount(<Tags initial={[{ id: "a" }, { id: "b" }, { id: "c" }]} />)
+    // b は表示されていない想定（フォーカスしても移らない）。jsdom は描画を持たないので focus を無効化して再現する
+    body("b").focus = () => {}
+    await pressRemoveViaKeyboard("a")
+    expect(document.activeElement).toBe(body("c"))
+  })
+
+  it("すべての Chip がフォーカスできないときは、親が指定した場所へ移す", async () => {
+    mount(<Tags initial={[{ id: "a" }, { id: "b" }]} />)
+    body("b").focus = () => {}
+    await pressRemoveViaKeyboard("a")
+    expect(document.activeElement).toBe(input())
+  })
+})
+
 describe("iframe の中に描いた Chip", () => {
   it("iframe の document の body へ落ちたフォーカスも「失われた」と判定して次の Chip へ移す", async () => {
     const frame = document.createElement("iframe")

@@ -81,13 +81,21 @@ export function prepareChipRemoveFocus(
     const doc = chip.ownerDocument
     const active = getActiveElement(chip)
     if (active && active !== doc.body && active !== doc.documentElement) return true
-    const target =
-      (chip.isConnected ? chipBody(chip) : null) ??
-      next.map(chipBody).find(Boolean) ??
-      prev.map(chipBody).find(Boolean) ??
-      [resolveFallback(fallback)].find((el): el is HTMLElement => !!el && isFocusableTarget(el)) ??
-      null
-    target?.focus()
+    // hidden・display:none の先は focus() しても移らないので、実際にフォーカスが乗るまで次の候補を試す
+    const candidates = [
+      chip.isConnected ? chipBody(chip) : null,
+      ...next.map(chipBody),
+      ...prev.map(chipBody),
+      (() => {
+        const el = resolveFallback(fallback)
+        return el && isFocusableTarget(el) ? el : null
+      })(),
+    ]
+    for (const target of candidates) {
+      if (!target) continue
+      target.focus()
+      if (getActiveElement(target) === target) break
+    }
     return true
   }
 
