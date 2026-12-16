@@ -1098,7 +1098,7 @@
       "path": "src/components/ui/alert-dialog.tsx",
       "description": "「アクションを止める」割り込み確認の基盤(role=alertdialog)。破壊的アクションの二段階確認に使用。中央表示・オーバーレイ外クリックでは閉じない（明示的に選ばせる）。開く瞬間に既存Popoverを閉じ、AlertDialog内で後から開くPopoverは専用z-indexで前面に表示する。タスク面の中央モーダルは Dialog を使う。Sheet / Dialog と同じ open 順スタックに参加し、基底は --Z-Alert-* のまま段数ぶんを加算するため、アラートは常に通常モーダルより上・アラート同士は開いた順に前面へ来る（zIndex prop で上書き可能）。",
       "props": {
-        "restoreFocusOnClose": "boolean (既定 true) — Triggerなしのcontrolled利用を含め、閉じると開く前の要素へ戻す。onCloseAutoFocusのpreventDefaultで上書き可能"
+        "AlertDialogContent.restoreFocusOnClose": "boolean (既定 true) — Triggerなしのcontrolled利用を含め、閉じると開く前の要素へ戻す。onCloseAutoFocusのpreventDefaultで上書き可能"
       },
       "variants": [
         "default",

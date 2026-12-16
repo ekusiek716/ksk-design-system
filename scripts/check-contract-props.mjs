@@ -26,6 +26,7 @@ const args = new Set(process.argv.slice(2))
 
 const result = compareContractProps(loadContractEntries(root), resolveExportedProps(root))
 const missingUndocumented = result.missing.filter((m) => !m.inText)
+const nativeOnly = (items) => items.filter((m) => m.platforms.length === 1 && m.platforms[0] === "native")
 const group = (items, pick) => {
   const by = new Map()
   for (const item of items) { if (!by.has(item.entry)) by.set(item.entry, []); by.get(item.entry).push(pick(item)) }
@@ -44,8 +45,9 @@ if (args.has("--report")) {
   console.log(`- 照合できないキー: 入れ子・関数の引数 ${result.nestedKeys.length} 件・読み取れない書式 ${result.unparsedKeys.length} 件\n`)
   console.log(`## stale: 契約にあるが型に無い（${result.stale.length} 件）\n`)
   for (const [entry, props] of group(result.stale, (i) => i.prop)) console.log(`- ${entry}: ${props.join(", ")}`)
-  console.log(`\n## missing: 型にあるが契約の props 欄に無い（${result.missing.length} 件。うち文章にも出てこない ${missingUndocumented.length} 件）\n`)
-  for (const [entry, props] of group(missingUndocumented, (i) => i.prop)) console.log(`- ${entry}: ${props.join(", ")}`)
+  console.log(`\n## missing: 型にあるが契約の props 欄に無い（${result.missing.length} 件。うち文章にも出てこない ${missingUndocumented.length} 件・その中で native にしか無いもの ${nativeOnly(missingUndocumented).length} 件）\n`)
+  console.log("（末尾の `[native]` は native にしか無い props。web と native が別物の部品では、契約の書き分けの確認が要る）\n")
+  for (const [entry, props] of group(missingUndocumented, (i) => i.platforms.length === 1 && i.platforms[0] === "native" ? `${i.prop}[native]` : i.prop)) console.log(`- ${entry}: ${props.join(", ")}`)
   if (result.unparsedKeys.length) console.log(`\n## 読み取れない書式のキー\n\n${result.unparsedKeys.map((k) => `- ${k}`).join("\n")}`)
   process.exit(0)
 }
@@ -53,5 +55,5 @@ if (args.has("--report")) {
 const shown = result.stale.slice(0, 20)
 for (const [entry, props] of group(shown, (i) => i.prop)) console.warn(`⚠ 契約の props が型に無い: ${entry} の ${props.join(", ")}（${CONTRACT_PATH}）`)
 if (result.stale.length > shown.length) console.warn(`⚠ ほか ${result.stale.length - shown.length} 件（--report で全件）`)
-console.log(`契約の props と型の照合（警告のみ）: 照合 ${result.checked} 部品 / 契約にあるが型に無い ${result.stale.length} 件 / 型にあるが契約に書き漏れ ${missingUndocumented.length} 件（文章には出てくるもの ${result.missing.length - missingUndocumented.length} 件を除く）— 詳細は npm run lint:contract-props -- --report`)
+console.log(`契約の props と型の照合（警告のみ）: 照合 ${result.checked} 部品 / 契約にあるが型に無い ${result.stale.length} 件 / 型にあるが契約に書き漏れ ${missingUndocumented.length} 件（うち native にしか無い ${nativeOnly(missingUndocumented).length} 件。文章には出てくるもの ${result.missing.length - missingUndocumented.length} 件は除く）— 詳細は npm run lint:contract-props -- --report`)
 if (args.has("--strict") && result.stale.length > 0) process.exit(1)

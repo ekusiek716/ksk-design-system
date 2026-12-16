@@ -44,6 +44,16 @@ export type LinkProps = { href: string; asChild?: false } | { href?: undefined; 
 export function Link(props: LinkProps): null { void props; return null }
 export function Overlay(props: { open: boolean; onClose: () => void }): null { void props; return null }
 export function OverlayTitle(props: { titleLabel?: string }): null { void props; return null }
+// forwardRef / memo が返す「呼び出しシグネチャを持つ値」と、ジェネリクス・複数シグネチャ
+export const Fancy: { (props: { fancy: boolean }): null; (props: { fancyAlt: string }): null; displayName?: string } = Object.assign((props: { fancy: boolean }) => { void props; return null }, { displayName: "Fancy" }) as never
+export const Picker: { <T>(props: { item: T; onPick?: (value: T) => void }): null } = ((props: { item: unknown }) => { void props; return null }) as never
+// 小文字始まり（関数・hook）は部品ではないので props の対象にしない
+export function toast(options: { duration?: number }): void { void options }
+`,
+  )
+  writeFileSync(
+    join(root, "native-index.ts"),
+    `export function Widget(props: { label: string; testID?: string }): null { void props; return null }
 `,
   )
 })
@@ -111,9 +121,33 @@ describe("compareContractProps", () => {
     const missing = compareContractProps([entry], exported()).missing.sort((a: { prop: string }, b: { prop: string }) => a.prop.localeCompare(b.prop))
     // id / title は外部由来・debugHandle は @internal・size は sizes 欄が説明済み
     expect(missing).toEqual([
-      { entry: "Widget", prop: "disabled", inText: true },
-      { entry: "Widget", prop: "label", inText: false },
+      { entry: "Widget", prop: "disabled", inText: true, platforms: ["web"] },
+      { entry: "Widget", prop: "label", inText: false, platforms: ["web"] },
     ])
+  })
+
+  it("forwardRef / memo 型の値・複数シグネチャ・ジェネリクスも props を引く。小文字始まりの関数は対象にしない", () => {
+    const all = exported()
+    expect([...all.get("Fancy")!.keys()].sort()).toEqual(["fancy", "fancyAlt"])
+    expect([...all.get("Picker")!.keys()].sort()).toEqual(["item", "onPick"])
+    expect(all.has("toast")).toBe(false)
+  })
+
+  it("持ち主が公開 export でないときは、部品全体で確かめる", () => {
+    const entry = { name: "Widget", props: { "Ghost.label": "ok（Widget にある）", "Ghost.zzz": "ng" } }
+    expect(compareContractProps([entry], exported()).stale).toEqual([{ entry: "Widget", prop: "Ghost.zzz" }])
+  })
+
+  it("web と native の両方に出る部品は和集合で照合し、missing に platform を残す", () => {
+    const both = resolveExportedProps(root, [
+      { platform: "web", index: "index.ts", tsconfig: "tsconfig.json" },
+      { platform: "native", index: "native-index.ts", tsconfig: "tsconfig.json" },
+    ])
+    const widget = both.get("Widget")!
+    expect([...widget.get("testID")!.platforms]).toEqual(["native"])
+    expect([...widget.get("label")!.platforms].sort()).toEqual(["native", "web"])
+    const missing = compareContractProps([{ name: "Widget", props: { tone: "x" } }], both).missing.filter((m: { prop: string }) => m.prop === "testID")
+    expect(missing).toEqual([{ entry: "Widget", prop: "testID", inText: false, platforms: ["native"] }])
   })
 
   it("props 欄の無い部品は対象外・型を引けない部品は unresolved に出す", () => {
@@ -127,7 +161,11 @@ describe("実物の契約（contracts/components.json）", () => {
     const result = compareContractProps(loadContractEntries(join(__dirname, "..")), resolveExportedProps(join(__dirname, "..")))
     expect(result.unresolved).toEqual([])
     expect(result.checked).toBeGreaterThan(40)
-    // 解決の仕組みが壊れて全件ずれる／1 件も見つからない、の両極端を止める（件数そのものは固定しない）
-    expect(result.stale.length).toBeLessThan(result.checked)
+    // 型の解決が壊れていないこと: Button の props（契約に書いてある loading・asChild）が実際に引けて、
+    // Button・Input の契約が stale になっていない（件数そのものは固定しない。ずれは警告で追う）
+    const button = resolveExportedProps(join(__dirname, ".."), undefined).get("Button")!
+    expect(button.has("loading")).toBe(true)
+    expect(button.has("asChild")).toBe(true)
+    expect(result.stale.filter((s: { entry: string }) => s.entry === "Button" || s.entry === "Input")).toEqual([])
   }, 60_000)
 })

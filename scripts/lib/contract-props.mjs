@@ -92,6 +92,8 @@ function exportedPropTypes(checker, source) {
     const resolved = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp
     const decl = resolved.valueDeclaration ?? resolved.declarations?.[0]
     if (!decl || !(resolved.flags & ts.SymbolFlags.Value)) continue
+    // 部品は大文字始まり。`toast()` や `useToast()` の引数は部品の props ではない
+    if (!/^[A-Z]/.test(exp.getName())) continue
     const type = checker.getTypeOfSymbolAtLocation(resolved, decl)
     const signatures = [...type.getCallSignatures(), ...type.getConstructSignatures()]
     const propTypes = []
@@ -151,7 +153,7 @@ const wordsIn = (entry) => {
 /**
  * 契約の props 欄を実際の型と照合する。`props` を持つエントリだけが対象。
  * @returns {{ checked: number, skippedNoProps: number, unresolved: string[], unparsedKeys: string[], nestedKeys: string[],
- *             stale: Array<{ entry: string, prop: string }>, missing: Array<{ entry: string, prop: string, inText: boolean }> }}
+ *             stale: Array<{ entry: string, prop: string }>, missing: Array<{ entry: string, prop: string, inText: boolean, platforms: string[] }> }}
  */
 export function compareContractProps(entries, exported) {
   const out = { checked: 0, skippedNoProps: 0, unresolved: [], unparsedKeys: [], nestedKeys: [], stale: [], missing: [] }
@@ -164,7 +166,8 @@ export function compareContractProps(entries, exported) {
     for (const n of names) {
       for (const [prop, info] of exported.get(n)) {
         const prev = actual.get(prop)
-        if (prev) { prev.own ||= info.own; prev.internal &&= info.internal } else actual.set(prop, { ...info })
+        if (prev) { prev.own ||= info.own; prev.internal &&= info.internal; for (const platform of info.platforms) prev.platforms.add(platform) }
+        else actual.set(prop, { ...info, platforms: new Set(info.platforms) })
       }
     }
     const documented = new Set()
@@ -185,7 +188,7 @@ export function compareContractProps(entries, exported) {
     for (const [prop, info] of actual) {
       if (!info.own || info.internal || documented.has(prop) || covered.has(prop)) continue
       if (/^(aria-|data-)/.test(prop)) continue
-      out.missing.push({ entry: entry.name, prop, inText: words.has(prop) })
+      out.missing.push({ entry: entry.name, prop, inText: words.has(prop), platforms: [...info.platforms].sort() })
     }
   }
   return out
