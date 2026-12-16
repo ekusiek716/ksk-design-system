@@ -18,6 +18,7 @@
 //   npx ksk-design-system demo [dir]    # DS リポを clone + setup（お試し用）
 //   npx ksk-ds lint src                 # contracts/rules.json に基づき consumer UI を検査
 //   npx ksk-ds check-duplicates src     # DS と同名のローカル実装を検査
+//   npx ksk-ds doctor [dir]             # 導入のしかたを診断（読むだけ）
 //   npx ksk-ds report-ignores <dir...>  # lint の理由付き ignore を複数リポ横断で集計
 //   npx ksk-ds codemod <name> ./src     # scripts/codemod/<name>.mjs を実行
 //   npx ksk-ds theme "#0EA5E9"          # ブランド色 1 色から Brand ランプを生成・検査
@@ -69,6 +70,8 @@ if (cmd === "help" || cmd === "--help" || cmd === "-h") {
   npx ksk-ds lint src                 DS-first ルール違反を検査
   npx ksk-ds lint src --format json   CI 向け JSON 出力
   npx ksk-ds lint --changed           Git 差分のみ検査（未追跡も対象。path 指定でその配下に絞る）
+  npx ksk-ds doctor [DIR]             導入のしかた（版・CSS の読み込み・@layer 等）を診断（read-only）
+  npx ksk-ds doctor --format json     CI 向け JSON 出力（--strict で warning も exit 1）
   npx ksk-ds check-migration ./src    非推奨 API の残存を検査（read-only）
   npx ksk-ds check-migration ./src --format=json  CI 向け JSON 出力
   npx ksk-ds check-duplicates [DIR]    DS と同名のローカル実装を検査
@@ -114,6 +117,11 @@ if (cmd === "check-migration") {
   }
   const status = mod.runCheckMigrationCli(args.slice(1), { cwd: process.cwd(), pkgRoot })
   await exitWith(status)
+}
+
+if (cmd === "doctor") {
+  const { runDoctorCli } = await import("./doctor.js")
+  await exitWith(runDoctorCli(args.slice(1), { cwd: process.cwd(), pkgRoot }))
 }
 
 if (cmd === "report-ignores") {

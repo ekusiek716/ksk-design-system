@@ -1,0 +1,684 @@
+{
+  "_doc": "読みやすさ（アクセシビリティ）の保証の共通の言葉。components.json の accessibility（自由文）とは別に、部品が「何を保証するか」を vocabulary の語で書き、語ごとに守っているテストを verifiedBy に持つ。語彙に無い主張・検証の無い主張・存在しないテストを指す主張は scripts/check-a11y-guarantees.mjs（npm run check）が落とす。まだ語彙で書いていない部品は pending に期限なしで載せる（components.json の全部品が components か pending のどちらか一方に必ず入る）。",
+  "verificationKinds": {
+    "unit": {
+      "label": "単体テスト（jsdom）",
+      "runner": "npm test（vitest.config.ts）",
+      "files": "__tests__/**/*.test.{ts,tsx}（__tests__/browser/ を除く）",
+      "ref": "file + test（it / test / describe のタイトルの一部）"
+    },
+    "browser": {
+      "label": "ブラウザテスト（Chromium の実描画）",
+      "runner": "npm run test:forced-colors（vitest.forced-colors.config.ts）",
+      "files": "__tests__/browser/**/*.test.tsx",
+      "ref": "file + test"
+    },
+    "interaction": {
+      "label": "Storybook の play 関数",
+      "runner": "npm run test:interaction（vitest.storybook.config.ts）",
+      "files": "src/**/*.stories.tsx の tags に \"interaction\" を持つストーリー",
+      "ref": "file + story（export 名）"
+    },
+    "axe": {
+      "label": "axe-core（Storybook の全ストーリー）",
+      "runner": "npm run test:a11y（vitest.a11y.config.ts）",
+      "files": "src/**/*.stories.tsx",
+      "ref": "file（そのファイルの全ストーリーが対象）"
+    }
+  },
+  "vocabulary": {
+    "accessible-name": {
+      "label": "読み上げ名がある",
+      "description": "アイコンだけ・処理中でも、スクリーンリーダーが読む名前（アクセシブルネーム）を持つ",
+      "methods": [
+        "unit",
+        "interaction",
+        "axe"
+      ]
+    },
+    "role-semantics": {
+      "label": "正しい役割で読み上げる",
+      "description": "button / combobox / listbox / tab / dialog など、操作に合った role・要素で出す",
+      "methods": [
+        "unit",
+        "interaction",
+        "axe"
+      ]
+    },
+    "state-exposed": {
+      "label": "状態を伝える",
+      "description": "選択中・展開・処理中・無効などの状態を aria-* で伝える（見た目だけで済ませない）",
+      "methods": [
+        "unit",
+        "interaction"
+      ]
+    },
+    "description-linked": {
+      "label": "説明・エラーを結ぶ",
+      "description": "説明文・エラー文を aria-describedby 等で本体に結び、読み上げで一緒に聞こえる",
+      "methods": [
+        "unit",
+        "interaction"
+      ]
+    },
+    "keyboard-operable": {
+      "label": "キーボードで全操作できる",
+      "description": "マウスなしで、開く・選ぶ・切り替える・確定するまでできる（矢印キー・Enter・Space）",
+      "methods": [
+        "unit",
+        "interaction",
+        "browser"
+      ]
+    },
+    "focus-visible": {
+      "label": "フォーカスが見える",
+      "description": "キーボードフォーカスのリングが実際に描かれる（計算後のスタイルで確認）",
+      "methods": [
+        "interaction",
+        "browser"
+      ]
+    },
+    "focus-return": {
+      "label": "フォーカスが戻る",
+      "description": "閉じた・消した後に、開いたボタンや次の項目へフォーカスを戻す（body へ落とさない）",
+      "methods": [
+        "unit",
+        "interaction",
+        "browser"
+      ]
+    },
+    "modal-isolation": {
+      "label": "背面を切り離す",
+      "description": "開いている間、背面を読み上げ・操作の対象から外す（aria-modal）",
+      "methods": [
+        "unit",
+        "interaction"
+      ]
+    },
+    "escape-dismiss": {
+      "label": "Esc で閉じる",
+      "description": "Esc で閉じる。日本語入力の変換中の Esc では閉じない",
+      "methods": [
+        "unit",
+        "interaction"
+      ]
+    },
+    "forced-colors": {
+      "label": "強制カラーで見分けられる",
+      "description": "Windows のハイコントラスト等（forced-colors: active）でも、選択中・フォーカスが見分けられる",
+      "methods": [
+        "browser"
+      ]
+    },
+    "touch-target": {
+      "label": "押せる範囲が 44px 以上",
+      "description": "見た目が小さくても、当たり判定は縦横 44px 以上で、隣と重ならない",
+      "methods": [
+        "interaction",
+        "browser"
+      ]
+    },
+    "live-announcement": {
+      "label": "変化を知らせる",
+      "description": "表示した通知を live region（role=status / alert）で読み上げる",
+      "methods": [
+        "unit",
+        "interaction"
+      ]
+    },
+    "pause-on-interaction": {
+      "label": "操作中は止まる",
+      "description": "自動で消える・動くものは、ポインタが乗っている間・キーボードフォーカス中は止まる",
+      "methods": [
+        "unit",
+        "browser"
+      ]
+    },
+    "reduced-motion": {
+      "label": "動きを減らす設定に従う",
+      "description": "OS の「視差効果を減らす / アニメーションを減らす」設定で、動きを止めるか弱める",
+      "methods": [
+        "unit",
+        "browser",
+        "interaction"
+      ]
+    },
+    "axe-clean": {
+      "label": "axe の違反なし",
+      "description": "Storybook のそのファイルの全ストーリーで axe-core（色のコントラストを含む）の違反が無い",
+      "methods": [
+        "axe"
+      ]
+    }
+  },
+  "components": {
+    "Button": {
+      "accessible-name": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/button-loading.test.tsx",
+            "test": "ラベルは透明にして残し、スピナーは aria-hidden で重ねる（アクセシブルネームはラベル）"
+          }
+        ]
+      },
+      "state-exposed": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/button-loading.test.tsx",
+            "test": "loading 中は aria-busy / aria-disabled を持ち、disabled 属性は付けない"
+          }
+        ]
+      },
+      "focus-visible": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/button.stories.tsx",
+            "story": "FocusRingIsVisible"
+          }
+        ]
+      },
+      "forced-colors": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/button-forced-colors.test.tsx",
+            "test": "Button は forced-colors 時、キーボードフォーカスで outline が none でなくなる"
+          }
+        ]
+      },
+      "touch-target": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/button.stories.tsx",
+            "story": "TouchTargetsDoNotOverlap"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/button.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Dialog": {
+      "focus-return": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/focus-issues-oct15.test.tsx",
+            "test": "%s: reopening from row B returns focus to row B"
+          }
+        ]
+      },
+      "modal-isolation": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/modal-aria-modal.test.tsx",
+            "test": "modal な Dialog / Sheet / AlertDialog の content に aria-modal=true が出る"
+          }
+        ]
+      },
+      "escape-dismiss": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/ime-escape-guard.test.tsx",
+            "test": "%s: still closes on a plain Escape"
+          },
+          {
+            "kind": "unit",
+            "file": "__tests__/ime-escape-guard.test.tsx",
+            "test": "%s: stays open on Escape with isComposing"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/dialog.stories.tsx"
+          }
+        ]
+      }
+    },
+    "AlertDialog": {
+      "focus-return": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/focus-issues-oct15.test.tsx",
+            "test": "focuses Cancel and restores the opener without an AlertDialogTrigger"
+          }
+        ]
+      },
+      "modal-isolation": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/modal-aria-modal.test.tsx",
+            "test": "modal な Dialog / Sheet / AlertDialog の content に aria-modal=true が出る"
+          }
+        ]
+      },
+      "escape-dismiss": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/alert-dialog.stories.tsx",
+            "story": "CancelClosesWithoutAction"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/alert-dialog.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Sheet": {
+      "focus-return": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/focus-issues-oct15.test.tsx",
+            "test": "sheet: removing only SheetContent while open returns focus to the opener"
+          },
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/sheet.stories.tsx",
+            "story": "TitleAutoFocusAppearance"
+          }
+        ]
+      },
+      "modal-isolation": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/modal-aria-modal.test.tsx",
+            "test": "modal な Dialog / Sheet / AlertDialog の content に aria-modal=true が出る"
+          }
+        ]
+      },
+      "escape-dismiss": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/sheet.stories.tsx",
+            "story": "TitleAutoFocusAppearance"
+          },
+          {
+            "kind": "unit",
+            "file": "__tests__/ime-escape-guard.test.tsx",
+            "test": "%s: still closes on a plain Escape"
+          }
+        ]
+      },
+      "description-linked": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/sheet-description.test.tsx",
+            "test": "Radix管理IDで説明文へ接続し、警告を出さない"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/sheet.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Select": {
+      "keyboard-operable": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/select.stories.tsx",
+            "story": "SelectsWithKeyboard"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/select.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Tabs": {
+      "keyboard-operable": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/tabs.stories.tsx",
+            "story": "SwitchesByClickAndArrowKeys"
+          }
+        ]
+      },
+      "focus-visible": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/tabs-forced-colors.test.tsx",
+            "test": "tabpanel のキーボードフォーカスは通常表示でリングを持つ (#659)"
+          }
+        ]
+      },
+      "forced-colors": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/tabs-forced-colors.test.tsx",
+            "test": "forced-colors では選択中だけ背景・文字色が変わる"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/tabs.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Toast": {
+      "live-announcement": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/toast.stories.tsx",
+            "story": "AnnouncesViaLiveRegion"
+          }
+        ]
+      },
+      "pause-on-interaction": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/toast-pause.test.tsx",
+            "test": "ポインタが乗っている間は消えず、離れると残り時間から再開する"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/toast-pause.test.tsx",
+            "test": "Tab で action にフォーカスしている間は消えない"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/toast.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Checkbox": {
+      "forced-colors": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/selected-forced-colors.test.tsx",
+            "test": "forced-colors: ✓ は選択中だけ見え、✓ の色は箱の背景と違う（indeterminate も同じ）"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/checkbox.stories.tsx"
+          }
+        ]
+      }
+    },
+    "Combobox": {
+      "role-semantics": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/combobox-filter-keyboard-name.test.tsx",
+            "test": "検索欄は role=combobox で listbox を aria-controls で指す"
+          }
+        ]
+      },
+      "keyboard-operable": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/combobox-filter-keyboard-name.test.tsx",
+            "test": "ArrowDown / ArrowUp で移動し、disabled の候補は飛ばす"
+          },
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/combobox.stories.tsx",
+            "story": "KeyboardSelect"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/combobox.stories.tsx"
+          }
+        ]
+      }
+    },
+    "DropdownMenu": {
+      "keyboard-operable": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/dropdown-menu.stories.tsx",
+            "story": "NavigatesWithKeyboard"
+          }
+        ]
+      },
+      "escape-dismiss": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/dropdown-menu.stories.tsx",
+            "story": "NavigatesWithKeyboard"
+          }
+        ]
+      },
+      "focus-return": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/ui/dropdown-menu.stories.tsx",
+            "story": "NavigatesWithKeyboard"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/ui/dropdown-menu.stories.tsx"
+          }
+        ]
+      }
+    }
+  },
+  "pending": {
+    "reason": "まだ保証を語彙で書いていない部品（2026-12-17 の導入時点）。期限は設けない。語彙で書いたら components へ移し、ここから消す（両方に載せると検査で落ちる）。",
+    "expires": null,
+    "names": [
+      "Input",
+      "CommitInput",
+      "CommitTextarea",
+      "CommitAutoGrowTextarea",
+      "Calendar",
+      "DatePicker",
+      "DateTimePicker",
+      "DateField",
+      "Textarea",
+      "Label",
+      "RadioGroup",
+      "Switch",
+      "Card",
+      "Badge",
+      "Avatar",
+      "Popover",
+      "PortalContainerProvider",
+      "KskLabelsProvider",
+      "Tooltip",
+      "Accordion",
+      "Separator",
+      "Progress",
+      "ScrollArea",
+      "Pagination",
+      "Breadcrumb",
+      "Skeleton",
+      "ResponsiveDialog",
+      "ProgressRing",
+      "NumberInput",
+      "CodeInput",
+      "PillToggle",
+      "StarRating",
+      "NavigationBar",
+      "CoachMark",
+      "CountdownTimer",
+      "ImageGallery",
+      "SocialIcon",
+      "SocialLoginButton",
+      "SubNav",
+      "SectionNav",
+      "IconBadge",
+      "Alert",
+      "Spinner",
+      "Slider",
+      "CheckboxCard",
+      "CheckboxGroup",
+      "CheckboxField",
+      "HoverCard",
+      "Collapsible",
+      "Form",
+      "DropdownFilter",
+      "MultiSelect",
+      "SyncStatusBadge",
+      "StatusActionBadge",
+      "TimePicker",
+      "AutoGrowTextarea",
+      "ErrorBoundary",
+      "SkipLink",
+      "Container",
+      "Section",
+      "SemanticIcon",
+      "EmojiIcon",
+      "Highlight",
+      "Banner",
+      "EmptyState",
+      "ErrorState",
+      "Prose",
+      "DocumentPage",
+      "SectionHeader",
+      "StatCard",
+      "ListItem",
+      "SearchBar",
+      "Chip",
+      "Tag",
+      "NotificationBadge",
+      "ProgressSteps",
+      "FormField",
+      "FieldSet",
+      "AppHeader",
+      "TagInput",
+      "SwipeRow",
+      "ConfirmDialog",
+      "Celebration",
+      "BottomSheetForm",
+      "DetailSheetScaffold",
+      "KeyboardAwareSheetFooter",
+      "MobileFloatingActionButton",
+      "MobileAppHeader",
+      "ChipSelector",
+      "CollapsibleChipField",
+      "ChipFilterBar",
+      "CelebrationDialog",
+      "CountdownHero",
+      "StickyActionBar",
+      "CategoryNav",
+      "CategoryScroll",
+      "BannerCarousel",
+      "ContentCarousel",
+      "Footer",
+      "MenuDrawer",
+      "ShareButtons",
+      "MediaActionCluster",
+      "Screen",
+      "PhotoHero",
+      "FileUpload",
+      "ReviewOverlay",
+      "SimplePagination",
+      "CoachMarkOverlay",
+      "PromptCoordinatorProvider/AutoPrompt",
+      "CookieConsent",
+      "ListSkeleton / GridSkeleton",
+      "FilterChip",
+      "FilterPill",
+      "ImageOverlayAction",
+      "ThumbnailCard",
+      "PresenceIndicator",
+      "BottomSheetFrame",
+      "ResponsiveOverlayFrame",
+      "SideDrawerFrame",
+      "SettingsSection / SettingsListRow",
+      "MobileAppShell",
+      "SidebarNav",
+      "CompactFilePicker / ImageAttachmentPicker",
+      "QuickActionGrid / ActionTile",
+      "AddTile",
+      "CodeDisplay",
+      "FeatureComparisonTable",
+      "MonthCalendar",
+      "AgendaList",
+      "KanbanColumn",
+      "SelectableTile",
+      "ProductCard",
+      "ProductCarousel",
+      "PriceDisplay",
+      "RatingDisplay",
+      "QuantitySelector",
+      "OrderSummary",
+      "ImageCarousel",
+      "BottomTabBar",
+      "MobileTabBar",
+      "FilterBar",
+      "ReviewCard",
+      "ReviewSummary",
+      "DataTable",
+      "KebabMenu",
+      "BulkActions",
+      "StatusTabs",
+      "SearchPanel",
+      "ImageUploader",
+      "NotificationList",
+      "ChartControls",
+      "AdminShell",
+      "AppShell",
+      "MarketingShell"
+    ]
+  }
+}
