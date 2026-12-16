@@ -17,6 +17,9 @@
  *   生の rgba/#hex の 3 種。前 2 つを解決し、テーマ×モードごとに resolved な値にする。
  * - categorical / brandExternal はテーマ・モード非依存の固定値なので scales 側に 1 度だけ出す。
  * - typography は RN 仕様に変換（lineHeight は絶対px、letterSpacing は em→px、weight は文字列）。
+ * - motion（動きの時間・イージング）と zIndex（重なり順）は CSS が正本（src/styles/motion.css /
+ *   z-index.css の :root）。tokens.json に二重定義せず、正規表現で読んで scales.motion / scales.zIndex に出す。
+ *   Web と native で値がずれないよう、読めない・必須の名前が無いときは throw する（fail-loud）。
  * - 黙って壊れた出力を出さない: 解決できない var を踏んだら throw（fail-loud）。
  *
  * Usage:
@@ -248,6 +251,86 @@ function convertCategorical(src) {
   return out;
 }
 
+/* ---------- motion / zIndex（CSS が正本） ---------- */
+
+/** CSS のコメントを落とす（コメント内の説明文にある `--Z-Modal` 等を宣言と誤認しない） */
+function stripCssComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/** `Sheet-Enter` / `SkipLink` → `sheetEnter` / `skipLink` */
+function camelFromCssName(name) {
+  return name
+    .split('-')
+    .map((part, i) => (i === 0 ? part[0].toLowerCase() : part[0].toUpperCase()) + part.slice(1))
+    .join('');
+}
+
+function assertRequiredKeys(group, actual, required) {
+  const missing = required.filter((key) => !(key in actual));
+  if (missing.length > 0) {
+    throw new Error(`${group}: CSS から読めない必須トークンがあります: ${missing.join(', ')}`);
+  }
+}
+
+const REQUIRED_MOTION_DURATIONS = ['fast', 'base', 'slow', 'slower', 'sheetEnter', 'sheetSettle', 'ring'];
+const REQUIRED_MOTION_EASINGS = ['standard', 'emphasized', 'accelerate', 'decelerate', 'bounce'];
+
+/**
+ * src/styles/motion.css の :root（prefers-reduced-motion の再定義より前）から
+ * duration（ms の数値）と easing（cubic-bezier の 4 つ組）を読む。
+ * 旧名の alias（--Motion-Easing-Snappy 等。`var(...)` で別名を指す）は実カーブではないので出さない。
+ */
+function convertMotion(cssPath) {
+  const css = stripCssComments(readFileSync(cssPath, 'utf8'));
+  const mediaAt = css.indexOf('@media');
+  const root = mediaAt === -1 ? css : css.slice(0, mediaAt);
+  const duration = {};
+  for (const m of root.matchAll(/--Motion-Duration-([A-Za-z-]+):\s*(\d+(?:\.\d+)?)ms;/g)) {
+    duration[camelFromCssName(m[1])] = Number(m[2]);
+  }
+  const easing = {};
+  for (const m of root.matchAll(/--Motion-Easing-([A-Za-z-]+):\s*cubic-bezier\(([^)]+)\);/g)) {
+    const curve = m[2].split(',').map((n) => Number(n.trim()));
+    if (curve.length !== 4 || curve.some((n) => !Number.isFinite(n))) {
+      throw new Error(`motion: --Motion-Easing-${m[1]} の cubic-bezier を読めません: ${m[2]}`);
+    }
+    easing[camelFromCssName(m[1])] = curve;
+  }
+  assertRequiredKeys('motion.duration', duration, REQUIRED_MOTION_DURATIONS);
+  assertRequiredKeys('motion.easing', easing, REQUIRED_MOTION_EASINGS);
+  return { duration, easing };
+}
+
+const REQUIRED_Z_INDEX = [
+  'base',
+  'raised',
+  'sticky',
+  'nav',
+  'floating',
+  'overlay',
+  'modal',
+  'alertOverlay',
+  'alert',
+  'coachmarkOverlay',
+  'coachmark',
+  'popover',
+  'toast',
+  'tooltip',
+  'skipLink',
+];
+
+/** src/styles/z-index.css の `--Z-*` を読む（Web の重なり順の唯一の定義元） */
+function convertZIndex(cssPath) {
+  const css = stripCssComments(readFileSync(cssPath, 'utf8'));
+  const out = {};
+  for (const m of css.matchAll(/--Z-([A-Za-z-]+):\s*(-?\d+);/g)) {
+    out[camelFromCssName(m[1])] = Number(m[2]);
+  }
+  assertRequiredKeys('zIndex', out, REQUIRED_Z_INDEX);
+  return out;
+}
+
 const REQUIRED_SECTION_SPACING = ['xs', 'sm', 'md', 'lg', 'xl', '2xl'];
 function convertSectionSpacing(src) {
   if (!src || typeof src !== 'object' || Array.isArray(src)) {
@@ -285,6 +368,9 @@ const scales = {
   typography: convertTypography(tokens.typography),
   shadows: convertShadows(tokens.shadows),
   touchTargets: convertTouchTargets(tokens.touchTargets),
+  // 動き・重なり順は Web の CSS が正本（tokens.json には置かない）。native が値を直書きしないための写し
+  motion: convertMotion(join(ROOT, 'src', 'styles', 'motion.css')),
+  zIndex: convertZIndex(join(ROOT, 'src', 'styles', 'z-index.css')),
   // elevation: Button などに触感を持たせる立体感トークン（offset / bottomBorderWidth）
   elevation: tokens.elevation
     ? Object.fromEntries(

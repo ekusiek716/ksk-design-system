@@ -1,9 +1,22 @@
 import { useEffect } from "react"
 import { Animated, Easing } from "react-native"
+import { scales } from "../../tokens/native"
 import { startAnimationWithFallback } from "../modal-reveal-lifecycle"
 
-/** emoji bounce の総尺（200ms delay + 300 + 120 + 180）＋余裕 */
-const EMOJI_BOUNCE_FALLBACK_DELAY = 800 + 200
+/** 開始までの待ち */
+const EMOJI_BOUNCE_START_DELAY = 200
+/**
+ * 1.4 倍まで膨らむ区間。Web の Slow（押下バウンスなど強調したい変化）と同じ尺なのでトークンを参照する
+ * （scales.motion.duration.slow = src/styles/motion.css の --Motion-Duration-Slow）。
+ */
+const EMOJI_BOUNCE_PEAK_DURATION = scales.motion.duration.slow
+// 0.9 倍へ戻る区間と 1 倍に落ち着く区間は、belle-todo の keyframe（70% / 100%）を写した値。
+// Web のどの尺にも当たらない（120 / 180）ので直書きのまま（理由は __tests__/native-motion-z-tokens-contract.test.ts）。
+const EMOJI_BOUNCE_DIP_DURATION = 120
+const EMOJI_BOUNCE_REST_DURATION = 180
+/** emoji bounce の総尺（start delay + 膨らむ + 戻る + 落ち着く）＋余裕 200ms */
+const EMOJI_BOUNCE_FALLBACK_DELAY =
+  EMOJI_BOUNCE_START_DELAY + EMOJI_BOUNCE_PEAK_DURATION + EMOJI_BOUNCE_DIP_DURATION + EMOJI_BOUNCE_REST_DURATION + 200
 
 export interface EmojiBounceOptions {
   /** バウンスさせる条件（表示中 かつ emojiAnimation === "bounce"） */
@@ -35,22 +48,22 @@ export function useEmojiBounce(
     }
     emojiScale.setValue(0)
     const animation = Animated.sequence([
-      Animated.delay(200),
+      Animated.delay(EMOJI_BOUNCE_START_DELAY),
       Animated.timing(emojiScale, {
         toValue: 1.4,
-        duration: 300,
+        duration: EMOJI_BOUNCE_PEAK_DURATION,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(emojiScale, {
         toValue: 0.9,
-        duration: 120,
+        duration: EMOJI_BOUNCE_DIP_DURATION,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(emojiScale, {
         toValue: 1,
-        duration: 180,
+        duration: EMOJI_BOUNCE_REST_DURATION,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
