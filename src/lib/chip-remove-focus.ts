@@ -52,7 +52,8 @@ const resolveFallback = (fallback: ChipRemoveFocusFallback | undefined) =>
  *
  * × にフォーカスがある状態で Chip が消える（× が DOM から外れる）と、フォーカスが body へ落ちて
  * キーボード・スクリーンリーダーの利用者が現在地を失う。消えた後にフォーカスが失われていたら、次の順で移す。
- *   1. 同じ Chip の本体（Chip が残り × だけ消えるとき。ChipSelector の複数選択）
+ *   1. 同じ Chip の本体（Chip が残り × だけ消えるとき。保険。ChipSelector の複数選択は Chip の外側の要素が
+ *      作り直されるうえ、ChipSelector 自身が先にフォーカスを戻すので、実際はここまで届かない）
  *   2. 次の Chip → 3. 前の Chip（どちらも本体。無効の Chip は飛ばす）
  *   4. 親が指定した `fallback`（入力欄など。最後の 1 個を消したとき）
  *

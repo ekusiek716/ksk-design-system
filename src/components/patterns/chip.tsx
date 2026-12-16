@@ -147,6 +147,8 @@ interface ChipProps
    * 無効の Chip は飛ばす）→ この `removeFocusFallback`。同じ並びの Chip は親要素の中（親が `<li>` だけを
    * 包むときは 1 段上）から探すので、Chip を並べる親は他の Chip と分けておく。
    * `onRemove` の中で自分でフォーカスを移した場合や、× にフォーカスが無いときは何もしない。
+   * 並びの Chip の `key` は index でなく安定した id にする（index だと消した後も要素が使い回され、
+   * フォーカスは同じ位置の × に残る）。
    */
   removeFocusFallback?: ChipRemoveFocusFallback
   /** 件数バッジ（例: フィルタ件数） */
@@ -329,9 +331,10 @@ function Chip({
           onClick={(e) => {
             e.stopPropagation()
             // 消えた後にフォーカスが失われたら、次の Chip → 前の Chip → removeFocusFallback へ移す
-            const restoreFocus = prepareChipRemoveFocus(e.currentTarget, removeFocusFallback)
+            // onRemove が無いと何も消えないので、フォーカスにも触らない
+            const restoreFocus = onRemove ? prepareChipRemoveFocus(e.currentTarget, removeFocusFallback) : undefined
             onRemove?.()
-            restoreFocus()
+            restoreFocus?.()
           }}
           className={cn(
             "relative inline-flex shrink-0 items-center justify-center touch-manipulation [-webkit-tap-highlight-color:transparent] [&_*]:[-webkit-tap-highlight-color:transparent] [@media(hover:hover)_and_(pointer:fine)]:transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--Focus-High-Emphasis)] disabled:pointer-events-none disabled:opacity-50",

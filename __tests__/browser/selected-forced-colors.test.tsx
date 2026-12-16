@@ -253,6 +253,8 @@ describe("ProgressSteps", () => {
     expect(paint(lines[1]).background).toBe(systemColor("GrayText"))
     expect(paint(label(2)).color).toBe(systemColor("GrayText", "color"))
     expect(paint(label(1)).color).not.toBe(paint(label(2)).color)
+    // 完了したステップのラベルは「無効」の色（GrayText）にしない
+    expect(paint(label(0)).color).not.toBe(paint(label(2)).color)
   })
 
   it("通常表示では Highlight / GrayText にならない（見た目を変えない）", () => {

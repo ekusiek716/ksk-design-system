@@ -58,7 +58,7 @@ function ProgressSteps({
                   "typo-label-xs text-center whitespace-nowrap",
                   isCurrent
                     ? "text-[var(--Text-High-Emphasis)]"
-                    : "text-[var(--Text-Low-Emphasis)] forced-colors:text-[GrayText]"
+                    : cn("text-[var(--Text-Low-Emphasis)]", !isCompleted && "forced-colors:text-[GrayText]")
                 )}
               >
                 {step}
