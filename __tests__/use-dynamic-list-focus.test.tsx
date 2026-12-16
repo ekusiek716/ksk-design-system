@@ -251,6 +251,32 @@ describe("useDynamicListFocus — 削除", () => {
   })
 })
 
+describe("useDynamicListFocus — iframe の中に描いたリスト", () => {
+  it("消えた行にあったフォーカスは、iframe の document の body に落ちるので、そこから直前の行へ移す", () => {
+    const iframe = document.createElement("iframe")
+    document.body.appendChild(iframe)
+    const doc = iframe.contentDocument!
+    const mountPoint = doc.createElement("div")
+    doc.body.appendChild(mountPoint)
+    const frameRoot = createRoot(mountPoint)
+    try {
+      act(() => frameRoot.render(<List />))
+      const removeB = mountPoint.querySelector<HTMLButtonElement>('[data-remove="b"]')!
+      act(() => {
+        removeB.focus()
+        removeB.click()
+      })
+      expect(mountPoint.querySelector('[data-row="b"]')).toBeNull()
+      // 親の document の activeElement は iframe 自身。見るべきは iframe の document
+      expect(document.activeElement).toBe(iframe)
+      expect(doc.activeElement).toBe(mountPoint.querySelector('input[aria-label="りんご"]'))
+    } finally {
+      act(() => frameRoot.unmount())
+      iframe.remove()
+    }
+  })
+})
+
 describe("useDynamicListFocus — 読み上げ", () => {
   it("消すと「「○○」を削除しました」を role=status の領域へ出す", () => {
     act(() => root.render(<List />))

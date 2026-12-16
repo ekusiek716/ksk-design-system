@@ -102,6 +102,8 @@ type Pending =
       move: boolean
       /** 行が実際に消えた時点で読み上げる文 */
       message: string
+      /** フォーカスを調べる document の手掛かり（消す行。iframe の中に描いたリストでも、その document の activeElement を見る） */
+      anchor: HTMLElement | undefined
     }
 
 /**
@@ -179,8 +181,8 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
     setMessage(job.message + (flip.current ? "" : "\u200b"))
     if (!job.move) return
     // 待っている間に利用者が別の場所へフォーカスを移したときは奪わない（消えた行の中なら、いまは body に落ちている）
-    const active = getActiveElement()
-    const doc = active?.ownerDocument
+    const active = getActiveElement(job.anchor)
+    const doc = job.anchor?.ownerDocument ?? active?.ownerDocument
     if (active && active !== doc?.body && active !== doc?.documentElement) return
     // 先頭を消した・最後の 1 件を消したとき（直前が無い）は fallback、それも駄目なら直後の行
     if (focusFirstAvailable(rowFocus(job.previous))) return
@@ -222,6 +224,7 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
         previous: index > 0 ? currentKeys[index - 1] : undefined,
         next: index >= 0 ? currentKeys[index + 1] : undefined,
         move,
+        anchor: row ?? elements.current.values().next().value,
         message: removedMessage
           ? removedMessage(name)
           : name

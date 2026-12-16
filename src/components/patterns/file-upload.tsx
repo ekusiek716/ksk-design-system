@@ -98,6 +98,10 @@ function FileUpload({
   // 検査している間に受け付ける条件（上限・複数選択・寸法の規則・無効）が変わったら、古い条件で検査した
   // 結果を反映しないよう検査を取り消す（選び直してもらう）
   const { minWidth, minHeight, aspectRatio, aspectTolerance } = imageDimensions ?? {}
+  // 受け付ける条件の鍵。検査を始めた時点と終わった時点で比べ、変わっていたら反映しない
+  // （上の effect が中断するまでの、描画と effect の間に終わった検査も取りこぼさないため）
+  const constraintsKey = [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance].join("|")
+  const constraintsKeyRef = useLatestRef(constraintsKey)
   // （検査の後始末は検査自身の finally が行うので、ここでは中断するだけ）
   React.useEffect(() => {
     checkAbort.current?.abort()
@@ -158,6 +162,7 @@ function FileUpload({
       commitFiles(next)
       return
     }
+    const startedWith = constraintsKey
     const controller = new AbortController()
     checkAbort.current = controller
     setChecking(true)
@@ -176,7 +181,7 @@ function FileUpload({
           }
         }
         // 前提に頼らず、中断済みなら何も反映しない
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || constraintsKeyRef.current !== startedWith) return
         // 検査の間に一覧が変わっている（削除した）かもしれないので、最新の一覧で組み直す
         const latest = validate(incoming)
         if (latest) commitFiles(latest)
