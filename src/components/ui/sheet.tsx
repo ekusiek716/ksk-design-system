@@ -401,6 +401,9 @@ function computeFlickVelocity(
  * flick branch also requires a net downward drag so an upward flick never
  * dismisses.
  *
+ * 開く向き（上）へ速く弾いて離したときは、距離が 30% を超えていても閉じない。開く途中で掴んだ
+ * シートは最初から 30% より下にいることがあり、そこから押し上げて離した指の意図は「開く」なので。
+ *
  * Exported for unit testing only — not part of the public package API.
  */
 function decideSwipeDismiss(
@@ -409,6 +412,7 @@ function decideSwipeDismiss(
   velocity: number
 ): boolean {
   const distanceThreshold = sheetHeight > 0 ? sheetHeight * 0.3 : 200
+  if (velocity < -FLICK_VELOCITY_THRESHOLD) return false
   if (dragY > distanceThreshold) return true
   if (dragY > 0 && velocity > FLICK_VELOCITY_THRESHOLD) return true
   return false
