@@ -61,6 +61,11 @@ describe("classifyFailure", () => {
     expect(run({ output: "TypeError: x is not a function\nProtocol error" })).toBe("real")
   })
 
+  it("末尾から消えた失敗も、流し見で見ていれば real（失敗のあとに大量の出力と接続エラーが続いても）", () => {
+    expect(run({ output: "Error: read ECONNRESET", sawRealFailure: true })).toBe("real")
+    expect(run({ timedOut: true, exitCode: null, signal: "SIGTERM", output: "", sawRealFailure: true })).toBe("real")
+  })
+
   it("原因が分からない失敗は real（やり直さない）", () => {
     expect(run({ output: "something went wrong" })).toBe("real")
   })
@@ -122,6 +127,16 @@ describe("CLI（実際にプロセスを起動する）", () => {
     const result = cli(["--timeout-ms", "20000", "--", process.execPath, "-e", parent])
     expect(result.status).toBe(0)
     expect(result.stderr).toContain("success")
+  })
+
+  it("失敗のあとに 256KiB を超える出力と接続エラーが続いても、やり直さない", () => {
+    const child =
+      "console.error('AssertionError: boom');" +
+      "console.error('x'.repeat(300000));" +
+      "console.error('Error: read ECONNRESET');process.exit(1)"
+    const result = cli(["--", process.execPath, "-e", child])
+    expect(result.status).toBe(1)
+    expect(result.stderr).not.toContain("やり直します")
   })
 
   it("コマンドが見つからないときは、例外で落とさず非 0 で終わる", () => {

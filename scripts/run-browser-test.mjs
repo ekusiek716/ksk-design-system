@@ -30,8 +30,10 @@ import { pathToFileURL } from "node:url"
 const DEFAULT_TIMEOUT_MS = 360_000
 const KILL_GRACE_MS = 5_000
 const SAMPLE_INTERVAL_MS = 2_000
-/** 出力の末尾だけ分類用に保持する（ログ全体は流しっぱなしにして、メモリを食わない） */
+/** 出力の末尾だけ保持する（ログ全体は流しっぱなしにして、メモリを食わない。本物の失敗の有無は別に流し見する） */
 const TAIL_LIMIT = 256 * 1024
+/** 本物の失敗の流し見で、チャンクの境目をまたぐ文言のために持ち越す文字数 */
+const SCAN_CARRY = 1024
 
 /** 実行中の子プロセス。ラッパー自身が止められたとき、グループごと止めるために覚えておく。 */
 let activeChild = null
@@ -60,18 +62,18 @@ const INFRA_PATTERNS = [
  * テストが本当に失敗したことを示す出力。これが 1 つでもあれば、接続エラー風の文言が
  * 混じっていてもやり直さない（本物の失敗を「再実行で通った」ことにしない）。
  */
-const REAL_FAILURE_PATTERNS = [
+const STRONG_FAILURE_PATTERNS = [
   /AssertionError/,
   /\bAssertion failed\b/i,
   /TestingLibraryElementError/,
   /\b(?:TypeError|ReferenceError|SyntaxError)\b/,
-  /\bExpected\b/,
-  /\bReceived\b/,
-  /violations?\b/i,
   // vitest の集計行（失敗したテスト・ファイルがある）
   /\bTests\s+\d+ failed\b/,
   /\bTest Files\s+\d+ failed\b/,
 ]
+/** 文言が広いので、出力の末尾（失敗の要約が出る場所）だけで使う。流し見には使わない（無関係なログに当たるため）。 */
+const LOOSE_FAILURE_PATTERNS = [/\bExpected\b/, /\bReceived\b/, /violations?\b/i]
+const REAL_FAILURE_PATTERNS = [...STRONG_FAILURE_PATTERNS, ...LOOSE_FAILURE_PATTERNS]
 
 /** 色のエスケープシーケンス（CI のログには入る）を除く。集計行の判定が色で外れないように。 */
 const stripAnsi = (text) => text.replace(/\u001b\[[0-9;]*m/g, "")
@@ -81,9 +83,17 @@ const stripAnsi = (text) => text.replace(/\u001b\[[0-9;]*m/g, "")
  * @param {{ timedOut: boolean, exitCode: number | null, signal: string | null, output: string }} run
  * @returns {"success" | "timeout" | "infra" | "real"}
  */
-export function classifyFailure({ timedOut, exitCode, signal, output: rawOutput }) {
+/** 出力を流し見して、本物の失敗を示す強い文言があるか（色のエスケープシーケンスは除いて見る） */
+export function hasStrongFailure(text) {
+  const plain = stripAnsi(text)
+  return STRONG_FAILURE_PATTERNS.some((pattern) => pattern.test(plain))
+}
+
+export function classifyFailure({ timedOut, exitCode, signal, output: rawOutput, sawRealFailure = false }) {
   const output = stripAnsi(rawOutput)
-  const realFailure = REAL_FAILURE_PATTERNS.some((pattern) => pattern.test(output))
+  // sawRealFailure: 出力の全体を流し見て、本物の失敗を 1 度でも見たか。output は末尾だけなので、
+  // 失敗のあとに大量の出力が続いても（末尾から消えても）失敗を見逃さないための印。
+  const realFailure = sawRealFailure || REAL_FAILURE_PATTERNS.some((pattern) => pattern.test(output))
   // 時間切れでも、出力に本物の失敗があればやり直さない（やり直しで不安定なテストが通って、
   // 失敗が「成功」に見えるのを防ぐ）。「全件通ったあとに止まった」ハングはここに当たらない。
   if (timedOut) return realFailure ? "real" : "timeout"
@@ -173,9 +183,15 @@ function runOnce(command, timeoutMs) {
     })
     activeChild = child
     let tail = ""
+    let sawRealFailure = false
+    // チャンクの境目をまたぐ文言も拾えるよう、直前の少しだけを持ち越して流し見する
+    let carry = ""
     const collect = (sink) => (chunk) => {
       sink.write(chunk)
-      tail = (tail + chunk.toString("utf8")).slice(-TAIL_LIMIT)
+      const text = chunk.toString("utf8")
+      tail = (tail + text).slice(-TAIL_LIMIT)
+      if (!sawRealFailure && hasStrongFailure(carry + text)) sawRealFailure = true
+      carry = text.slice(-SCAN_CARRY)
     }
     child.stdout.on("data", collect(process.stdout))
     child.stderr.on("data", collect(process.stderr))
@@ -209,6 +225,7 @@ function runOnce(command, timeoutMs) {
       resolve({
         timedOut,
         output: tail,
+        sawRealFailure,
         seconds: (Date.now() - startedAt) / 1000,
         peak,
         ...result,

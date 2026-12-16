@@ -23,7 +23,8 @@ name: Deprecate npm version
 #     publish.yml の登録とは別に、この deprecate.yml も登録が要る。
 #   - npm 公式文書の Trusted Publishing の対象一覧（publish・stage publish・dist-tag）に deprecate は
 #     無く、OIDC では通らない見込みが高い。この workflow は未実行で、動作は未検証。npm が 401 / 403 を
-#     返して落ちたら、下のステップが原因を表示する。トークンを使う運用に変えるかは別の判断。
+#     返して落ちたら、下のステップが原因を表示する。トークンを使う運用に変えるか、手元で
+#     `npm deprecate` を実行するかは、けいすけさんの判断（PUBLISHING.md の該当節を参照）。
 
 on:
   workflow_dispatch:
