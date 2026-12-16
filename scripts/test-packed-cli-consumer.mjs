@@ -115,6 +115,19 @@ try {
   }
   console.log("✓ ksk-ds check-duplicates --help: 起動確認OK")
 
+  // `ksk-ds doctor` は配布物だけで動く（根拠の文書・lint のモジュールを tarball から読める）こと。
+  let doctorOutput
+  try {
+    doctorOutput = timed("ksk-ds doctor", () => run(cliBin, ["doctor", "--format", "json"]))
+  } catch (error) {
+    throw new Error(`ksk-ds doctor が失敗しました:\n${error.stdout ?? ""}${error.stderr ?? ""}`)
+  }
+  const doctor = JSON.parse(doctorOutput)
+  if (doctor.packages?.[0]?.name !== "ksk-empty-cli-consumer" || doctor.summary?.errors !== 0) {
+    throw new Error(`ksk-ds doctor の結果が想定と異なります:\n${doctorOutput}`)
+  }
+  console.log("✓ ksk-ds doctor: tarball から起動し、空 consumer で error 0")
+
   console.log("✓ packed tarball からの CLI スモークテストに成功しました（typescript devDependency 無し）")
 } finally {
   rmSync(temp, { recursive: true, force: true })

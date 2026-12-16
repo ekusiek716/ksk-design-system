@@ -8,6 +8,12 @@ import {
 } from "./product-theme-override.js"
 import { inspectUnlayeredGlobalOverrides } from "./unlayered-global-override.js"
 import {
+  collectConsumerDefinedVariables,
+  collectKnownCssVariables,
+  describeUndefinedVariable,
+  inspectUndefinedVariableRefs,
+} from "./undefined-css-var.js"
+import {
   DEFAULT_IGNORES,
   DEFAULT_IGNORE_PATHS,
   MIN_ESCAPE_REASON_LENGTH,
@@ -368,10 +374,15 @@ export async function runLintCli(argv, { cwd = process.cwd(), pkgRoot = resolve(
   // 正規表現エンジンとは別の走査経路（lintCssFile）を通す。
   // P053（unlayered-global-override）も .css だけを見る独自エンジン。
   const CSS_ENGINES = new Set(["product-theme-override", "parallel-palette", "unlayered-global-override"])
+  // P055（undefined-css-var）は CSS と TS/JS の両方を見るので、どちらの経路にも入れず別に持つ。
+  // プロジェクト全体の定義を先に集める必要がある（ファイル単位では「利用側が定義済みか」が分からない）。
+  const VAR_ENGINE = "undefined-css-var"
   const rules = loadRules(rulesPath)
   const cssRules = rules.filter((rule) => CSS_ENGINES.has(rule.engine))
-  let sourceRules = rules.filter((rule) => !CSS_ENGINES.has(rule.engine))
-  const productThemeContract = cssRules.length > 0 ? readProductThemeContract(pkgRoot) : null
+  const varRules = rules.filter((rule) => rule.engine === VAR_ENGINE)
+  let sourceRules = rules.filter((rule) => !CSS_ENGINES.has(rule.engine) && rule.engine !== VAR_ENGINE)
+  const productThemeContract =
+    cssRules.length > 0 || varRules.length > 0 ? readProductThemeContract(pkgRoot) : null
   // DS 自身 / ベンダリングされた DS の CSS を P049 の対象から外すための材料（issue #407）
   const dsCssIdentity = cssRules.length > 0 ? collectDsCssIdentity(pkgRoot) : null
 
@@ -404,6 +415,10 @@ export async function runLintCli(argv, { cwd = process.cwd(), pkgRoot = resolve(
   // 「違反なし」にせず失敗にする（--strict の有無に関係なく）。既定 target の `.` は
   // 常に存在するので、この分岐に入るのは対象パスを明示したときだけ。
   const allTargetsMissing = missingTargets.length > 0 && missingTargets.length === options.targets.length
+  const varContext =
+    files.length > 0
+      ? createUndefinedVarContext({ rules: varRules, pkgRoot, cwd, excludes: options.excludes, extraFiles: files, namespaces: productThemeContract?.namespaces })
+      : null
   const findings = []
   // 自動生成ヘッダで skip したファイルは無言にせず件数を報告する（issue #408。
   // 手書きファイルにマーカーを書けば lint を丸ごと回避できる構造のため、
@@ -429,15 +444,15 @@ export async function runLintCli(argv, { cwd = process.cwd(), pkgRoot = resolve(
         // productThemeContract が読めない環境（contracts/product-theme-overrides.json
         // が無い）でも P050 は動かせるので、CSS ルールが 1 件でもあれば走査する
         // （P049 側は contract が null なら lintCssFile 内で個別に skip する）。
-        if (cssRules.length > 0) {
+        if (cssRules.length > 0 || varContext) {
           findings.push(
-            ...lintCssFile(file, cwd, cssRules, productThemeContract, dsCssIdentity, pkgRoot),
+            ...lintCssFile(file, cwd, cssRules, productThemeContract, dsCssIdentity, pkgRoot, varContext),
           )
         }
         continue
       }
       findings.push(
-        ...lintFile(file, cwd, sourceRules, { ...options, tsInspectors, pkgRoot }),
+        ...lintFile(file, cwd, sourceRules, { ...options, tsInspectors, pkgRoot, varContext }),
       )
     } catch (error) {
       if (error && error.code === "ENOENT") {
@@ -622,7 +637,7 @@ function parseArgs(argv) {
   }
 }
 
-function loadRules(rulesPath) {
+function loadRules(rulesPath, { quiet = false } = {}) {
   const contract = JSON.parse(readFileSync(rulesPath, "utf8"))
   const prohibited = Array.isArray(contract)
     ? contract
@@ -641,7 +656,7 @@ function loadRules(rulesPath) {
   const rules = [...prohibited, ...aiPatterns].filter(
     (rule) => typeof rule.pattern === "string" && rule.pattern.length > 0,
   )
-  warnUnknownAppliesTo(rules)
+  if (!quiet) warnUnknownAppliesTo(rules)
   return rules
 }
 
@@ -810,7 +825,7 @@ function readProductThemeContract(pkgRoot) {
  * CSS ファイルには P049（product theme の許可リスト検査）と P050（並行パレット検出、
  * issue #393）だけを当てる。TSX 向けの正規表現ルールを CSS に流すと誤検知しかしない。
  */
-function lintCssFile(file, cwd, cssRules, contract, dsCssIdentity = null, pkgRoot = null) {
+function lintCssFile(file, cwd, cssRules, contract, dsCssIdentity = null, pkgRoot = null, varContext = null) {
   const rel = normalize(relative(cwd, file))
   const isDsFile = isDsPackageFile(file, pkgRoot)
   const source = readFileSync(file, "utf8")
@@ -824,6 +839,9 @@ function lintCssFile(file, cwd, cssRules, contract, dsCssIdentity = null, pkgRoo
   const ignores = collectRuleIgnores(source, rel)
   const findings = escape.invalid ? [escape.invalid] : []
   findings.push(...ignores.problems)
+  findings.push(
+    ...lintUndefinedVariables({ source, rel, isCss: true, capabilities: CSS_CAPABILITIES, platform: "web", isDsFile, ignores, varContext }),
+  )
   for (const rule of cssRules) {
     // CSS は web のみに存在する（RN に .css は無い）。glob 指定の appliesTo は
     // capability タグを含まないので、この判定でも従来どおり P049/P050 が当たる。
@@ -904,6 +922,19 @@ function lintFile(file, cwd, rules, options = {}) {
   // 種類ごとにマスク範囲が違うため、ここで作った maskedSource は流用できない。
   const platform = detectPlatform(rel, source, options.platform)
   const capabilities = detectCapabilities(rel, source, options.platform)
+  findings.push(
+    ...lintUndefinedVariables({
+      source: maskedSource,
+      rawLines: lines,
+      rel,
+      isCss: false,
+      capabilities,
+      platform,
+      isDsFile,
+      ignores,
+      varContext: options.varContext ?? null,
+    }),
+  )
 
   for (const rule of rules) {
     if (!ruleAppliesTo(rule, { capabilities, filePath: rel })) continue
@@ -977,6 +1008,77 @@ function lintFile(file, cwd, rules, options = {}) {
     }
   }
 
+  return findings
+}
+
+/**
+ * P055 の判定材料（DS が知っている名前・利用側が定義した名前）。lint と doctor（D501）で共有する。
+ * rules を省略すると pkgRoot の rules.json から engine: "undefined-css-var" のルールを読む。
+ * 該当ルールが無ければ null。
+ */
+export function createUndefinedVarContext({ rules = null, pkgRoot, cwd, excludes = [], extraFiles = [], namespaces = null }) {
+  const varRules =
+    rules ??
+    (() => {
+      const rulesPath = resolve(pkgRoot, "contracts/rules.json")
+      return existsSync(rulesPath) ? loadRules(rulesPath, { quiet: true }).filter((rule) => rule.engine === "undefined-css-var") : []
+    })()
+  if (varRules.length === 0) return null
+  return {
+    rules: varRules,
+    known: collectKnownCssVariables(pkgRoot, { cwd }).names,
+    // 検査対象を絞っても（lint src/components）、定義はプロジェクト全体から探す
+    defined: collectConsumerDefinedVariables(cwd, { excludes, extraFiles }),
+    namespaces: namespaces ?? readProductThemeContract(pkgRoot)?.namespaces ?? [],
+  }
+}
+
+/**
+ * 1 ファイル分の P055 を、lint と同じ手順（自動生成・ファイル単位の escape・行の ignore・
+ * DS 自身の CSS・capability）で調べる。doctor の D501 が件数を lint と揃えるために使う。
+ */
+export function lintUndefinedVariablesInFile(file, cwd, varContext, { pkgRoot = null, dsCssIdentity = null } = {}) {
+  if (!varContext) return []
+  const rel = normalize(relative(cwd, file))
+  const source = readFileSync(file, "utf8")
+  if (isAutoGeneratedSource(source)) return []
+  const isCss = CSS_EXTENSIONS.has(extname(file))
+  if (isCss && isDsOwnCss(file, source, dsCssIdentity)) return []
+  if (findEscape(source, rel).valid) return []
+  const ignores = collectRuleIgnores(source, rel)
+  const isDsFile = isDsPackageFile(file, pkgRoot)
+  if (isCss) {
+    return lintUndefinedVariables({ source, rel, isCss, capabilities: CSS_CAPABILITIES, platform: "web", isDsFile, ignores, varContext })
+  }
+  return lintUndefinedVariables({
+    source: maskComments(source),
+    rawLines: source.split(/\r?\n/),
+    rel,
+    isCss,
+    capabilities: detectCapabilities(rel, source),
+    platform: detectPlatform(rel, source),
+    isDsFile,
+    ignores,
+    varContext,
+  })
+}
+
+/**
+ * P055: DS にも利用側にも無い CSS 変数の参照（issue: 利用側の「DS に無いトークン名」）。
+ * TS/JS はコメントをマスクした source を受け取る（コメント中の説明文の var(--X) を拾わない）。
+ */
+function lintUndefinedVariables({ source, rawLines = null, rel, isCss, capabilities, platform, isDsFile, ignores, varContext }) {
+  if (!varContext) return []
+  const findings = []
+  const lines = rawLines ?? source.split(/\r?\n/)
+  for (const rule of varContext.rules) {
+    if (!ruleAppliesTo(rule, { capabilities, filePath: rel })) continue
+    for (const ref of inspectUndefinedVariableRefs(source, { ...varContext, isCss })) {
+      if (matchesRuleExclude(rule, { file: rel, line: lines[ref.line - 1] ?? "", isDsFile })) continue
+      if (ignores.suppresses(rule.id ?? "UNKNOWN", ref.line)) continue
+      findings.push({ ...toFinding(rule, rel, ref.line, platform), message: describeUndefinedVariable(ref) })
+    }
+  }
   return findings
 }
 
