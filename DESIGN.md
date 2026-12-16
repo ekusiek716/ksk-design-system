@@ -248,6 +248,7 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 | `--Motion-Duration-Sheet-Settle` | 280ms | Sheet のドラッグ解放後の吸着・閉じ |
 | `--Motion-Duration-Ring` | 400ms | ProgressRing のリング描画 |
 | `--Motion-Duration-Press` | 100ms | 押下で沈む側（共通クラス `ksk-press-*`）。戻る側は Fast |
+| `--Motion-Duration-Crossfade` | 150ms | 動きを減らす設定のとき、位置の動きの代わりに使うフェード（不透明度だけ。0.01ms に落とさない） |
 
 | easing | 値 | 用途 |
 |---|---|---|
@@ -258,6 +259,15 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 | `--Motion-Easing-Bounce` | `cubic-bezier(0.34,1.56,0.64,1)` | 行き過ぎて戻る。祝福の演出など触感を意図した箇所限定（押下には使わない） |
 | `--Motion-Easing-Press` | `cubic-bezier(0.25,1,0.5,1)` | 押下専用。先頭で一気に動く強い ease-out（easeOutQuart） |
 
+| spring | 減衰比 / 応答 | native（stiffness / damping、質量 1） | 用途 |
+|---|---|---|---|
+| `--Motion-Spring-Standard-*` | 1 / 350ms | 322.27 / 35.90 | 通常。シートを開く・位置を戻す。行き過ぎない |
+| `--Motion-Spring-Momentum-*` | 0.8 / 300ms | 438.65 / 33.51 | 指で投げた後の着地だけ。少し行き過ぎる |
+
+- ばね（spring）は CSS の transition では動かせない。Web は `createSpringAnimator`
+  （`ksk-design-system`）、native は `scales.motion.spring.standard` の `stiffness` / `damping` / `mass` を
+  `Animated.spring` に渡す。勢いの無い動き（メニュー・ダイアログが開くだけ）に Momentum を使わない。
+  原則と部品ごとの対応は [docs/motion-feel.md](docs/motion-feel.md)。
 - 控えめが基本。バウンドや派手な動きはしない。
 - 実カーブは6種類。通常UIは **Standard**、Sheet / Dialogは **Emphasized**。
   Accelerate / Decelerate は方向性を持つcelebration、Bounceは触感を意図した操作だけに使う。
@@ -268,6 +278,8 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 - `prefers-reduced-motion: reduce` では duration トークン側が 0.01ms に落ちるため、
   トークンを参照していれば個別対応は不要。逆に `duration-200` のような直書きは
   この一括制御から漏れる。
+  ただしフェードまで消えるので、指で動かす部品（ばねで動かすもの）は、設定を見て
+  位置の動きを `--Motion-Duration-Crossfade` のフェードに置き換える（docs/motion-feel.md）。
 - celebration の 360ms / 600ms / 1400ms など祝祭演出専用の尺は、意図的にスケールから
   外して直書きし、その旨をコード内にコメントで残している。
 - React Native（`src/tokens/native/scales.ts`）には `scales.motion.duration`（ms）と

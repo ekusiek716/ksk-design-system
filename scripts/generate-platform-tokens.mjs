@@ -281,9 +281,61 @@ function assertRequiredKeys(group, actual, required) {
   }
 }
 
-const REQUIRED_MOTION_DURATIONS = ['fast', 'base', 'slow', 'slower', 'sheetEnter', 'sheetSettle', 'ring', 'press'];
+const REQUIRED_MOTION_DURATIONS = ['fast', 'base', 'slow', 'slower', 'sheetEnter', 'sheetSettle', 'ring', 'crossfade', 'press'];
 const REQUIRED_MOTION_EASINGS = ['standard', 'emphasized', 'accelerate', 'decelerate', 'bounce', 'press'];
 const REQUIRED_MOTION_PRESS_SCALES = ['strong', 'medium', 'weak'];
+const REQUIRED_MOTION_SPRINGS = ['standard', 'momentum'];
+
+/** 小数を 4 桁に丸める（換算した stiffness / damping の浮動小数の端数で生成物が揺れないように） */
+function round4(n) {
+  return Math.round(n * 10000) / 10000;
+}
+
+/**
+ * --Motion-Spring-{Name}-Damping-Ratio / --Motion-Spring-{Name}-Response（ms）を読み、
+ * Apple 式の 2 値と、native の Animated.spring に渡す物理の 3 値（質量 1）を並べて返す。
+ *   stiffness = (2π / 応答秒)²、damping = 4π × 減衰比 / 応答秒
+ */
+function convertSprings(root) {
+  const parts = {};
+  for (const m of root.matchAll(/--Motion-Spring-([A-Za-z]+)-(Damping-Ratio|Response):\s*([^;]+);/g)) {
+    const name = camelFromCssName(m[1]);
+    const raw = m[3].trim();
+    parts[name] ??= {};
+    if (m[2] === 'Response') {
+      const ms = raw.match(/^(\d+(?:\.\d+)?)ms$/);
+      if (!ms) throw new Error(`motion.spring: --Motion-Spring-${m[1]}-Response は ms で書いてください: ${raw}`);
+      parts[name].response = Number(ms[1]) / 1000;
+    } else {
+      const ratio = Number(raw);
+      if (!Number.isFinite(ratio) || ratio <= 0) {
+        throw new Error(`motion.spring: --Motion-Spring-${m[1]}-Damping-Ratio を読めません: ${raw}`);
+      }
+      parts[name].dampingRatio = ratio;
+    }
+  }
+  assertAllDeclarationsRead(
+    'motion.spring',
+    root,
+    /--Motion-Spring-[A-Za-z-]+\s*:/g,
+    Object.values(parts).reduce((n, p) => n + Object.keys(p).length, 0)
+  );
+  const spring = {};
+  for (const [name, p] of Object.entries(parts)) {
+    if (p.dampingRatio === undefined || p.response === undefined || !(p.response > 0)) {
+      throw new Error(`motion.spring: ${name} は Damping-Ratio と Response（0 より大きい）の両方が要ります`);
+    }
+    spring[name] = {
+      dampingRatio: p.dampingRatio,
+      response: p.response,
+      stiffness: round4(((2 * Math.PI) / p.response) ** 2),
+      damping: round4((4 * Math.PI * p.dampingRatio) / p.response),
+      mass: 1,
+    };
+  }
+  assertRequiredKeys('motion.spring', spring, REQUIRED_MOTION_SPRINGS);
+  return spring;
+}
 
 /**
  * src/styles/motion.css の :root（prefers-reduced-motion の再定義より前）から
@@ -318,7 +370,8 @@ function convertMotion(cssPath) {
   assertAllDeclarationsRead('motion.pressScale', root, /--Motion-Press-Scale-[A-Za-z-]+\s*:/g, Object.keys(pressScale).length);
   assertRequiredKeys('motion.easing', easing, REQUIRED_MOTION_EASINGS);
   assertRequiredKeys('motion.pressScale', pressScale, REQUIRED_MOTION_PRESS_SCALES);
-  return { duration, easing, pressScale };
+  const spring = convertSprings(root);
+  return { duration, easing, pressScale, spring };
 }
 
 const REQUIRED_Z_INDEX = [

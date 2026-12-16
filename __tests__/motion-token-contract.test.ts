@@ -31,6 +31,14 @@ describe("motion トークン contract", () => {
     expect(token("Motion-Duration-Sheet-Settle")).toBe("280ms")
     expect(token("Motion-Duration-Ring")).toBe("400ms")
     expect(token("Motion-Duration-Press")).toBe("100ms")
+    expect(token("Motion-Duration-Crossfade")).toBe("150ms")
+  })
+
+  it("spring は Apple 式の 2 値（減衰比・応答 ms）で持つ", () => {
+    expect(token("Motion-Spring-Standard-Damping-Ratio")).toBe("1")
+    expect(token("Motion-Spring-Standard-Response")).toBe("350ms")
+    expect(token("Motion-Spring-Momentum-Damping-Ratio")).toBe("0.8")
+    expect(token("Motion-Spring-Momentum-Response")).toBe("300ms")
   })
 
   it("easing は6つの実カーブに限定し、旧名はStandard aliasにする", () => {
@@ -70,9 +78,16 @@ describe("motion トークン contract", () => {
     expect(offenders).toEqual([])
   })
 
-  it("prefers-reduced-motion で全 duration が 0 近傍に落ちる", () => {
+  it("prefers-reduced-motion で全 duration が 0 近傍に落ちる（Crossfade だけは残す）", () => {
     const reduced = motion.slice(motion.indexOf("@media"))
-    const durations = [...rootBlock.matchAll(/--(Motion-Duration-[A-Za-z-]+):/g)].map((m) => m[1])
+    // Crossfade は「動きの代わりのフェード」の尺。動きを減らす設定でもフェードは消さない（docs/motion-feel.md）
+    const keep = new Set(["Motion-Duration-Crossfade"])
+    for (const k of keep) {
+      expect(reduced, `${k} は reduced-motion で上書きしない`).not.toMatch(new RegExp(`--${k}:`))
+    }
+    const durations = [...rootBlock.matchAll(/--(Motion-Duration-[A-Za-z-]+):/g)]
+      .map((m) => m[1])
+      .filter((d) => !keep.has(d))
     expect(durations.length).toBeGreaterThan(0)
     for (const d of durations) {
       expect(reduced, `${d} が reduced-motion で上書きされていない`).toMatch(

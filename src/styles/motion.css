@@ -53,6 +53,32 @@
      Easing-Press は先頭で一気に動く強い ease-out（easeOutQuart）。指の下で即座に反応して見える。 */
   --Motion-Duration-Press: 100ms;
 
+  /* ─── 動きを減らす設定のときのフェード専用 duration ───
+     prefers-reduced-motion では位置・大きさの動き（slide / scale / spring）を
+     短いフェードに置き換え、フェード自体は残す（docs/motion-feel.md「動きを減らす設定」）。
+     そのフェードに使う尺で、下の動きを減らす設定の再定義でも 0.01ms に落とさない。
+     不透明度（opacity）の変化だけに使う。transform に使うと動きを減らす設定から漏れる。 */
+  --Motion-Duration-Crossfade: 150ms;
+
+  /* ─── Spring（ばね）───
+     Apple 式の 2 値で指定する。CSS の transition では使えず、JS の
+     createSpringAnimator（src/lib/motion）と native の Animated.spring が使う。
+     Damping-Ratio : 減衰比。1 = 行き過ぎない。1 未満 = 行き過ぎて戻る。
+     Response      : 応答。目標へ寄る速さ（所要時間ではない）。
+     native へは stiffness=(2π/応答秒)²・damping=4π×減衰比/応答秒（質量 1）に換算して
+     scales.motion.spring に出す（scripts/generate-platform-tokens.mjs）。
+
+     Standard : 通常（シートを開く・位置を戻す）。行き過ぎない。
+     Momentum : 指で投げた後の着地。少しだけ行き過ぎる。勢いの無い動き
+                （メニュー・ダイアログが開くだけ）には使わない。
+     値は Apple の WWDC 2018「Designing Fluid Interfaces」の実例
+     （移動 1.0/0.4・シート 0.8/0.3）を基に、既存の Sheet の 280〜320ms と
+     体感を揃えて Standard の応答を 0.35 にした。 */
+  --Motion-Spring-Standard-Damping-Ratio: 1;
+  --Motion-Spring-Standard-Response: 350ms;
+  --Motion-Spring-Momentum-Damping-Ratio: 0.8;
+  --Motion-Spring-Momentum-Response: 300ms;
+
   /* ─── Easing ───
      Standard   : CSS の `ease-out` キーワードと同一曲線。UI 変化の既定。
      Emphasized : iOS 風スプリング。Sheet / Dialog の展開・ドラッグ。
@@ -90,6 +116,8 @@
 /* ─── prefers-reduced-motion 一括制御 ───
    duration トークンを 0 近傍に落とすことで、トークンを参照している
    全コンポーネントのアニメーションを一箇所で無効化する。
+   Crossfade だけは例外で、動きの代わりに使うフェードの尺なので落とさない。
+   Spring は JS 側で動かすため、ここでは触らない（JS 側が設定を見てフェードに置き換える）。
    0 ではなく 0.01ms にしているのは、transitionend / animationend を
    待つ実装（Sheet の閉じ処理など）が発火しなくなるのを避けるため。
 

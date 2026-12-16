@@ -33,7 +33,23 @@ describe("Web の motion.css と scales.motion が同じ値", () => {
       sheetSettle: 280,
       ring: 400,
       press: 100,
+      crossfade: 150,
     })
+  })
+
+  it("spring は Apple 式の 2 値と、native の Animated.spring 用の 3 値（質量 1）を持つ", () => {
+    expect(scales.motion.spring).toEqual({
+      standard: { dampingRatio: 1, response: 0.35, stiffness: 322.2728, damping: 35.9039, mass: 1 },
+      momentum: { dampingRatio: 0.8, response: 0.3, stiffness: 438.6491, damping: 33.5103, mass: 1 },
+    })
+    const springs = [...motionRoot.matchAll(/--Motion-Spring-([A-Za-z]+)-Response:\s*(\d+(?:\.\d+)?)ms;/g)]
+    expect(Object.keys(scales.motion.spring)).toHaveLength(springs.length)
+    for (const [, name, ms] of springs) {
+      const spring = scales.motion.spring[camel(name) as keyof typeof scales.motion.spring]
+      expect(spring.response, name).toBe(Number(ms) / 1000)
+      expect(spring.stiffness, name).toBeCloseTo(((2 * Math.PI) / spring.response) ** 2, 3)
+      expect(spring.damping, name).toBeCloseTo((4 * Math.PI * spring.dampingRatio) / spring.response, 3)
+    }
   })
 
   it("easing は Web の cubic-bezier と同じ 4 つ組（旧名 alias は出さない）", () => {
