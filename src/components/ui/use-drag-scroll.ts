@@ -82,6 +82,7 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
       view.removeEventListener("pointermove", handlePointerMove)
       view.removeEventListener("pointerup", handlePointerEnd)
       view.removeEventListener("pointercancel", handlePointerEnd)
+      view.removeEventListener("blur", endDrag)
       if (dragging) {
         element.style.userSelect = previousUserSelect
         element.removeAttribute("data-dragging")
@@ -95,6 +96,12 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
 
     function handlePointerMove(event: PointerEvent) {
       if (event.pointerId !== pointerId) return
+      // ウィンドウの外・別のウィンドウで離されて pointerup を受け取れなかったとき、押されていない
+      // マウスの動きに表が付いてこないよう、主ボタンが離れていたらここで終える。
+      if ((event.buttons & 1) === 0) {
+        endDrag()
+        return
+      }
       const dx = event.clientX - startX
       if (!dragging) {
         if (Math.abs(dx) < threshold) return
@@ -132,6 +139,8 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
       view.addEventListener("pointermove", handlePointerMove)
       view.addEventListener("pointerup", handlePointerEnd)
       view.addEventListener("pointercancel", handlePointerEnd)
+      // ウィンドウがフォーカスを失った（別アプリへの切り替えなど）ときも終える
+      view.addEventListener("blur", endDrag)
     }
 
     // キャプチャ段階で止める（子の onClick に届く前）。ドラッグの直後の 1 回だけ。

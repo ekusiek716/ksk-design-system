@@ -35,10 +35,12 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-type PointerInit = { x: number; pointerType?: string; button?: number; pointerId?: number }
+type PointerInit = { x: number; pointerType?: string; button?: number; pointerId?: number; buttons?: number }
 
-function pointer(type: string, { x, pointerType = "mouse", button = 0, pointerId = 1 }: PointerInit) {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button })
+function pointer(type: string, { x, pointerType = "mouse", button = 0, pointerId = 1, buttons }: PointerInit) {
+  // 押している間（down / move）は主ボタンが押された状態（buttons: 1）、離したあと（up）は 0
+  const pressed = buttons ?? (type === "pointerup" || type === "pointercancel" ? 0 : 1)
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button, buttons: pressed })
   Object.defineProperty(event, "pointerType", { value: pointerType })
   Object.defineProperty(event, "pointerId", { value: pointerId })
   return event
@@ -199,6 +201,42 @@ describe("useDragScroll", () => {
     up({ x: 120 })
     click(get("clickable"))
     expect(onItemClick).toHaveBeenCalledTimes(1)
+  })
+
+  it("主ボタンが離れた状態の move（window の外で離して pointerup を受け取れなかった）でドラッグを終える", () => {
+    const { scroller, get } = setup()
+    down(get("plain"), { x: 200 })
+    move({ x: 150 })
+    expect(scroller.scrollLeft).toBe(150)
+    move({ x: 50, buttons: 0 })
+    expect(scroller.scrollLeft).toBe(150)
+    expect(scroller.getAttribute("data-dragging")).toBeNull()
+    expect(scroller.style.userSelect).toBe("")
+    // 終わったあとは、押し直さない限り動かない
+    move({ x: 20 })
+    expect(scroller.scrollLeft).toBe(150)
+    const after = new Event("selectstart", { bubbles: true, cancelable: true })
+    act(() => {
+      document.body.dispatchEvent(after)
+    })
+    expect(after.defaultPrevented).toBe(false)
+  })
+
+  it("ウィンドウがフォーカスを失ったらドラッグを終える（selectstart の抑止も外す）", () => {
+    const { scroller, get } = setup()
+    down(get("plain"), { x: 200 })
+    move({ x: 150 })
+    act(() => {
+      window.dispatchEvent(new Event("blur"))
+    })
+    expect(scroller.getAttribute("data-dragging")).toBeNull()
+    move({ x: 50 })
+    expect(scroller.scrollLeft).toBe(150)
+    const after = new Event("selectstart", { bubbles: true, cancelable: true })
+    act(() => {
+      document.body.dispatchEvent(after)
+    })
+    expect(after.defaultPrevented).toBe(false)
   })
 
   it("pointercancel でも終わる", () => {
