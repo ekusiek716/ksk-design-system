@@ -20,7 +20,7 @@
 - native: `ThemeProvider` に `brandRamp`（50〜900）・`brandRampDark`・`customTheme` と `createBrandTheme` を追加しました。渡さない既存の呼び出しは変わりません（#866 / #867）。動きの時間・イージングと重なり順のトークン（`scales.motion` / `scales.zIndex`）を追加し、直書きを置き換えました。値は変わりません（#964）。Dialog・Sheet・Popover の中身に iOS の読み上げが届かない不具合、Toast の表示が読み上げに伝わらない不具合のほか、多くの部品のボタンの役割・状態・読み上げ名を直しました（#873 / #890 / #892 / #896 / #940 ほか）。
 - 型と文字: Chip / ChipSelector / FilterChip に選択中の見た目 `selectedAppearance`（`"primary"` 既定 / `"subtle"`、#869）、`typo-*` をブラウザの文字サイズ設定に連動させる公開変数 `--Product-Type-Unit`（既定 `1px` で見た目は変わらない、#871）を追加しました。
 - 追加: `useBfcacheRestore`・`useUnsavedChangesGuard`・`useDragScroll` と DataTable の `dragScroll`（#963）、`useDynamicListFocus`・Accordion の `invalid`・MenuDrawer の `closeAbove`・FileUpload の `imageDimensions`（#957）、DocumentPage の `landmark`（#943）、ばね・指の速度・着地の予測・端の抵抗の関数とばねのトークン（#969）、`npx ksk-ds doctor` と lint P055（#961）。lint P053・P032・P008・P029・P012 の誤検知を直しました（#946〜#950）。
-- DS 側の検査: props の名前の揺れの検査（#960）、契約の props 欄と型の照合（`lint:contract-props`。既定は警告のみ、`--strict` で失敗、#966）、読みやすさの保証の台帳（#961）、配布物サイズの予算をリリースのたびに全項目実測から置き直す決まり（このリリースから）。
+- DS 側の検査: props の名前の揺れの検査（#960）、契約の props 欄と型の照合（`lint:contract-props`。既定は警告のみ、`--strict` で失敗、#966）、読みやすさの保証の台帳（#961）、story の無い部品の検査と検証用 story の Storybook のサイドバーからの非表示（#971）、配布物サイズの予算をリリースのたびに全項目実測から置き直す決まり（このリリースから）。
 
 導入時は [2.24.0の注意](./MIGRATION.md#v2240-の導入注意) を確認してください。npm公開・タグ・GitHub Releaseはversion変更のmainマージ後に `publish.yml` が実行します。
 
