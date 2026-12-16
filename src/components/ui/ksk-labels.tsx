@@ -463,7 +463,7 @@ interface KskLabels {
   fileUploadImageMinWidth?: string
   /** FileUpload の画像の寸法の検査: 高さが足りない。`{min}` を最小の高さ（px）、`{actual}` を選んだ画像の高さ（px）に置き換える */
   fileUploadImageMinHeight?: string
-  /** FileUpload の画像の寸法の検査: 縦横比が合わない。`{ratio}` を求める縦横比（"16:9" や "1.78"）、`{actual}` を選んだ画像の縦横比に置き換える */
+  /** FileUpload の画像の寸法の検査: 縦横比が合わない。`{ratio}` を求める縦横比（rule で渡した "16:9" や 1.78）、`{actual}` を選んだ画像の寸法（"1200×800"）に置き換える */
   fileUploadImageAspectRatio?: string
 }
 
@@ -687,7 +687,7 @@ const JA_LABELS: ResolvedKskLabels = {
   fileUploadImageUnreadable: "画像を読み込めませんでした",
   fileUploadImageMinWidth: "幅 {min}px 以上の画像を選んでください（この画像は {actual}px）",
   fileUploadImageMinHeight: "高さ {min}px 以上の画像を選んでください（この画像は {actual}px）",
-  fileUploadImageAspectRatio: "縦横比が合いません。{ratio}（幅:高さ）に近い画像を選んでください（この画像は {actual}）",
+  fileUploadImageAspectRatio: "縦横比が合いません。{ratio} に近い画像を選んでください（この画像は {actual}）",
 }
 
 /** en の既定文言（KskLabelsProvider locale="en"） */
@@ -907,7 +907,7 @@ const EN_LABELS: ResolvedKskLabels = {
   fileUploadImageUnreadable: "Couldn't read this image",
   fileUploadImageMinWidth: "Choose an image at least {min}px wide (this one is {actual}px)",
   fileUploadImageMinHeight: "Choose an image at least {min}px tall (this one is {actual}px)",
-  fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (width:height); this one is {actual}",
+  fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (this one is {actual})",
 }
 
 const KSK_DEFAULT_LABELS: Record<KskLocale, ResolvedKskLabels> = { ja: JA_LABELS, en: EN_LABELS }

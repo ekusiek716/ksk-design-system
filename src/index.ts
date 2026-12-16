@@ -87,6 +87,14 @@ export type { MultiSelectProps, MultiSelectOption } from "./components/ui/multi-
 export { Label } from "./components/ui/label"
 export { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious, PaginationEllipsis } from "./components/ui/pagination"
 export type { PaginationLinkProps } from "./components/ui/pagination"
+export {
+  checkImageDimensions,
+  readImageDimensions,
+  validateImageDimensions,
+  isAbortError,
+  ImageReadError,
+} from "./lib/image-dimensions"
+export type { ImageDimensionRule, ImageDimensionIssue, ImageSize } from "./lib/image-dimensions"
 export { buildPageItems } from "./lib/build-page-items"
 export type { PaginationPageItem } from "./lib/build-page-items"
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from "./components/ui/popover"
