@@ -121,6 +121,7 @@
         "Must use <Input> not <input>",
         "showCount + maxLength で controlled / uncontrolled / IME 対応の文字数カウンタを表示",
         "showCount 未指定時は wrapper / counter DOM を追加しない",
+        "ブラウザの自動入力（:-webkit-autofill / :autofill）で水色・黄色の背景にならない。塗りつぶしは Tailwind の ring と同じ box-shadow に合成するので、フォーカス・エラーの ring は消えない（src/styles/field-guard.css の ksk-field-guard。Input / Textarea の既定・inline variant が出力）。スマホ幅（767px 以下）では typo-body-md の入力欄が --Product-Type-Scale < 1 でも 16px を下回らない（iOS Safari のフォーカス時拡大の対策）。className で別の typo-* に差し替えたら下限は掛からない（text-sm 等の text-* は typo-body-md が残るためスマホ幅では下限が勝つ）。自動入力の塗りは Surface-Primary 固定（欄の地色を別の面にしている場合は自動入力中だけ Surface-Primary になる）",
         "既存の手書き CSS を持つ画面の段階移行では unstyled を使う（showCount / adornment / IME 追従は維持される）",
         "Native Input supports style (outer container View) and inputStyle (inner TextInput) as RN-idiomatic style overrides, merged after DS defaults (issue #447)",
         "その場で編集する欄（詳細シートのタイトル・メモ等）は variant=\"inline\"（本文 typo-body-md）/ \"inline-title\"（見出し typo-heading-xl）。枠・背景なし、hover で Surface-Secondary、focus-visible で Focus リング、aria-invalid で Caution のリング。unstyled + typo・余白・フォーカス下線の手書きで作らない（issue #675）",
@@ -3361,8 +3362,12 @@
       ],
       "features": [
         "search",
-        "reset"
-      ]
+        "reset",
+        "enter-to-search"
+      ],
+      "props": {
+        "submitOnEnter": "boolean (既定 true) — 検索条件の 1 行テキスト入力欄で Enter を押したら onSearch を呼ぶ。IME の変換確定の Enter・preventDefault 済み・修飾キー付き・textarea・候補を開いている入力欄（aria-expanded）では呼ばない。onSearch は Enter の次のタスクで最新の値のまま呼ぶ（NumberInput の確定後に検索）。入力欄側で Enter に検索を割り当てている画面は二重実行になるので外すか false。Enter 検索が不要な画面は false"
+      }
     },
     {
       "name": "ImageUploader",
