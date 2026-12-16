@@ -26,9 +26,19 @@ export function isComponentName(name) {
   return /^[A-Z]/.test(name) && /[a-z]/.test(name)
 }
 
-/** story ファイルの meta（インデント 2）の `component: Foo` から部品名を取り出す。 */
+/** story を 1 つ以上 export しているか（PascalCase の `export const`。ヘルパーは小文字で書く決まり）。 */
+export function hasExportedStory(source) {
+  return /^export const [A-Z]\w*/m.test(source)
+}
+
+/**
+ * story ファイルの meta（インデント 2）の `component: Foo` から部品名を取り出す。
+ * story を 1 つも export していないファイル（最後の story を消して meta だけ残った等）は、
+ * axe の対象が無いので「ある」とみなさず、空の集合を返す。
+ */
 export function declaredStoryComponents(source) {
   const names = new Set()
+  if (!hasExportedStory(source)) return names
   for (const match of source.matchAll(/^ {2}component\s*:\s*([A-Za-z_$][\w$]*)/gm)) names.add(match[1])
   return names
 }

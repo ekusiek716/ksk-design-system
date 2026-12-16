@@ -43,16 +43,28 @@ describe("declaredStoryComponents", () => {
       "const nested = {",
       "    component: NotMeta,",
       "}",
+      "export const Default = {}",
     ].join("\n")
     expect([...declaredStoryComponents(source)]).toEqual(["SemanticIcon"])
+  })
+
+  it("story を 1 つも export していないファイルの component: は数えない（最後の story を消して meta だけ残った場合）", () => {
+    const metaOnly = 'import type { Meta } from "@storybook/react"\nconst meta = {\n  title: "Components/Button",\n  component: Button,\n} satisfies Meta<typeof Button>\nexport default meta\nexport const helper = () => null\n'
+    expect([...declaredStoryComponents(metaOnly)]).toEqual([])
+    const root = mkdtempSync(join(tmpdir(), "ksk-story-coverage-"))
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "button.stories.tsx"), metaOnly)
+    const declared = collectDeclaredStoryComponents([join(root, "src")])
+    // 収集 → 判定まで通して、story の無い部品として残ること
+    expect(findStoryGaps([component("Button")], declared, () => true).map((gap) => gap.target)).toEqual(["@/components/ui/button"])
   })
 
   it("ディレクトリを走査して集める（node_modules は見ない）", () => {
     const root = mkdtempSync(join(tmpdir(), "ksk-story-coverage-"))
     mkdirSync(join(root, "src", "icons"), { recursive: true })
     mkdirSync(join(root, "src", "node_modules"), { recursive: true })
-    writeFileSync(join(root, "src", "icons", "a.stories.tsx"), "export default {\n  component: Alpha,\n}\n")
-    writeFileSync(join(root, "src", "node_modules", "b.stories.tsx"), "export default {\n  component: Hidden,\n}\n")
+    writeFileSync(join(root, "src", "icons", "a.stories.tsx"), "export default {\n  component: Alpha,\n}\nexport const Default = {}\n")
+    writeFileSync(join(root, "src", "node_modules", "b.stories.tsx"), "export default {\n  component: Hidden,\n}\nexport const Default = {}\n")
     expect([...collectDeclaredStoryComponents([join(root, "src"), join(root, "missing")])]).toEqual(["Alpha"])
   })
 })
