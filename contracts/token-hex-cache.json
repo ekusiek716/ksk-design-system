@@ -123,6 +123,30 @@
         "reason": "unresolvable-var"
       },
       {
+        "key": "surface.caution",
+        "mode": "semanticDark",
+        "value": "rgba(248, 113, 113, 0.14)",
+        "reason": "rgba"
+      },
+      {
+        "key": "surface.success",
+        "mode": "semanticDark",
+        "value": "rgba(74, 222, 128, 0.14)",
+        "reason": "rgba"
+      },
+      {
+        "key": "surface.warning",
+        "mode": "semanticDark",
+        "value": "rgba(251, 191, 36, 0.14)",
+        "reason": "rgba"
+      },
+      {
+        "key": "surface.info",
+        "mode": "semanticDark",
+        "value": "rgba(96, 165, 250, 0.14)",
+        "reason": "rgba"
+      },
+      {
         "key": "surface.caution-subtle",
         "mode": "semanticDark",
         "value": "rgba(248, 113, 113, 0.20)",
@@ -440,10 +464,6 @@
     "surface.inverse": "#FFFFFF",
     "surface.accent-primary": "#3B82F6",
     "surface.accent-primary-light": "#1E3A8A",
-    "surface.caution": "#2d1414",
-    "surface.success": "#14532D",
-    "surface.warning": "#78350F",
-    "surface.info": "#1E3A8A",
     "surface.highlight": "#B45309",
     "surface.caution-strong": "#EF4444",
     "surface.disable": "#27272A",
@@ -457,7 +477,7 @@
     "text.on-media": "#FFFFFF",
     "text.accent-primary": "#93C5FD",
     "text.success": "#4ADE80",
-    "text.caution": "#F87171",
+    "text.caution": "#FCA5A5",
     "text.warning": "#FDBA74",
     "text.info": "#93C5FD",
     "text.caution-on-inverse": "#B91C1C",

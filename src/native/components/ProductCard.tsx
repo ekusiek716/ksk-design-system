@@ -93,6 +93,10 @@ export function ProductCard({
               position: "absolute",
               top: 8,
               left: 8,
+              // ダークの状態色の地は半透明。写真の上では下地が透けて文字が読めなくなるため、
+              // Tag と同じ角丸の Surface-Primary を下に敷く（ライトは地が不透明で見た目は同じ）。
+              backgroundColor: theme.surface.primary,
+              borderRadius: scales.borderRadius.sm,
             }}
           >
             <Tag tone="caution">{badge}</Tag>

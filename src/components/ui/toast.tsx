@@ -9,12 +9,14 @@ const toastVariants = cva(
   "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border border-[var(--Border-Low-Emphasis)] p-4 shadow-[var(--shadow-lg)] transition-all animate-fade-in-up",
   {
     variants: {
+      // 状態色の地（ダークは半透明）は Surface-Primary の上に重ねて敷く。Toast はページの上に
+      // 浮くので、地だけだと下の内容が透けて文字が読めなくなる（ライトは地が不透明で見た目は同じ）。
       variant: {
         default: "border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] text-[var(--Text-High-Emphasis)]",
-        success: "border-[var(--Border-Success)] bg-[var(--Surface-Success)] text-[var(--Text-Success)]",
-        caution: "border-[var(--Border-Caution)] bg-[var(--Surface-Caution)] text-[var(--Text-Caution)]",
-        warning: "border-[var(--Border-Medium-Emphasis)] bg-[var(--Surface-Warning)] text-[var(--Text-Warning)]",
-        info: "border-[var(--Border-Info)] bg-[var(--Surface-Info)] text-[var(--Text-Info)]",
+        success: "border-[var(--Border-Success)] bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Success),var(--Surface-Success))] text-[var(--Text-Success)]",
+        caution: "border-[var(--Border-Caution)] bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Caution),var(--Surface-Caution))] text-[var(--Text-Caution)]",
+        warning: "border-[var(--Border-Medium-Emphasis)] bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Warning),var(--Surface-Warning))] text-[var(--Text-Warning)]",
+        info: "border-[var(--Border-Info)] bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Info),var(--Surface-Info))] text-[var(--Text-Info)]",
       },
     },
     defaultVariants: { variant: "default" },

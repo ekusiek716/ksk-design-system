@@ -33,14 +33,15 @@ function resolve(val) {
   return resolveTokenColor(val, prim, brandRamp)
 }
 
-// 半透明の primitive（`var(--Primitive-White-Alpha-300)` 等）を背景 hex に合成した実色。
+// 半透明の値（`var(--Primitive-White-Alpha-300)` 等の primitive、または生の `rgba(...)`。
+// ダークの状態色の地 Surface-Caution / Success / Warning / Info が後者）を背景 hex に合成した実色。
 // 不透明な値はそのまま resolve に回す。
 function resolveOver(val, bgHex) {
   const solid = resolve(val)
   if (solid) return solid
   const m = typeof val === "string" && val.match(/^var\(--Primitive-(White|Gray)-Alpha-(\d+)\)$/)
-  const rgba = m && prim[`${m[1].toLowerCase()}-alpha`]?.[m[2]]
-  const parts = rgba && rgba.match(/rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)/)
+  const rgba = m ? prim[`${m[1].toLowerCase()}-alpha`]?.[m[2]] : val
+  const parts = typeof rgba === "string" && rgba.match(/^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/)
   if (!parts || !bgHex) return null
   const alpha = Number(parts[4])
   const bg = [1, 3, 5].map((i) => parseInt(bgHex.slice(i, i + 2), 16))
@@ -102,11 +103,9 @@ for (const theme of themes) {
 // Brand-900 の面の上で 4.07 / 4.01 / 4.07 と AA を割った（ライトだけを見ていて検出できなかった）。
 // 淡いブランド面は Brand ランプに依存するので、default 以外は各テーマの Brand ランプで解決し直す。
 {
+  // 状態色（Info / Warning / Success / Caution）の組は Brand ランプに依存しないので、置かれる面へ
+  // 合成して測る下の「状態色の地の上の文字」で検査する（ダークの地は半透明で、ここの resolve では解決できない）。
   const toneOnSurface = [
-    ["Text-Info", "text", "info", "Surface-Info", "surface", "info"],
-    ["Text-Warning", "text", "warning", "Surface-Warning", "surface", "warning"],
-    ["Text-Success", "text", "success", "Surface-Success", "surface", "success"],
-    ["Text-Caution", "text", "caution", "Surface-Caution", "surface", "caution"],
     ["Text-Accent-Primary", "text", "accent-primary", "Surface-Accent-Primary-Light", "surface", "accent-primary-light"],
     ["Text-Accent-Primary", "text", "accent-primary", "Brand-Ultra-Light", "brand", "ultra-light"],
     ["Text-Accent-Primary", "text", "accent-primary", "Active-Secondary-Button（Native ShareButtons の押下）", "active", "secondary-button", "darkOnly"],
@@ -128,6 +127,60 @@ for (const theme of themes) {
         ])
       }
     }
+  }
+}
+
+// 状態色の地の上の文字（Banner / Toast / Tag / Badge / StatusActionBadge / SyncStatusBadge / カレンダーの予定 /
+// Alert inline-caution・inline-warning / StatCard / ProductCard のタグ / DropdownMenu destructive の focus）。
+// ダークの地は半透明（Primitive-400 を薄く重ねる）なので、置かれる面（Surface-Primary / Surface-Secondary）へ
+// 合成した実色で測る。White-Alpha の文字（Text-High / Medium / Low）も地へ合成して比べる。light / dark で AA。
+// 各部品が実際に載せている文字:
+//   - Text-<状態> … 全部品（ラベル・本文・アイコン）
+//   - Text-High / Text-Medium / Text-Low … Banner のタイトル、StatCard の値・ラベル・単位・補足
+//   - Text-Success / Text-Caution … StatCard（success / caution / info の地）の増減表示
+const STATUS_PLACEMENTS = [["Surface-Primary", "primary"], ["Surface-Secondary", "secondary"]]
+{
+  const cap = (k) => k[0].toUpperCase() + k.slice(1)
+  const statusTones = ["info", "success", "warning", "caution"]
+  const neutralTexts = [["Text-High", "high-emphasis"], ["Text-Medium", "medium-emphasis"], ["Text-Low", "low-emphasis"]]
+  const statCardTones = ["success", "caution", "info"]
+  const trendTexts = ["success", "caution"]
+  for (const [mode, s] of [["light", sem], ["dark", semDark]]) {
+    for (const [placeLabel, placeKey] of STATUS_PLACEMENTS) {
+      const place = resolve(s.surface[placeKey])
+      for (const tone of statusTones) {
+        const bg = resolveOver(s.surface[tone], place)
+        const where = `（${placeLabel} の上）`
+        pairs.push([resolveOver(s.text[tone], bg), bg, `${mode}: Text-${cap(tone)} / Surface-${cap(tone)}${where}`, 4.5])
+        for (const [label, key] of neutralTexts) {
+          // Text-Low（白 48%）は dark の地へ合成すると AA を割るので、StatCard の補足ラベルは dark だけ
+          // Text-Medium にしている（stat-card.tsx の TREND_LABEL_ON_STATUS・下の実装照合で確かめる）。
+          if (mode === "dark" && key === "low-emphasis") continue
+          pairs.push([resolveOver(s.text[key], bg), bg, `${mode}: ${label} / Surface-${cap(tone)}${where}`, 4.5])
+        }
+        if (statCardTones.includes(tone)) {
+          for (const trend of trendTexts) {
+            if (trend === tone) continue
+            pairs.push([resolveOver(s.text[trend], bg), bg, `${mode}: StatCard の増減 Text-${cap(trend)} / Surface-${cap(tone)}${where}`, 4.5])
+          }
+        }
+      }
+    }
+  }
+}
+// 上の前提を実装と照合する（前提が崩れると、検査が通ったまま実物だけ読めなくなる）。
+//   - StatCard の補足ラベルは状態色の地の上で、dark だけ Text-Medium にしている
+//   - ページや写真の上に浮く Toast / ProductCard のタグは、半透明の地を Surface-Primary の上に重ねて敷く
+const statusSourceGuards = []
+{
+  const statCard = readFileSync(join(root, "src/components/patterns/stat-card.tsx"), "utf8")
+  if (!statCard.includes("[.dark_&]:text-[var(--Text-Medium-Emphasis)]")) {
+    statusSourceGuards.push("状態色の地: stat-card.tsx の補足ラベルが dark で Text-Medium になっていません（dark の Text-Low は地の上で AA 未達）")
+  }
+  for (const path of ["src/components/ui/toast.tsx", "src/components/patterns/commerce/product-card.tsx"]) {
+    const source = readFileSync(join(root, path), "utf8")
+    const bare = source.match(/bg-\[var\(--Surface-(Info|Success|Warning|Caution)\)\]/g)
+    if (bare) statusSourceGuards.push(`状態色の地: ${path} が ${bare.join(", ")} を下地なしで使っています（dark は半透明なので Surface-Primary の上に重ねる）`)
   }
 }
 
@@ -200,8 +253,12 @@ const iconBadgeTones = [
   ["caution", "object", "caution", "caution"],
 ]
 for (const [mode, s] of [["light", sem], ["dark", semDark]]) {
-  for (const [tone, group, fg, surf] of iconBadgeTones) {
-    pairs.push([resolve(s[group][fg]), resolve(s.surface[surf]), `${mode}: IconBadge tone=${tone} のアイコン / 面（非テキスト）`, 3])
+  for (const [placeLabel, placeKey] of STATUS_PLACEMENTS) {
+    const place = resolve(s.surface[placeKey])
+    for (const [tone, group, fg, surf] of iconBadgeTones) {
+      const bg = resolveOver(s.surface[surf], place)
+      pairs.push([resolve(s[group][fg]), bg, `${mode}: IconBadge tone=${tone} のアイコン / 面（${placeLabel} の上・非テキスト）`, 3])
+    }
   }
 }
 
@@ -331,6 +388,7 @@ for (const [mode, s] of [["light", sem], ["dark", semDark]]) {
 
 const ledger = loadKnownExceptions(root)
 const ledgerErrors = validateSection("contrast", ledger.contrast)
+ledgerErrors.push(...statusSourceGuards)
 const exceptionByPair = new Map(ledger.contrast.map((entry) => [entry.pair, entry]))
 const usedExceptions = new Set()
 

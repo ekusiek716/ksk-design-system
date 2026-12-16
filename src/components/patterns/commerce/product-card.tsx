@@ -54,7 +54,8 @@ function HeartIcon({ filled = false, size = 20 }: { filled?: boolean; size?: num
   )
 }
 
-// タグバッジコンポーネント
+// タグバッジコンポーネント（画像の上に載る）。状態色の地はダークで半透明なので、
+// 写真が透けないよう Surface-Primary の上に重ねて敷く（ライトは地が不透明で見た目は同じ）。
 function TagBadge({ label, variant = "default" }: ProductCardTag) {
   const variantClasses = {
     default:
@@ -62,9 +63,9 @@ function TagBadge({ label, variant = "default" }: ProductCardTag) {
     brand:
       "bg-[var(--Surface-Accent-Primary-Light)] text-[var(--Text-Accent-Primary)]",
     caution:
-      "bg-[var(--Surface-Caution)] text-[var(--Text-Caution)]",
+      "bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Caution),var(--Surface-Caution))] text-[var(--Text-Caution)]",
     success:
-      "bg-[var(--Surface-Success)] text-[var(--Text-Success)]",
+      "bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Success),var(--Surface-Success))] text-[var(--Text-Success)]",
   }
   return (
     <span
