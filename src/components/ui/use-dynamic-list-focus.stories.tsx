@@ -44,7 +44,7 @@ function Demo() {
             />
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 list.focusAfterRemove(row.id, row.value || `宛先 ${index + 1}`)
                 setRows((cur) => cur.filter((r) => r.id !== row.id))
@@ -58,7 +58,7 @@ function Demo() {
       <Button
         ref={addRef}
         type="button"
-        variant="outline"
+        variant="secondary"
         className="self-start"
         onClick={() => {
           const id = `r${counter.current++}`

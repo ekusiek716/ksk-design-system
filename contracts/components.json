@@ -625,7 +625,8 @@
         "lg"
       ],
       "props": {
-        "size": "\"default\" | \"lg\" — Accordion ルートで指定すると context 経由で Trigger/Content へ伝わる（既定 \"default\"）。Trigger/Content に直接渡すと個別上書きできる。lg は Trigger: typo-label-lg py-6 / Content: typo-body-lg"
+        "size": "\"default\" | \"lg\" — Accordion ルートで指定すると context 経由で Trigger/Content へ伝わる（既定 \"default\"）。Trigger/Content に直接渡すと個別上書きできる。lg は Trigger: typo-label-lg py-6 / Content: typo-body-lg",
+        "invalid": "boolean — AccordionItem（または AccordionTrigger）に渡す。中の入力にエラーがあることを、閉じたままでも見出しの警告の印と読み上げ用の「エラーあり」（KskLabels の accordionInvalid、AccordionTrigger の invalidLabel で差し替え）で示す。フォームの仕組みには依存せず、呼び出し側が errors から真偽を渡す。項目を自動で開くことはしない。Trigger の指定が Item より優先"
       }
     },
     {
@@ -2255,7 +2256,10 @@
     {
       "name": "MenuDrawer",
       "path": "src/components/patterns/menu-drawer.tsx",
-      "description": "メニュードロワー。ハンバーガーメニュークリックで表示されるサイドナビゲーション。セクション・アイテム構造を持つ。"
+      "description": "メニュードロワー。ハンバーガーメニュークリックで表示されるサイドナビゲーション。セクション・アイテム構造を持つ。",
+      "props": {
+        "closeAbove": "\"sm\" | \"md\" | \"lg\" | \"xl\" | number(px) — 開いたままこの幅以上になったら onClose を呼んで自動で閉じる。メニューを出すボタンが md:hidden などで消える幅に合わせる（開いたまま画面を回す・ウィンドウを広げると、見えないドロワーが背景のスクロールとフォーカスを塞ぎ続けるため）。開いた時点で既にその幅以上なら即閉じるので、PC 幅でも使うドロワーには指定しない。省略時は従来どおり幅を見ない"
+      }
     },
     {
       "name": "ShareButtons",
@@ -2380,7 +2384,7 @@
     {
       "name": "FileUpload",
       "path": "src/components/patterns/file-upload.tsx",
-      "description": "ファイルアップロード（ドラッグ&ドロップ + ボタン）。",
+      "description": "ファイルアップロード（ドラッグ&ドロップ + ボタン）。imageDimensions で選んだ直後に画像の最小の幅・高さ・縦横比（許容誤差つき）を検査できる（検査の部品は checkImageDimensions / readImageDimensions / validateImageDimensions として単独でも使える）。",
       "variants": [
         "single",
         "multiple"
@@ -2392,7 +2396,8 @@
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
       ],
       "rules": [
-        "画像専用なら ImageUploader を使う"
+        "画像専用なら ImageUploader を使う",
+        "imageDimensions（minWidth / minHeight / aspectRatio + aspectTolerance。既定 ±2%）は accept / maxSize の後に非同期で検査し、合わない画像・読めない画像は 1 枚も受け付けずにエラーを出す。検査中は aria-busy。次の選択・アンマウントで検査を中断し、検査のために作った objectURL は必ず解放する。文言は KskLabels の fileUploadImage* か imageDimensionsLabel"
       ]
     },
     {
