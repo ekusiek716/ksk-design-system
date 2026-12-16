@@ -73,6 +73,16 @@ DS に無いと思っても consumer 側に別台帳を作らないこと。最�
 | ドロワー（モバイル） | `<Sheet side="bottom">` |
 | PC/モバイル自動切替モーダル | `<ResponsiveDialog>` |
 
+## 見た目・動きの指摘を受けたとき: DS の問題か、利用側の問題かを先に切り分ける
+
+見た目・動きの不具合を指摘されたら、**原因を実測で特定してから**直す。確かめないまま DS を直す・利用側で `className` や CSS 変数を上書きする、のどちらも先にやらない。
+
+1. 指摘と同じ条件（幅・テーマ・ライト/ダーク・端末）で再現する。
+2. 実測する。ブラウザの computed style で、どのクラス・どの CSS 変数の値が効いているかを見る。その部品を DS の既定の props だけにした最小の形で並べて比べる。
+3. 切り分ける。DS の Storybook の同じ部品でも同じ崩れなら **DS**。Storybook では正常で、利用側の文脈（親の CSS・`className` の上書き・props・テーマ変数・`@source` の抜け・古い版）で崩れるなら **利用側**。
+4. 報告に「**原因: DS** / **原因: 利用側**」と、その根拠（実測した値・再現手順・比べた結果）を必ず書く。根拠が無いときは「未確定」と書き、どちらかに決めつけない。
+5. DS の不具合なら、DS 側に issue を起票し（再現手順・DS の版・実測値を添える）、下の「DS公開通知」の手順で app 側の issue と紐付ける。直るまでの一時対応は `ksk-ds-local-fallback` コメントで issue と削除条件を残す。利用側の原因なら DS は直さない。
+
 ## DS公開通知
 
 DSへ依頼するときは、DSの通常issueとappの取り込み待ち通常issueを作成する。DS正本の作業ブランチで `node bin/init.js register-consumer-request --ds-issue N --consumer-issue URL` を実行し、台帳変更をPRに含める。未公開CLIで古いnpm版を起動しないようsourceのコマンドを使う。公開済みCLIでは `npx ksk-ds register-consumer-request` も同じ引数で使える。

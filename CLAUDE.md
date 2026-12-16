@@ -56,6 +56,8 @@ UI を書く前に必ず確認すること:
 
 props の名前は軸ごとに 1 つに決めてある（見た目の段階 `variant`・色の意味 `tone`・形 `shape`・密度 `density`・選択中 `selected`・現在地 `active`・有効 `disabled` など）。**新しい props を作る前に `contracts/prop-vocabulary.json` を見て、その軸の正しい名前を使う**。`isActive` / `isSelected` / `compact` / `variant="success"` のような別名は `npm run lint:prop-vocabulary`（`npm run check` に組み込み済み）が落とす。今ある揺れは同ファイルの `knownExceptions` に固定してあり、利用側が壊れるので名前は変えない。
 
+`contracts/components.json` の `props` 欄は手書きの説明文字列で、実際の型とずれても気付けない。props を足す・消す・改名したら、**契約の `props` 欄も同じ変更で直す**。契約に書いた名前が型に無い・DS が宣言した props が契約に無い、は `npm run lint:contract-props`（`npm run check` に組み込み済み）が件数つきで警告する（今は警告だけで CI は落とさない。`--report` で全件、`--strict` で型に無い名前があれば失敗）。props の形は契約の文字列から推測せず、実際の型（tsx）を読む。名前の揺れは `lint:prop-vocabulary`、契約と型の食い違いは `lint:contract-props` が担当する。
+
 ---
 
 ## 必須: セッション開始時に読み込むファイル
@@ -271,6 +273,24 @@ Brand色を差し替え（10行）→ Primitive Layer → Semantic Layer → Bri
 
 ---
 
+## 判断文書・調査文書の確度ラベル
+
+設計判断・調査・ふりかえり（`docs/`・PR 本文の調査節・issue の調査コメント）では、文ごとに確かさが違うことを読み手に分かる形で書く。API リファレンスや自動生成物は対象外。
+
+| ラベル | 意味 | 必ず添えるもの |
+|---|---|---|
+| **確認済み** | 実際にコードを読んだ・コマンドを実行した・測った結果 | 根拠（`ファイル:行`・実行したコマンド・実測値） |
+| **仮説** | 筋は通るが、まだ確かめていない | 確かめ方（何を見れば真偽が分かるか） |
+| **提案** | 「こうするべき」という意見。採用はまだ | 採らない場合の代替案・影響 |
+| **確認待ち** | 本人や他の担当の回答がないと決まらない | 誰に・何を聞くか・推奨とその理由 |
+
+- ラベルの無い文は「確認済み」と読まれる。確かめていないものに確認済みを付けない。
+- 仮説を確認済みへ上げるときは、根拠を書き換える（ラベルだけ変えない）。
+- 調べるときは**固定した commit を書く**（`main@<sha>`）。ブランチ名だけだと、読み手が見る時点で中身が変わる。他リポ・外部ページは取得した日付も書く。
+- 提案と確認待ちは、結論の欄に混ぜず別の欄に分ける。
+
+---
+
 ## ディレクトリ構成
 
 ```
@@ -326,6 +346,9 @@ npm run lint:deprecations
 
 # props の名前の揺れ検査（--report で軸ごとの件数と全 enum/boolean props の一覧）
 npm run lint:prop-vocabulary
+
+# 契約（components.json）の props 欄と実際の型の照合（警告のみ。--report で全件・--strict で型に無い名前があれば失敗）
+npm run lint:contract-props
 
 # 未定義 CSS 変数の参照検査（変数名のタイプミス検出。実行時注入の変数は scripts/check-css-vars.mjs の ALLOWLIST）
 npm run lint:css-vars
