@@ -74,7 +74,9 @@
         "haptic": "\"light\" | \"medium\" | \"heavy\" | \"warning\" — navigator.vibrate()",
         "unstyled": "boolean — 視覚クラスを出さず挙動と a11y だけ提供（段階移行用 / issue #420）",
         "loading": "boolean (既定 false) — 処理中表示。ラベルを透明にしてスピナーを重ね（幅は不変）、aria-busy=\"true\" + aria-disabled=\"true\" でクリックを止める。native disabled は付けずフォーカスを保つ。native Button と同名",
-        "loadingLabel": "ReactNode — loading 中にスピナーの横へ出す文言（i18n）。既定なし（スピナーのみ）で native Button と同じ。指定時はこれがアクセシブルネームになる"
+        "loadingLabel": "ReactNode — loading 中にスピナーの横へ出す文言（i18n）。既定なし（スピナーのみ）で native Button と同じ。指定時はこれがアクセシブルネームになる",
+        "layout": "\"horizontal\" | \"vertical\" (既定 horizontal) — vertical はアイコンを上・ラベルを下に積む縦長ボタン（高さ Control-Height-Xl・角丸 2xl）。unstyled のときは無視される（Web）",
+        "elevation": "\"flat\" | \"raised\" (既定 flat) — Native のみ。ボタンの立体感。量はトークン scales.elevation で決まる"
       },
       "accessibility": [
         "aria-label required for icon-only buttons",
@@ -208,7 +210,9 @@
       ],
       "props": {
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(undefined)。disabled 中は出さない（issue #803）",
-        "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label"
+        "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label",
+        "triggerLabel": "string — トリガーボタンの読み上げ名。未指定なら選択済みの日付、未選択なら placeholder が読み上げられる",
+        "dateFormat": "string (既定 \"yyyy/MM/dd\") — 表示の書式。使えるトークンは yyyy / MM / M / dd / d / EEE（曜日・短）/ EEEE（曜日・長）。曜日名は KskLabelsProvider の calendarWeekdaysShort / calendarWeekdaysLong"
       }
     },
     {
@@ -229,7 +233,8 @@
       ],
       "props": {
         "clearable": "boolean (既定 false) — 日付側にクリアボタンを出す。押すと onChange(undefined) で日付と時刻がまとめて消える（issue #803）",
-        "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label"
+        "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label",
+        "dateTriggerLabel / timeTriggerLabel": "string — 日付側・時刻側のトリガーボタンの読み上げ名（DatePicker / TimePicker の triggerLabel に渡る）"
       }
     },
     {
@@ -250,7 +255,9 @@
       "props": {
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(\"\")（issue #803）",
         "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label",
-        "triggerLabel": "string — trigger のスクリーンリーダー向けラベル。未指定時は選択済みの日付/placeholder が読み上げられる（issue #426。React Native 版は accessibilityLabel）"
+        "triggerLabel": "string — trigger のスクリーンリーダー向けラベル。未指定時は選択済みの日付/placeholder が読み上げられる（issue #426。React Native 版は accessibilityLabel）",
+        "dateFormat": "string — DatePicker に渡す表示の書式（トリガーの表示だけ。value / onChange は常に ISO 文字列）",
+        "formatter": "(d: Date) => string — Native のみ。dateFormat の代わりの表示フォーマッタ（トリガーの表示だけ。value / onChange は常に ISO 文字列）"
       }
     },
     {
@@ -604,7 +611,10 @@
         "TabsContent"
       ],
       "props": {
-        "orientation": "\"horizontal\" | \"vertical\" (既定 \"horizontal\") — Tabs（Root）に渡す。\"vertical\" では TabsList を縦に並べて左に置き、列の幅は Tabs の幅の半分まで（長いラベルはタブの中で折り返す）、TabsContent は右の残り幅を取る。矢印キーは上下で移動する。横向きの見た目は変わらない"
+        "orientation": "\"horizontal\" | \"vertical\" (既定 \"horizontal\") — Tabs（Root）に渡す。\"vertical\" では TabsList を縦に並べて左に置き、列の幅は Tabs の幅の半分まで（長いラベルはタブの中で折り返す）、TabsContent は右の残り幅を取る。矢印キーは上下で移動する。横向きの見た目は変わらない",
+        "value": "string — 選択中のタブの値（制御するとき）。Web の切り替え通知は onValueChange で、onChange は HTML の change イベントなのでタブの切り替えでは呼ばれない",
+        "TabsList.variant": "\"default\" | \"pill\" (既定 default) — default は角丸のセグメント（パネル切替タブ）、pill は完全な丸のフィルタ / トグル的なセグメント。TabsTrigger は TabsList の variant に従う（Trigger には渡さない）",
+        "TabsTrigger.value / TabsContent.value": "string（必須）— 同じ値でタブとパネルを結ぶ"
       },
       "rules": [
         "orientation=\"vertical\" は設定画面・ヘルプなど、タブが 4 つ以上ある・ラベルが長い・パネルが縦に長い PC 幅の画面で使う。幅 390px 前後の画面ではタブの列とパネルが半分ずつになり窮屈なので、横向き（既定）か SectionNav / SubNav を選ぶ",
@@ -626,7 +636,9 @@
       ],
       "props": {
         "size": "\"default\" | \"lg\" — Accordion ルートで指定すると context 経由で Trigger/Content へ伝わる（既定 \"default\"）。Trigger/Content に直接渡すと個別上書きできる。lg は Trigger: typo-label-lg py-6 / Content: typo-body-lg",
-        "invalid": "boolean — AccordionItem（または AccordionTrigger）に渡す。中の入力にエラーがあることを、閉じたままでも見出しの警告の印と読み上げ用の「エラーあり」（KskLabels の accordionInvalid、AccordionTrigger の invalidLabel で差し替え）で示す。フォームの仕組みには依存せず、呼び出し側が errors から真偽を渡す。項目を自動で開くことはしない。Trigger の指定が Item より優先"
+        "invalid": "boolean — AccordionItem（または AccordionTrigger）に渡す。中の入力にエラーがあることを、閉じたままでも見出しの警告の印と読み上げ用の「エラーあり」（KskLabels の accordionInvalid、AccordionTrigger の invalidLabel で差し替え）で示す。フォームの仕組みには依存せず、呼び出し側が errors から真偽を渡す。項目を自動で開くことはしない。Trigger の指定が Item より優先",
+        "type": "\"single\" | \"multiple\"（Web は必須）— single は同時に 1 つだけ開く、multiple は複数を同時に開ける",
+        "AccordionTrigger.invalidLabel": "string — エラーの印の読み上げ専用の語。省略時は KskLabelsProvider の accordionInvalid（Provider 無しは「エラーあり」）"
       }
     },
     {
@@ -644,7 +656,8 @@
         "auto-color-thresholds"
       ],
       "props": {
-        "accessible / accessibilityLabel / accessibilityRole / accessibilityValue": "（Native のみ）ルート View へ渡す読み上げ系 props。既定は accessible=true / accessibilityRole=\"progressbar\" / accessibilityValue={ min: 0, max, now: 0〜max にクランプした value }（masked 時は { min: 0, max: 100 } で now なし）/ accessibilityLabel=\"進捗\" で、Web の role=\"progressbar\" と対称（issue #796）。指定した値は必ず優先される。周りのカードが説明文を持つ場合は accessible={false} を渡すと役割・値・名前の既定ごと外れる"
+        "accessible / accessibilityLabel / accessibilityRole / accessibilityValue": "（Native のみ）ルート View へ渡す読み上げ系 props。既定は accessible=true / accessibilityRole=\"progressbar\" / accessibilityValue={ min: 0, max, now: 0〜max にクランプした value }（masked 時は { min: 0, max: 100 } で now なし）/ accessibilityLabel=\"進捗\" で、Web の role=\"progressbar\" と対称（issue #796）。指定した値は必ず優先される。周りのカードが説明文を持つ場合は accessible={false} を渡すと役割・値・名前の既定ごと外れる",
+        "tone": "\"accent\" | \"success\" | \"caution\" | \"warning\" (既定 accent) — Native のみ。バーの色の意味"
       },
       "accessibility": [
         "Web: role=\"progressbar\" に 0〜100 へクランプした値を aria-valuenow として付け、data-state は loading（100 で complete）。範囲外の値でも Radix の console.error は出ない。aria-label 未指定時は KskLabels の progress（既定「進捗」）（issue #796）",
@@ -672,7 +685,10 @@
       "description": "ページネーション。リスト・テーブルのページ送りに使用。",
       "props": {
         "navLabel": "string (既定 \"ページネーション\"、KskLabelsProvider の paginationNav) — nav 要素の aria-label（issue #428、SimplePagination.navLabel と同名）",
-        "PaginationLink.asChild": "boolean (既定 false) — as=\"a\" 経路で <a> の代わりに子（next/link 等）へ見た目・aria を渡す（Radix Slot）。disabled は href を外せない代わりに aria-disabled / tabIndex=-1 / pointer-events-none / クリック抑止。PaginationPrevious・PaginationNext も asChild を受け、子の children をラベルとしてアイコンと一緒に子の中へ入れ直す"
+        "PaginationLink.asChild": "boolean (既定 false) — as=\"a\" 経路で <a> の代わりに子（next/link 等）へ見た目・aria を渡す（Radix Slot）。disabled は href を外せない代わりに aria-disabled / tabIndex=-1 / pointer-events-none / クリック抑止。PaginationPrevious・PaginationNext も asChild を受け、子の children をラベルとしてアイコンと一緒に子の中へ入れ直す",
+        "PaginationLink.isActive": "boolean — 現在のページのリンク。aria-current=\"page\" と選択の見た目が付く",
+        "PaginationLink.disabled": "boolean — 押せない状態（先頭ページの「前へ」等）。a 描画では href を外して tabIndex=-1 + pointer-events-none にする（aria-disabled だけでは押せてしまうため）",
+        "PaginationLink.as": "\"a\" | \"button\" (既定 a) — SPA でページ状態だけを切り替えるときは as=\"button\"（href=\"#\" + preventDefault でごまかさない。issue #357）"
       },
       "subcomponents": [
         "PaginationContent",
@@ -784,7 +800,9 @@
         "colors": "{ fill?: string; track?: string; center?: string }（Native のみ）— consumer 所有の brand palette や DS トークンに無い意味色を注入する逃げ道（Calendar.colors / Sheet.surfaceColor と同じ位置づけ）。fill は tone より優先する。center は react-native-svg が無い環境のフォールバック描画でのみ使う中央の塗り",
         "lineCap": "\"butt\" | \"round\"（Web 既定 \"round\" / Native 既定 \"butt\"）— 円弧の線端。各プラットフォームの従来の見た目を保つため既定が異なる。Native のフォールバック描画では常に butt 相当",
         "accessible / accessibilityLabel / accessibilityRole / accessibilityValue / accessibilityElementsHidden / importantForAccessibility / testID": "（Native のみ）ルート View へ渡す読み上げ系 props。既定は accessible=true / accessibilityRole=\"progressbar\" / accessibilityValue={ min: 0, max, now: クランプ後の value } / accessibilityLabel は文字列 label かフォールバックの「進捗」で、Web の role=\"progressbar\" と対称（issue #564）。指定した値は必ず優先される。周りのカードが説明文を持つ場合は accessible={false} を渡すと役割・値・名前の既定ごと外れる",
-        "label": "React.ReactNode — リング中央に置く要素。省略時はパーセント表示。showLabel={false} のときは描画しない"
+        "label": "React.ReactNode — リング中央に置く要素。省略時はパーセント表示。showLabel={false} のときは描画しない",
+        "value": "number — 現在値。Web は 0〜100、Native は 0〜max",
+        "max": "number (既定 100) — Native のみ。value の上限"
       },
       "sizes": [
         "sm",
@@ -875,7 +893,8 @@
         "aria-label / aria-labelledby": "string — 何を選ぶ欄かの読み上げ名(issue #741)。FormField as=\"group\" の中では省いてよい（semantics=\"radio\" は radiogroup をそのラベルで名付ける）",
         "semantics": "\"tabs\" | \"radio\" (既定 \"tabs\") — 読み上げの役割(issue #741)。tabs=tablist/tab（表示の切り替え）、radio=radiogroup/radio（フォームの値選び）。見た目・矢印キー操作は同じ",
         "name": "string — semantics=\"radio\" のときのフォーム送信名(issue #741)。<form> の中で選択中の value が FormData に入る",
-        "disabled": "boolean (既定 false) — すべての項目を押せなくする(issue #763。native と同じ名前)。SettingsListRow の関数 rightSlot では disabled={control.disabled} で行と一緒に止める"
+        "disabled": "boolean (既定 false) — すべての項目を押せなくする(issue #763。native と同じ名前)。SettingsListRow の関数 rightSlot では disabled={control.disabled} で行と一緒に止める",
+        "value / onChange / onValueChange": "value: 選択中の項目の value、onChange: (value) => void で選び直しを受ける（Web は両方必須・Native は省略可）。onValueChange は Web の @deprecated な別名（onChange が優先）"
       },
       "rules": [
         "Use for 2-4 options only. 1行固定の segmented control で折り返せない。",
@@ -931,8 +950,8 @@
         "transparent": "boolean — 背景なし",
         "leftButtonProps": "Button の属性・ref（variant / size / onClick / children を除く）",
         "shareButtonProps": "Button の属性・ref（variant / size / onClick / children を除く）",
-        "headerProps": "title を除く header の属性・ref を根へ転送（issue #649）",
-        "leftLabelVisible": "boolean — 左ボタンに leftLabel の文字も表示（高さ 44px・文字は title なしなら幅の上限なし（右の要素を押し出さず残り幅で省略）・title ありなら max-w-44（176px・日本語8文字が収まる）で省略し title 属性で全文。title ありは左|中央|右の 3 列 grid（左右は同じ幅）で、短い文言ならタイトルが広く残る。既定 false。issue #729）"
+        "leftLabelVisible": "boolean — 左ボタンに leftLabel の文字も表示（高さ 44px・文字は title なしなら幅の上限なし（右の要素を押し出さず残り幅で省略）・title ありなら max-w-44（176px・日本語8文字が収まる）で省略し title 属性で全文。title ありは左|中央|右の 3 列 grid（左右は同じ幅）で、短い文言ならタイトルが広く残る。既定 false。issue #729）",
+        "onLeft": "() => void — 左ボタン（戻る / 閉じる）のクリックハンドラ。leftButtonProps の onClick ではなくこちらを使う"
       },
       "accessibility": [
         "aria-label auto-set for back/close/share",
@@ -942,7 +961,8 @@
         "タイトルは absolute 中央配置",
         "glass=true は写真・グラデーション背景上でのみ使用",
         "Button size=\"icon-xl\" (44px Apple HIG minimum)",
-        "文字付きの戻るボタン（「＜ メニューに戻る」）は leftLabelVisible + leftLabel。NavigationBar をやめて Button を並べて自作しない（issue #729）"
+        "文字付きの戻るボタン（「＜ メニューに戻る」）は leftLabelVisible + leftLabel。NavigationBar をやめて Button を並べて自作しない（issue #729）",
+        "title を除く header の属性・ref（className / aria-* / data-* など）は NavigationBar にそのまま渡せば根の header へ転送される。`headerProps` という props は無い（issue #649）"
       ]
     },
     {
@@ -955,7 +975,10 @@
       "props": {
         "nextLabel": "string (既定 \"次へ →\"、KskLabelsProvider の coachMarkNext) — 次へボタンの文言。矢印は文言に含まれる（issue #477）",
         "skipLabel": "string (既定 \"スキップ\"、KskLabelsProvider の coachMarkSkip) — スキップボタンの文言（issue #477）",
-        "ariaLabel": "string — バルーンの aria-label。未指定時は content が string ならその文字列、それ以外は \"コーチマーク\"（KskLabelsProvider の coachMarkLabel。issue #477）"
+        "ariaLabel": "string — バルーンの aria-label。未指定時は content が string ならその文字列、それ以外は \"コーチマーク\"（KskLabelsProvider の coachMarkLabel。issue #477）",
+        "open / onOpenChange": "boolean / (open: boolean) => void — 開閉を外から制御する（open を渡すと制御モード）",
+        "placement": "\"top\" | \"bottom\" | \"left\" | \"right\" (既定 top) — 吹き出しを出す向き",
+        "variant": "\"default\" | \"brand\" (既定 default) — 吹き出しの配色"
       }
     },
     {
@@ -1288,7 +1311,8 @@
       "props": {
         "options[].keywords": "string[] — 検索で当てたい別名（読み・表記ゆれ・略称）。画面には出ない",
         "filter": "(option, query) => boolean — 絞り込みの差し替え。query は trim 済みの入力そのまま。既定は label と keywords の部分一致（大文字小文字・NFKC・ひらがな/カタカナ・漢字に挟まれた ヶ/ケ/ヵ/が を同一視）",
-        "triggerLabel": "string — トリガーの読み上げ用の補足（画面に出ない）。選択中の値の前に読まれる"
+        "triggerLabel": "string — トリガーの読み上げ用の補足（画面に出ない）。選択中の値の前に読まれる",
+        "id": "string — トリガーボタンの id。FormField の htmlFor と合わせるとラベル押下でフォーカスでき、ラベルが読み上げ名の先頭に入る"
       }
     },
     {
@@ -1331,7 +1355,10 @@
       ],
       "props": {
         "clearLabel": "string (既定 \"選択をクリア\"、KskLabelsProvider の multiSelectClear) — クリアボタンの aria-label（issue #428）",
-        "triggerLabel": "string — trigger のスクリーンリーダー向けラベル。未指定時は未選択なら placeholder、選択済みならチップの表示テキストが読み上げられる（issue #426。React Native 版は accessibilityLabel）"
+        "triggerLabel": "string — trigger のスクリーンリーダー向けラベル。未指定時は未選択なら placeholder、選択済みならチップの表示テキストが読み上げられる（issue #426。React Native 版は accessibilityLabel）",
+        "id": "string — トリガーボタンの id。FormField の htmlFor と合わせるとラベル押下でフォーカスできる",
+        "clearable": "boolean (既定 true) — 選択済みをクリアするボタンを出す（Web）",
+        "values": "string[] — Native のみ。選択中の値（Web の value に相当）"
       }
     },
     {
@@ -1486,7 +1513,8 @@
       "props": {
         "name": "selected | selectedSquare | success | close | info | warning — 意味を必ず指定",
         "size": "number | string (Web), number (Native) — 既定24",
-        "accessibilityLabel": "string — 単独の情報画像に付ける名前。Webはaria-labelを優先"
+        "accessibilityLabel": "string — 単独の情報画像に付ける名前。Webはaria-labelを優先",
+        "color": "string — アイコンの色。Web は CSS の color（既定 Text-High-Emphasis。var(--Text-*) 等のトークンを渡す）、Native は色の値（既定は theme の high-emphasis）"
       }
     },
     {
@@ -1751,7 +1779,8 @@
       "usageNote": "index.ts では素の `FormField` として export される。react-hook-form 不要な単純なラベル+エラー表示にはこちらを使う。react-hook-form の Controller と統合したいフォームは ui/form の `RhfFormField`（実体は FormField）を使う。迷ったらこちら（patterns 版）を使う。",
       "rules": [
         "Label + Input + error message as unit",
-        "required asterisk は Brand 色。Caution 色は入力エラーとの混同を避ける", "required は中の DS の Input / Textarea（AutoGrowTextarea・Commit* を含む）にだけ aria-required として伝わる。Select / DatePicker / Combobox / 素の <input> 等には伝わらないので、必須ならその部品に aria-required を付ける",
+        "required asterisk は Brand 色。Caution 色は入力エラーとの混同を避ける",
+        "required は中の DS の Input / Textarea（AutoGrowTextarea・Commit* を含む）にだけ aria-required として伝わる。Select / DatePicker / Combobox / 素の <input> 等には伝わらないので、必須ならその部品に aria-required を付ける",
         "1 フィールド分の label / control / description / error に使う。フォーム全体のセクションには FieldSet を使う",
         "長いフォームでは FieldGroup の中に FormField を並べる",
         "ラベル左置きの項目行は orientation=\"horizontal\"（左のラベル列の幅は labelWidth・既定 5rem、複数行の中身は labelAlign=\"start\"）。説明文・エラーは右の列の下段に出る。Label に w-20 等を付けて行を自作しない（issue #712）",
@@ -1925,7 +1954,13 @@
         "effect は既定 \"fall\"（後方互換）。クラッカーが弾けた感じにしたい達成演出は effect=\"burst\" を使う（中央から全方位 360° に放射）"
       ],
       "props": {
-        "dismissLabel": "string (既定 \"閉じる\"、KskLabelsProvider の celebrationDismiss) — タップで閉じる不可視ボタンの aria-label（issue #428）"
+        "dismissLabel": "string (既定 \"閉じる\"、KskLabelsProvider の celebrationDismiss) — タップで閉じる不可視ボタンの aria-label（issue #428）",
+        "active": "boolean (既定 true) — false のあいだは何も描画しない。部品は自分では消えないので、出し入れはこの prop で行う",
+        "trigger": "\"confetti\" | \"emoji\" | \"both\" | \"none\" (既定 confetti) — 何を出すか。none は何も描画しない",
+        "placement": "\"overlay\" | \"inline\" (既定 overlay) — overlay は画面全体に重ねる（fixed・操作は後ろへ通す）、inline は置いた場所に出す",
+        "durationMs / autoDismissMs": "number (durationMs の既定 2600) — confetti の再生時間と、onDone を呼ぶまでの時間（ms）。autoDismissMs を渡すとそちらが優先。この時間が過ぎても部品は消えない（消すのは呼び出し側が active を false にする）",
+        "onDone": "() => void — durationMs（autoDismissMs が優先）経過後に 1 回呼ぶ。その場の関数で渡してよい（#812）",
+        "title / description": "string — カードの見出し・本文（cardless のとき、または未指定のときは出ない）。読み上げ（role=status の aria-label）は title（省略時は KskLabels の celebrationTitle「達成しました」。この既定は画面に出ない）と description をつなげた文"
       }
     },
     {
@@ -2021,7 +2056,9 @@
         "既定挙動の変更（issue #700・次のリリースで告知）: keyboardBehavior=\"hide\"（既定）は、キーボード検知に加え、タッチ主体の端末（(pointer: coarse) and (hover: none)）でテキスト入力欄にフォーカスがある間も隠れる。隠れている間は invisible でフォーカスも受けない。従来どおり常に出したいときは keyboardBehavior=\"stay\" でオプトアウトする。物理キーボード接続はpointer/hover能力から判別できないため、フォーカスによる先行非表示だけを止めるときは hideOnInputFocus=false（viewport検知は維持）。consumer の html:has(input:focus) で隠す CSS は不要"
       ],
       "props": {
-        "hideOnInputFocus": "boolean（既定 true）— keyboardBehavior=\"hide\" のとき、タッチ主体端末の入力フォーカスでも隠す。false なら viewport のキーボード検知だけを使う。pointer/hover能力から物理キーボード接続は判別できない"
+        "hideOnInputFocus": "boolean（既定 true）— keyboardBehavior=\"hide\" のとき、タッチ主体端末の入力フォーカスでも隠す。false なら viewport のキーボード検知だけを使う。pointer/hover能力から物理キーボード接続は判別できない",
+        "showLabel": "boolean (既定 false) — ラベルを見せる。false でも label が aria-label になる（fullWidth のときは常に表示）",
+        "mobileOnly": "boolean (既定 true) — lg 以上の幅では隠す（lg:hidden）。PC でも出すなら false"
       }
     },
     {
@@ -2036,7 +2073,8 @@
         "actions"
       ],
       "props": {
-        "verticalAlignment": "\"center\" | \"top\" (既定 \"center\") — ヘッダー行の縦位置。複数行 brand で status/actions が中央へ下がるのを防ぐ。top でも status/actions 内部は中央揃えのまま（native と同仕様。issue #536）"
+        "verticalAlignment": "\"center\" | \"top\" (既定 \"center\") — ヘッダー行の縦位置。複数行 brand で status/actions が中央へ下がるのを防ぐ。top でも status/actions 内部は中央揃えのまま（native と同仕様。issue #536）",
+        "landmark": "boolean (既定 true) — header（banner landmark）として描画する。MobileAppShell の header slot に渡すときだけ false にして banner landmark の二重化を避ける"
       },
       "rules": [
         "ブランド/ロゴは brand slot に置く",
@@ -2207,7 +2245,8 @@
       "path": "src/components/patterns/banner-carousel.tsx",
       "description": "バナーカルーセル。複数バナー画像を自動スライド表示。トップページのキービジュアルや特集告知に使用。",
       "props": {
-        "regionLabel": "string (既定 \"バナー一覧\") — role=\"region\" スクロール領域の aria-label（issue #428）"
+        "regionLabel": "string (既定 \"バナー一覧\") — role=\"region\" スクロール領域の aria-label（issue #428）",
+        "itemAspectRatio": "\"2/1\" | \"3/2\" | \"4/3\" (既定 \"2/1\") — バナーの縦横比"
       }
     },
     {
@@ -2260,7 +2299,8 @@
       "path": "src/components/patterns/menu-drawer.tsx",
       "description": "メニュードロワー。ハンバーガーメニュークリックで表示されるサイドナビゲーション。セクション・アイテム構造を持つ。",
       "props": {
-        "closeAbove": "\"sm\" | \"md\" | \"lg\" | \"xl\" | number(px) — 開いたままこの幅以上になったら onClose を呼んで自動で閉じる。メニューを出すボタンが md:hidden などで消える幅に合わせる（開いたまま画面を回す・ウィンドウを広げると、見えないドロワーが背景のスクロールとフォーカスを塞ぎ続けるため）。開いた時点で既にその幅以上なら即閉じるので、PC 幅でも使うドロワーには指定しない。省略時は従来どおり幅を見ない"
+        "closeAbove": "\"sm\" | \"md\" | \"lg\" | \"xl\" | number(px) — 開いたままこの幅以上になったら onClose を呼んで自動で閉じる。メニューを出すボタンが md:hidden などで消える幅に合わせる（開いたまま画面を回す・ウィンドウを広げると、見えないドロワーが背景のスクロールとフォーカスを塞ぎ続けるため）。開いた時点で既にその幅以上なら即閉じるので、PC 幅でも使うドロワーには指定しない。省略時は従来どおり幅を見ない",
+        "open / onClose": "open: boolean（必須）で開閉を制御し、閉じる操作（スクリム・Esc 等）のたびに onClose を呼ぶ。閉じるのは呼び出し側が open を false にする"
       }
     },
     {
@@ -2432,7 +2472,10 @@
         "フル機能は Pagination (ui/) を使う"
       ],
       "props": {
-        "navLabel": "string (既定 \"ページネーション\"、KskLabelsProvider の simplePaginationNav) — nav 要素の aria-label（issue #428）"
+        "navLabel": "string (既定 \"ページネーション\"、KskLabelsProvider の simplePaginationNav) — nav 要素の aria-label（issue #428）",
+        "page / onPageChange": "page: number（必須・1 始まり）、onPageChange: (page: number) => void（1 始まり）",
+        "total / pageSize / totalPages": "total + pageSize（件数から数える）か totalPages（ページ数から）のどちらか一方。型で排他で、両方は渡せない",
+        "format": "\"items\" | \"pages\" — 中央ラベルの表示形式。省略時は total + pageSize があれば items、totalPages があれば pages"
       }
     },
     {
@@ -2465,7 +2508,8 @@
         "labels": "{ next?, done?, skip?, ariaLabel? } — ボタン文言と overlay の aria-label。i18n はアプリ側で解決して渡す。done 未指定なら next にフォールバック（issue #477）",
         "autoFocus": "boolean (既定 true) — 表示時に最初の操作子へフォーカスを移す。false は「操作子を自動で選ばない」でフォーカスは面自体へ移る（外に置くとトラップが成立しないため）。Dialog / Sheet と違い ref は受けない（面の中に消費側の要素が無いため。issue #504）",
         "restoreFocusOnClose": "boolean (既定 true) — 閉じたら開く前のフォーカス位置へ戻す（issue #504）",
-        "closeOnEsc": "boolean (既定 true) — Escape で onSkip（未指定なら onComplete）を呼ぶ（issue #504）"
+        "closeOnEsc": "boolean (既定 true) — Escape で onSkip（未指定なら onComplete）を呼ぶ（issue #504）",
+        "open": "boolean（必須）— 表示するか。最後の「次へ」は onComplete、スキップは onSkip（未指定なら onComplete）で受け、閉じるのは呼び出し側が open を false にする"
       }
     },
     {
@@ -2572,7 +2616,8 @@
         "value の整形（複数選択の \"渋谷 他2件\" 等）は呼び出し側の責務"
       ],
       "props": {
-        "icon": "ReactNode — ラベル左のアイコン（装飾・aria-hidden。iconsax size=16 相当）"
+        "icon": "ReactNode — ラベル左のアイコン（装飾・aria-hidden。iconsax size=16 相当）",
+        "open / onOpenChange / defaultOpen": "Popover の開閉。open + onOpenChange で制御、defaultOpen は非制御の初期値。未指定なら内部 state"
       }
     },
     {
@@ -2765,7 +2810,9 @@
       "props": {
         "rightSlot": "ReactNode | ((control: { id?: string; \"aria-describedby\"?: string; \"aria-labelledby\"?: string; disabled?: boolean }) => ReactNode) — 関数を渡すと操作部品へ展開する属性を受け取り、title / description と結ばれる。aria-labelledby は title の <label> の id で、radiogroup（div）も title で名付けられる（issue #763）。行が disabled なら disabled: true も入る。interactive / onClick の行では {} で呼ばれ結ばない。関数が null を返した・要素が null / false のときは結ばない（issue #759。型は SettingsListRowControlProps）",
         "controlLayout": "\"inline\" | \"stacked\" (既定 \"inline\") — rightSlot の置き場所。inline は右端（縮まない）、stacked は title・description の下に行幅いっぱいで置く。ChipSelector の 4 択以上・長いラベルなど右端に収まらない選択肢の並びは stacked にする。結び付けは同じ（web・issue #763）",
-        "controlId": "string (任意) — rightSlot の操作部品の id。指定すると title を <label htmlFor>（id は `${controlId}-label`）、description に `${controlId}-description` の id を付ける。rightSlot に要素を渡すなら部品に id と aria-describedby を自分で付ける（見つからないと開発ビルドで警告）。関数の rightSlot なら省略可（自動採番）。interactive / onClick の行では無視して開発ビルドで警告。title にリンク等の操作要素を入れる行では使わない（issue #759）"
+        "controlId": "string (任意) — rightSlot の操作部品の id。指定すると title を <label htmlFor>（id は `${controlId}-label`）、description に `${controlId}-description` の id を付ける。rightSlot に要素を渡すなら部品に id と aria-describedby を自分で付ける（見つからないと開発ビルドで警告）。関数の rightSlot なら省略可（自動採番）。interactive / onClick の行では無視して開発ビルドで警告。title にリンク等の操作要素を入れる行では使わない（issue #759）",
+        "destructive": "boolean (既定 false) — 削除・退会など破壊的な行。文字が Text-Caution になり、押せる行では hover が Surface-Caution-Subtle になる",
+        "onPress": "() => void — Native のみ。行を押したときのハンドラ（Web は onClick か interactive）"
       }
     },
     {
@@ -2836,7 +2883,10 @@
         "list"
       ],
       "props": {
-        "loadingLabel": "ReactNode (既定 \"処理中\") — loading 時にボタンへ表示する文言。i18n対応（issue #539）。native は既定値を持たず、未指定時は native Button の spinner のみを表示する（web/native で意図的に非対称。scripts/check-native-parity.mjs の INTENTIONAL_DEFAULT_GAPS 参照）"
+        "loadingLabel": "ReactNode (既定 \"処理中\") — loading 時にボタンへ表示する文言。i18n対応（issue #539）。native は既定値を持たず、未指定時は native Button の spinner のみを表示する（web/native で意図的に非対称。scripts/check-native-parity.mjs の INTENTIONAL_DEFAULT_GAPS 参照）",
+        "onFilesChange": "(files: File[]) => void — Web のみ。選ばれたファイルを受け取る（Native は onPress で DocumentPicker / ImagePicker を起動する）",
+        "images / onRemove": "images: 表示する添付の一覧（ImageAttachmentPicker。Web は { id, src, alt?, name? }、Native は { id, uri? / source?, alt?, name? }）、onRemove: (id: string) => void で削除を受ける。object URL の生成 / 破棄は呼び出し側",
+        "previewVariant": "\"grid\" | \"list\" (既定 grid) — ImageAttachmentPicker のプレビューの並べ方"
       },
       "accessibility": [
         "img alt",
@@ -3107,7 +3157,10 @@
         "groupLabel": "string (既定 \"数量選択\") — role=\"group\" 全体の aria-label（issue #428）",
         "decreaseLabel": "string (既定 \"数量を減らす\") — 減少ボタンの aria-label（issue #428）",
         "increaseLabel": "string (既定 \"数量を増やす\") — 増加ボタンの aria-label（issue #428）",
-        "deleteLabel": "string (既定 \"削除\") — trash 状態時の減少ボタンの aria-label（issue #428）"
+        "deleteLabel": "string (既定 \"削除\") — trash 状態時の減少ボタンの aria-label（issue #428）",
+        "value": "number（必須）— 現在の数量。変更は onChange で受け、呼び出し側が value を更新する",
+        "min / max": "number (既定 min 1・max 99) — 範囲。減らす・増やすボタンがこの範囲で止まる",
+        "showTrash / onDelete": "showTrash: boolean (既定 false) — true で value が min 以下のとき、減らすボタンがゴミ箱になり、押すと onChange ではなく onDelete を呼ぶ"
       },
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
@@ -3136,7 +3189,8 @@
       "props": {
         "regionLabel": "string (既定 \"画像カルーセル\") — role=\"region\" スクロール領域の aria-label（issue #428）",
         "previousLabel": "string (既定 \"前へ\") — 「前へ」ボタンの aria-label（issue #428）",
-        "nextLabel": "string (既定 \"次へ\") — 「次へ」ボタンの aria-label（issue #428）"
+        "nextLabel": "string (既定 \"次へ\") — 「次へ」ボタンの aria-label（issue #428）",
+        "aspectRatio": "\"square\" | \"video\" | \"banner\" (既定 banner) — 画像の縦横比"
       }
     },
     {
@@ -3182,7 +3236,11 @@
       ],
       "props": {
         "navLabel": "string (既定 \"メインナビゲーション\") — nav 要素の aria-label（issue #428）",
-        "hideOnInputFocus": "boolean（既定 true）— keyboardBehavior=\"hide\" のとき、タッチ主体端末の入力フォーカスでも隠す。false なら viewport のキーボード検知だけを使う。pointer/hover能力から物理キーボード接続は判別できない"
+        "hideOnInputFocus": "boolean（既定 true）— keyboardBehavior=\"hide\" のとき、タッチ主体端末の入力フォーカスでも隠す。false なら viewport のキーボード検知だけを使う。pointer/hover能力から物理キーボード接続は判別できない",
+        "showOnDesktop": "boolean (既定 false) — デスクトップ幅（lg 以上）でも表示する。既定はモバイル専用（lg:hidden）で、全幅でこのナビを出し続けたいアプリは true（className=\"lg:flex\" で打ち消さない。issue #486）",
+        "value": "string — Native のみ。選択中のタブの key",
+        "onChange": "(key: string) => void — Native のみ。タブを押したとき、そのタブの key で呼ぶ",
+        "safeArea": "boolean (既定 true) — Native のみ。下端の safe-area を避ける。SafeAreaView の edges に bottom を含める画面や自前で下余白を足している画面は二重取りになるので false にする（issue #804）"
       },
       "slots": [
         "bottom-nav-pill",
@@ -3243,7 +3301,8 @@
       ],
       "props": {
         "navLabel": "string (既定 \"フィルター\") — nav 要素の aria-label（issue #428）",
-        "moreFiltersLabel": "string (既定 \"絞り込み\") — 絞り込みボタンの aria-label（issue #428）"
+        "moreFiltersLabel": "string (既定 \"絞り込み\") — 絞り込みボタンの aria-label（issue #428）",
+        "sortOptions / selectedSort / onSortSelect / onSortClick": "sortOptions を渡すと並べ替えのドロップダウン（selectedSort が選択中、選ぶと onSortSelect(value)）。sortOptions が無く onSortClick だけ渡すと、押すと onSortClick を呼ぶボタンになる"
       }
     },
     {
@@ -3320,7 +3379,12 @@
         "selectionColumnLabel": "string (既定 \"行選択\") — 選択列ヘッダー (th) の aria-label（issue #428）",
         "selectAllLabel": "string (既定 \"すべて選択\") — 「すべて選択」チェックボックスの aria-label（issue #428）",
         "DataTableBulkActions.countLabel": "(selectedCount: number) => string — 件数表示と既定 aria-label。省略時は N件を選択中（issue #654）",
-        "DataTableActionCell.menuLabel": "string (既定 \"行メニュー\") — 行メニュー起動ボタンの aria-label（issue #428）"
+        "DataTableActionCell.menuLabel": "string (既定 \"行メニュー\") — 行メニュー起動ボタンの aria-label（issue #428）",
+        "frameClassName": "string — 横スクロールの端の影を重ねる外枠（data-slot=\"data-table-frame\"）の className。親の中での配置（flex-1 / self-* / order-* / col-span-* / hidden md:block など）はこちら。className / ref は内側のスクロール要素に付き、縦スクロール（max-h-* / overflow-y-auto）は className",
+        "dragScroll": "boolean (既定 false) — マウスのドラッグで表を横へ送れるようにする（タッチは端末のスクロール。入力欄・ボタン・リンクの上では始めず、ドラッグ直後のクリックは無効）",
+        "getRowId": "(row, index) => string | number — 行の識別子。省略時は row.id（string / number）、無ければ index。selection の selectedRowIds はこの値で行を指す",
+        "selection": "{ mode?: \"none\" | \"single\" | \"multi\", selectedRowIds?, defaultSelectedRowIds?, onSelectionChange?(rowIds) } — 行選択。selectedRowIds を渡すと制御、defaultSelectedRowIds は初期値。mode 省略時は multi",
+        "onRowCommit": "(row, previousRow, index) => void — 編集で行が確定したとき、確定後の行・確定前の行・位置で呼ぶ（列側の onRowCommit の後）"
       }
     },
     {

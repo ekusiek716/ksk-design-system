@@ -167,5 +167,7 @@ describe("実物の契約（contracts/components.json）", () => {
     expect(button.has("loading")).toBe(true)
     expect(button.has("asChild")).toBe(true)
     expect(result.stale.filter((s: { entry: string }) => s.entry === "Button" || s.entry === "Input")).toEqual([])
+    // 契約にあるが型に無い名前（stale）は 0 件を保つ。npm run check が --strict で同じことを止める
+    expect(result.stale).toEqual([])
   }, 60_000)
 })
