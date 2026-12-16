@@ -331,6 +331,7 @@
       ],
       "accessibility": [
         "default の丸だけの用法は各項目を <Label> と関連付ける。card は各 RadioGroupItem の children が内包ラベルになる（aria-labelledby を自動設定）。明示 aria-label / aria-labelledby は呼び出し側を優先する。",
+        "invalid（または aria-invalid。FormControl で包むと自動で付く）でグループに aria-invalid を付け、未選択の選択肢の枠を Border-Caution にする。選択肢には aria-invalid を付けず、描画用の data-invalid だけを context 経由で付ける。フォーカス中は赤枠にせず、フォーカスの輪郭を優先する。エラー文は呼び出し側がグループの外に置く",
         "RadioGroupItem は見た目 20px の円のまま ::before で 44x44px の当たり判定を内蔵する。消費側で [role=\"radio\"] のグローバル寸法上書きを追加しない（issue #470）",
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
       ],
@@ -1192,7 +1193,8 @@
       "description": "複数チェックボックスのグループラッパー。ラベル・必須バッジ・グリッドレイアウト・エラー表示付き。",
       "accessibility": [
         "fieldset + legend によるグループ化",
-        "aria-invalid でエラー状態"
+        "aria-invalid でエラー状態",
+        "error 中は未選択の選択肢の枠が Border-Caution になる。選択肢には aria-invalid を付けず、描画用の data-invalid だけを context 経由で付ける（読み上げは fieldset の aria-invalid とエラー文の role=alert）。フォーカス中は赤枠にせず、フォーカスの輪郭を優先する"
       ],
       "rules": [
         "columns で 1〜3 カラム対応（デフォルト 2）",

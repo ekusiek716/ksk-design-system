@@ -71,7 +71,7 @@ describe("forced-colors モードでのフォーカス表示 (issue #620)", () =
     expect(style.outlineStyle).not.toBe("none")
   })
 
-  it("対比: outline-none のままだと forced-colors 時も outline が none のまま", async () => {
+  it("outline-none を付けた要素でも、preset-core.css の保険で forced-colors 時は outline が出る", async () => {
     await cdp().send("Emulation.setEmulatedMedia", {
       features: [{ name: "forced-colors", value: "active" }],
     })
@@ -87,6 +87,10 @@ describe("forced-colors モードでのフォーカス表示 (issue #620)", () =
 
     expect(document.activeElement).toBe(button)
     const style = getComputedStyle(button)
-    expect(style.outlineStyle).toBe("none")
+    // 以前は `outline-none` だと forced-colors でも "none" のままで、ring（box-shadow）と合わせて
+    // 現在地が完全に消えた（#620 の対比）。preset-core.css の
+    // `@media (forced-colors: active) { :where(:focus-visible) { outline-style: solid } }` が保険として効き、
+    // どの要素でもキーボードフォーカスの輪郭が出る。
+    expect(style.outlineStyle).toBe("solid")
   })
 })

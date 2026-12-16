@@ -357,6 +357,7 @@
 @source inline("data-[disabled]:pointer-events-none");
 @source inline("data-[error=true]:text-[var(--Text-Caution)]");
 @source inline("data-[inset]:pl-8");
+@source inline("data-[invalid]:data-[state=unchecked]:not-focus-visible:border-[var(--Border-Caution)]");
 @source inline("data-[orientation=horizontal]:h-1.5");
 @source inline("data-[orientation=horizontal]:h-full");
 @source inline("data-[orientation=horizontal]:w-full");
@@ -592,6 +593,7 @@
 @source inline("h-[100svh]");
 @source inline("h-[140%]");
 @source inline("h-[18px]");
+@source inline("h-[1lh]");
 @source inline("h-[58px]");
 @source inline("h-[5px]");
 @source inline("h-[60px]");
