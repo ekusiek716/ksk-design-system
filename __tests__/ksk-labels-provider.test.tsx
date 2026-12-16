@@ -323,6 +323,15 @@ describe("KskLabelsProvider", () => {
       agendaEmptyDay: "予定なし",
       presenceOnline: "オンライン",
       presenceOffline: "オフライン",
+      listItemRemoved: "「{name}」を削除しました",
+      listItemRemovedUnnamed: "項目を削除しました",
+      accordionInvalid: "エラーあり",
+      fileUploadImageUnreadable: "画像を読み込めませんでした",
+      fileUploadImageMinWidth: "幅 {min}px 以上の画像を選んでください（この画像は {actual}px）",
+      fileUploadImageMinHeight: "高さ {min}px 以上の画像を選んでください（この画像は {actual}px）",
+      fileUploadImageAspectRatio: "縦横比が合いません。{ratio} に近い画像を選んでください（この画像は {actual}）",
+      fileUploadImageItemError: "{name}：{message}",
+      fileUploadImageChecking: "画像を確認しています",
     })
   })
 
@@ -537,6 +546,15 @@ describe("KskLabelsProvider", () => {
       agendaEmptyDay: "No events",
       presenceOnline: "Online",
       presenceOffline: "Offline",
+      listItemRemoved: "Removed \"{name}\"",
+      listItemRemovedUnnamed: "Item removed",
+      accordionInvalid: "Has errors",
+      fileUploadImageUnreadable: "Couldn't read this image",
+      fileUploadImageMinWidth: "Choose an image at least {min}px wide (this one is {actual}px)",
+      fileUploadImageMinHeight: "Choose an image at least {min}px tall (this one is {actual}px)",
+      fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (this one is {actual})",
+      fileUploadImageItemError: "{name}: {message}",
+      fileUploadImageChecking: "Checking images",
     })
   })
 

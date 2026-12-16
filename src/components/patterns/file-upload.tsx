@@ -1,6 +1,13 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { formatKskLabel, useKskLabels } from "../ui/ksk-labels"
+import { useLatestRef } from "../../lib/use-latest-ref"
+import {
+  checkImageDimensions,
+  isAbortError,
+  type ImageDimensionIssue,
+  type ImageDimensionRule,
+} from "../../lib/image-dimensions"
 
 export interface UploadedFile {
   file: File
@@ -17,6 +24,16 @@ export interface FileUploadProps {
   /** 最大ファイル数（multiple=true 時）@default 10 */
   maxFiles?: number
   onUpload?: (files: File[]) => void
+  /**
+   * 選んだ画像の寸法の規則（幅・高さの下限、縦横比と許容誤差）。選んだ直後に検査し、合わない画像は
+   * 受け付けずにエラーを出す（`accept` / `maxSize` の検査の後に行う）。画像として読めないファイルも
+   * 専用の文言でエラーにするので、画像だけを選ばせる（`accept="image/*"`）ときに指定する。
+   * 検査中は次の選択・アンマウントで中断し、検査のために作った画像の URL は必ず解放する。
+   * 検査の部品だけ使いたいときは `checkImageDimensions`（`src/lib/image-dimensions.ts`）。
+   */
+  imageDimensions?: ImageDimensionRule
+  /** 寸法の検査のエラーメッセージ生成関数。省略時は KskLabelsProvider の `fileUploadImageUnreadable` / `fileUploadImageMinWidth` / `fileUploadImageMinHeight` / `fileUploadImageAspectRatio` */
+  imageDimensionsLabel?: (issue: ImageDimensionIssue) => string
   disabled?: boolean
   className?: string
   // i18n
@@ -46,6 +63,8 @@ function FileUpload({
   multiple = false,
   maxFiles = 10,
   onUpload,
+  imageDimensions,
+  imageDimensionsLabel,
   disabled = false,
   className,
   dragLabel: dragLabelProp,
@@ -67,7 +86,26 @@ function FileUpload({
   const [dragging, setDragging] = React.useState(false)
   const [files, setFiles] = React.useState<File[]>([])
   const [error, setError] = React.useState<string | null>(null)
+  const [checking, setChecking] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  // 寸法の検査は非同期なので、終わった時点の最新の一覧と規則で判定する
+  const filesRef = useLatestRef(files)
+  const dimensionsRef = useLatestRef({ imageDimensionsLabel, labels: defaultLabels })
+  const checkAbort = React.useRef<AbortController | null>(null)
+  const onUploadRef = useLatestRef(onUpload)
+  // アンマウントで検査を中断する（読み込み中の画像と URL を残さない）
+  React.useEffect(() => () => checkAbort.current?.abort(), [])
+  // 検査している間に受け付ける条件（上限・複数選択・寸法の規則・無効）が変わったら、古い条件で検査した
+  // 結果を反映しないよう検査を取り消す（選び直してもらう）
+  const { minWidth, minHeight, aspectRatio, aspectTolerance } = imageDimensions ?? {}
+  // 受け付ける条件の鍵。検査を始めた時点と終わった時点で比べ、変わっていたら反映しない
+  // （上の effect が中断するまでの、描画と effect の間に終わった検査も取りこぼさないため）
+  const constraintsKey = [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance].join("|")
+  const constraintsKeyRef = useLatestRef(constraintsKey)
+  // （検査の後始末は検査自身の finally が行うので、ここでは中断するだけ）
+  React.useEffect(() => {
+    checkAbort.current?.abort()
+  }, [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance])
 
   const validate = (incoming: File[]): File[] | null => {
     setError(null)
@@ -78,7 +116,7 @@ function FileUpload({
         return null
       }
     }
-    const next = multiple ? [...files, ...incoming] : incoming.slice(0, 1)
+    const next = multiple ? [...filesRef.current, ...incoming] : incoming.slice(0, 1)
     if (multiple && next.length > maxFiles) {
       setError(maxFilesLabel(maxFiles))
       return null
@@ -86,16 +124,84 @@ function FileUpload({
     return next
   }
 
+  const commitFiles = (next: File[]) => {
+    setFiles(next)
+    filesRef.current = next
+    onUploadRef.current?.(next)
+  }
+
+  const dimensionMessage = (issue: ImageDimensionIssue): string => {
+    const { imageDimensionsLabel: custom, labels } = dimensionsRef.current
+    if (custom) return custom(issue)
+    switch (issue.code) {
+      case "unreadable":
+        return labels.fileUploadImageUnreadable
+      case "min-width":
+        return formatKskLabel(labels.fileUploadImageMinWidth, { min: issue.min, actual: issue.actual })
+      case "min-height":
+        return formatKskLabel(labels.fileUploadImageMinHeight, { min: issue.min, actual: issue.actual })
+      case "aspect-ratio":
+        return formatKskLabel(labels.fileUploadImageAspectRatio, {
+          ratio: issue.expectedLabel,
+          actual: `${issue.width}×${issue.height}`,
+        })
+    }
+  }
+
   const addFiles = (incoming: File[]) => {
+    // 前の検査が残っていれば中断する（選び直した・続けてドロップした）
+    checkAbort.current?.abort()
+    checkAbort.current = null
+    setChecking(false)
     const next = validate(incoming)
     if (!next) return
-    setFiles(next)
-    onUpload?.(next)
+    const rule = imageDimensions
+    // 規則を渡していなければ従来どおり同期で受け付ける
+    const candidates = multiple ? incoming : incoming.slice(0, 1)
+    if (!rule || candidates.length === 0) {
+      commitFiles(next)
+      return
+    }
+    const startedWith = constraintsKey
+    const controller = new AbortController()
+    checkAbort.current = controller
+    setChecking(true)
+    void (async () => {
+      try {
+        // 先頭から順に見て、最初に合わなかった画像で止める
+        for (const file of candidates) {
+          const issue = await checkImageDimensions(file, rule, { signal: controller.signal })
+          if (issue) {
+            const message = dimensionMessage(issue)
+            const { labels } = dimensionsRef.current
+            setError(
+              candidates.length > 1 ? formatKskLabel(labels.fileUploadImageItemError, { name: file.name, message }) : message,
+            )
+            return
+          }
+        }
+        // 前提に頼らず、中断済みなら何も反映しない
+        if (controller.signal.aborted || constraintsKeyRef.current !== startedWith) return
+        // 検査の間に一覧が変わっている（削除した）かもしれないので、最新の一覧で組み直す
+        const latest = validate(incoming)
+        if (latest) commitFiles(latest)
+      } catch (e) {
+        // 中断は新しい選択・アンマウントが引き継ぐ。それ以外の想定外は画像が読めなかった扱い
+        if (isAbortError(e)) return
+        setError(dimensionMessage({ code: "unreadable" }))
+      } finally {
+        if (checkAbort.current === controller) {
+          checkAbort.current = null
+          setChecking(false)
+        }
+      }
+    })()
   }
 
   const removeFile = (index: number) => {
-    const next = files.filter((_, i) => i !== index)
+    const next = filesRef.current.filter((_, i) => i !== index)
     setFiles(next)
+    filesRef.current = next
     onUpload?.(next)
   }
 
@@ -119,6 +225,7 @@ function FileUpload({
         tabIndex={disabled ? -1 : 0}
         aria-label={dragLabel}
         aria-disabled={disabled || undefined}
+        aria-busy={checking || undefined}
         onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true) }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
@@ -163,6 +270,13 @@ function FileUpload({
         onChange={onInputChange}
         disabled={disabled}
       />
+
+      {/* 検査中の読み上げ（画面には出ない）。領域は規則があるあいだ常に置き、中身だけ変える（後から現れる領域は読み上げられない） */}
+      {imageDimensions && (
+        <span role="status" className="sr-only">
+          {checking ? defaultLabels.fileUploadImageChecking : ""}
+        </span>
+      )}
 
       {/* Error */}
       {error && (

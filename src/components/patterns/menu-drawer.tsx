@@ -1,7 +1,9 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { useKskLabels } from "../ui/ksk-labels"
+import { useLatestRef } from "../../lib/use-latest-ref"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { responsiveOverlayBreakpointQueries } from "@/components/ui/responsive-dialog"
 
 interface MenuDrawerItem {
   label: string
@@ -16,6 +18,12 @@ interface MenuDrawerSection {
   items: MenuDrawerItem[]
 }
 
+/**
+ * メニューを閉じる幅の境界。"sm" | "md" | "lg" | "xl" は Tailwind と同じ（640 / 768 / 1024 / 1280px）、
+ * 数値は px（min-width）。この幅以上になったら自動で閉じる。
+ */
+type MenuDrawerCloseAbove = "sm" | "md" | "lg" | "xl" | number
+
 interface MenuDrawerProps {
   open: boolean
   onClose: () => void
@@ -26,8 +34,23 @@ interface MenuDrawerProps {
   footerLinks?: MenuDrawerItem[]
   /** ドロワー幅（px） */
   width?: number
+  /**
+   * 開いたまま、この幅以上になったら自動で閉じる（`onClose` を呼ぶ）。メニューを出すボタンが
+   * `md:hidden` などで消える幅に合わせる。
+   *
+   * 端末を横向きにしたりウィンドウを広げたりしたとき、メニューのボタンが消えてもドロワーは開いたまま
+   * 残る。className で隠していると見えないのに、モーダルとして背景のスクロールとフォーカスを塞ぎ続ける。
+   * 開いた時点で既にこの幅以上のときも閉じるので、常に PC 幅でも使うドロワーには指定しない。
+   * 省略すると従来どおり幅を見ない。
+   */
+  closeAbove?: MenuDrawerCloseAbove
   className?: string
 }
+
+const closeAboveQuery = (closeAbove: MenuDrawerCloseAbove) =>
+  typeof closeAbove === "number"
+    ? `(min-width: ${closeAbove}px)`
+    : responsiveOverlayBreakpointQueries[closeAbove]
 
 function MenuDrawer({
   open,
@@ -36,9 +59,25 @@ function MenuDrawer({
   sections,
   footerLinks,
   width = 280,
+  closeAbove,
   className,
 }: MenuDrawerProps) {
   const defaultLabels = useKskLabels()
+
+  // 開いている間だけ幅を見る（閉じたら監視も外す）。SSR・matchMedia の無い環境では何もしない
+  const onCloseRef = useLatestRef(onClose)
+  React.useEffect(() => {
+    if (!open || closeAbove === undefined) return
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return
+    const query = window.matchMedia(closeAboveQuery(closeAbove))
+    const closeIfWide = () => {
+      if (query.matches) onCloseRef.current()
+    }
+    closeIfWide()
+    query.addEventListener?.("change", closeIfWide)
+    return () => query.removeEventListener?.("change", closeIfWide)
+  }, [open, closeAbove, onCloseRef])
+
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
@@ -118,4 +157,4 @@ function MenuDrawer({
 }
 
 export { MenuDrawer }
-export type { MenuDrawerProps, MenuDrawerSection, MenuDrawerItem }
+export type { MenuDrawerProps, MenuDrawerSection, MenuDrawerItem, MenuDrawerCloseAbove }

@@ -1,6 +1,8 @@
 import * as React from "react"
 import { Accordion as AccordionPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
+import { useKskLabels } from "./ksk-labels"
+import { SemanticIcon } from "./semantic-icon"
 
 type AccordionSize = "default" | "lg"
 
@@ -19,6 +21,12 @@ function useAccordionSize(sizeProp: AccordionSize | undefined): AccordionSize {
   return sizeProp ?? contextSize
 }
 
+/**
+ * AccordionItem の `invalid` を、中の AccordionTrigger へ伝える context。
+ * Trigger 自身の `invalid` prop があればそちらが優先する。
+ */
+const AccordionInvalidContext = React.createContext<boolean>(false)
+
 type AccordionProps = React.ComponentProps<typeof AccordionPrimitive.Root> & {
   size?: AccordionSize
 }
@@ -31,13 +39,26 @@ function Accordion({ size = "default", ...props }: AccordionProps) {
   )
 }
 
-function AccordionItem({ className, ...props }: React.ComponentProps<typeof AccordionPrimitive.Item>) {
+type AccordionItemProps = React.ComponentProps<typeof AccordionPrimitive.Item> & {
+  /**
+   * この項目の中の入力にエラーがあるか。閉じたままでも、見出しに警告の印と読み上げ用の「エラーあり」が出る
+   * （閉じた項目の中のエラーは、送信しても気付けないため）。フォームの仕組みには依存しないので、
+   * react-hook-form の `errors` 等から呼び出し側が真偽を渡す。見た目だけでなく、読み上げの名前にも入る。
+   * 項目を自動で開くことはしない（`value` / `defaultValue` を持つ呼び出し側が、送信失敗時に開くかを決める）。
+   */
+  invalid?: boolean
+}
+
+function AccordionItem({ className, invalid, ...props }: AccordionItemProps) {
   return (
-    <AccordionPrimitive.Item
-      data-slot="accordion-item"
-      className={cn("border-b border-[var(--Border-Low-Emphasis)]", className)}
-      {...props}
-    />
+    <AccordionInvalidContext.Provider value={invalid === true}>
+      <AccordionPrimitive.Item
+        data-slot="accordion-item"
+        data-invalid={invalid ? "" : undefined}
+        className={cn("border-b border-[var(--Border-Low-Emphasis)]", className)}
+        {...props}
+      />
+    </AccordionInvalidContext.Provider>
   )
 }
 
@@ -45,14 +66,27 @@ function AccordionTrigger({
   className,
   children,
   size,
+  invalid: invalidProp,
+  invalidLabel: invalidLabelProp,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Trigger> & { size?: AccordionSize }) {
+}: React.ComponentProps<typeof AccordionPrimitive.Trigger> & {
+  size?: AccordionSize
+  /** 見出しにエラーの印を出すか。省略時は AccordionItem の `invalid` に従う */
+  invalid?: boolean
+  /** エラーの印の読み上げ専用の語。省略時は KskLabelsProvider の `accordionInvalid`（Provider 無しは「エラーあり」。locale="en" で "Has errors"） */
+  invalidLabel?: string
+}) {
   const resolvedSize = useAccordionSize(size)
+  const itemInvalid = React.useContext(AccordionInvalidContext)
+  const invalid = invalidProp ?? itemInvalid
+  const defaultLabels = useKskLabels()
+  const invalidLabel = invalidLabelProp ?? defaultLabels.accordionInvalid
   return (
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         data-size={resolvedSize}
+        data-invalid={invalid ? "" : undefined}
         className={cn(
           "flex flex-1 items-center justify-between",
           resolvedSize === "lg" ? "py-6 typo-label-lg" : "py-4 typo-label-md",
@@ -68,6 +102,14 @@ function AccordionTrigger({
         {...props}
       >
         {children}
+        {invalid && (
+          // mr-auto で見出しのすぐ後ろへ寄せる（justify-between のままだと印が見出しと矢印の中央に浮く）。
+          // 色は印の見た目、読み上げは sr-only の語（先頭の空白で見出しの語と区切る）
+          <span data-slot="accordion-invalid" className="ml-2 mr-auto flex shrink-0 items-center">
+            <SemanticIcon name="warning" size={16} className="text-[var(--Object-Caution)]" />
+            <span className="sr-only">{" "}{invalidLabel}</span>
+          </span>
+        )}
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0 transition-transform duration-[var(--Motion-Duration-Base)]">
           <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -100,4 +142,4 @@ function AccordionContent({
 }
 
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent }
-export type { AccordionSize, AccordionProps }
+export type { AccordionSize, AccordionProps, AccordionItemProps }

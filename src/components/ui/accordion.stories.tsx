@@ -111,3 +111,22 @@ export const MixedSizeOverride: Story = {
     </Accordion>
   ),
 }
+
+/**
+ * 閉じたままの項目の中の入力がエラーのとき。`AccordionItem` の `invalid` で、見出しに警告の印と
+ * 読み上げ用の「エラーあり」が出る（react-hook-form の errors などから真偽を渡す）。
+ */
+export const InvalidWhileClosed: Story = {
+  render: () => (
+    <Accordion type="multiple">
+      <AccordionItem value="item-1" invalid>
+        <AccordionTrigger>お届け先（入力にエラーがあります）</AccordionTrigger>
+        <AccordionContent>郵便番号が未入力です。</AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="item-2">
+        <AccordionTrigger>お支払い方法</AccordionTrigger>
+        <AccordionContent>エラーのない項目には何も出ない。</AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  ),
+}

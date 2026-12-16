@@ -87,6 +87,14 @@ export type { MultiSelectProps, MultiSelectOption } from "./components/ui/multi-
 export { Label } from "./components/ui/label"
 export { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious, PaginationEllipsis } from "./components/ui/pagination"
 export type { PaginationLinkProps } from "./components/ui/pagination"
+export {
+  checkImageDimensions,
+  readImageDimensions,
+  validateImageDimensions,
+  isAbortError,
+  ImageReadError,
+} from "./lib/image-dimensions"
+export type { ImageDimensionRule, ImageDimensionIssue, ImageSize } from "./lib/image-dimensions"
 export { buildPageItems } from "./lib/build-page-items"
 export type { PaginationPageItem } from "./lib/build-page-items"
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from "./components/ui/popover"
@@ -126,6 +134,13 @@ export type { CommitTextareaProps } from "./components/ui/commit-textarea"
 export { CommitAutoGrowTextarea } from "./components/ui/commit-auto-grow-textarea"
 export type { CommitAutoGrowTextareaProps } from "./components/ui/commit-auto-grow-textarea"
 export { useCommitDraft } from "./components/ui/use-commit-draft"
+export { useDynamicListFocus } from "./components/ui/use-dynamic-list-focus"
+export type {
+  UseDynamicListFocusOptions,
+  UseDynamicListFocusResult,
+  DynamicListFocusTarget,
+  DynamicListStatusProps,
+} from "./components/ui/use-dynamic-list-focus"
 export type { UseCommitDraftResult } from "./components/ui/use-commit-draft"
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./components/ui/tooltip"
 export { ProgressRing } from "./components/ui/progress-ring"
