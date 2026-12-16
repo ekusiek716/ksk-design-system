@@ -410,6 +410,12 @@ npm run test:forced-colors
   × light/dark だけを撮る（全ストーリーは撮らない）。手順・基準画像の撮り直し・使われなく
   なった基準画像の検出は `docs/visual-and-docs-checks.md`。横断の視覚監査は
   `.claude/skills/audit-pages/SKILL.md`。
+- `tags: ["interaction"]` の story は検証用（開くと play が自動で動く）。`.storybook/main.ts` の
+  `tags` 設定でサイドバーと Docs の「バリエーション・状態検証」から隠してあるが、`index.json`・
+  URL・上記のテスト実行には残る。見本としても見せたい story（Guides/操作できる完成例）には
+  `interaction` でなく `interaction-demo` を付ける（同じ play を回すが隠さない）。
+- play 関数の `findBy*` / `waitFor` の待ちの上限は `.storybook/preview.ts` で 5 秒にしてある
+  （既定は 1 秒で、CI の WebKit の閉じる動きが落ちた）。個別に `{ timeout }` を足さなくてよい。
 
 **a11y 機械検証について（issue #261）:**
 
@@ -422,12 +428,22 @@ npm run test:forced-colors
   `test/known-exceptions.json` に理由・issue・見直し期限（reviewBy）付きで登録し、未登録・
   期限切れ・使われていない登録は `npm run check` と `npm run test:a11y` が落とす。トークンペアの正本チェックは
   `scripts/check-contrast.mjs`（`npm run check` 経由）。
+- story が無い公開部品は axe の対象から漏れる。`node scripts/check-story-coverage.mjs`
+  （`npm run check` に組み込み済み）が ui / patterns の部品に story があるかを調べ、無いものは
+  `test/known-exceptions.json` の `stories` 区分に理由・issue・見直し期限つきで載せたものだけ通す。
 - rules.json の `accessibility.requirements` に `machineVerified` / `verifiedBy` を追加済み。
   axe でカバーできない項目（フォーカスリング視認・タッチターゲット実測・エラー表示の
   色+アイコン+テキスト3点セット等）は今後も目視レビューが必要。
 - icon-only の `<Button size="icon*">` に `aria-label` が無いパターンは
   `eslint/icon-button-aria-label.js`（`ksk-a11y/icon-button-aria-label`）で lint 時に検出する
   （`.stories.tsx` は対象外）。
+
+**単体テスト（`npm test`）の共通の道具:**
+
+- 新しい jsdom のテストは、部品を出す・後始末・act 環境・matchMedia / ResizeObserver /
+  scrollIntoView の偽物・表示設定（ダーク・視差効果を減らす等）の切り替え・時刻の固定を、
+  `__tests__/helpers/`（`import { mount, stubDisplayPreferences, fixTime } from "./helpers"`）から使う。
+  `createRoot` や `vi.stubGlobal("matchMedia", …)` を各ファイルに書き直さない（既存のテストは順次寄せる）。
 
 **forced-colors（強制配色）テストについて（issue #620）:**
 

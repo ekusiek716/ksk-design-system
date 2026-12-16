@@ -42,7 +42,10 @@ export default defineConfig({
       configDir: path.join(__dirname, ".storybook"),
       // play 関数を持つ回帰テスト用ストーリーだけを対象にする。
       // 148 ストーリー全件のスモークテストは CI 時間を食うため採らない。
-      tags: { include: ["interaction"] },
+      // "interaction" は検証用で、サイドバーと Docs から隠してある（.storybook/main.ts の tags）。
+      // 見本としても見せたい story（Guides/操作できる完成例）は "interaction-demo" を付ける。
+      // 同じ play を回すが、隠さない。
+      tags: { include: ["interaction", "interaction-demo"] },
     }),
   ],
   test: {

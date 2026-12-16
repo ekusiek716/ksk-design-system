@@ -16,6 +16,9 @@
 //   visual   … 画像比較で、変化ピクセルを許容する場面（maxChangedPixels）
 //   hydration… サーバーとブラウザで時刻帯が違うと hydration が食い違う日付部品の既定の挙動
 //              （scripts/fixtures/consumer-hydration-dates.mjs の exception: true の case）
+//   stories  … story が無い公開部品（axe・interaction・視覚監査の対象から外れている部品）。
+//              target は部品の import パス（@/components/ui/foo）、rule は "no-story"
+//              （scripts/check-story-coverage.mjs。判定は scripts/lib/story-coverage.mjs）
 //
 // 使う側: scripts/check-known-exceptions.mjs（npm run check）、
 // scripts/check-contrast.mjs、scripts/check-visual.mjs、
@@ -27,7 +30,7 @@ import ts from "typescript"
 
 export const LEDGER_PATH = "test/known-exceptions.json"
 export const WARN_WITHIN_DAYS = 30
-const SECTIONS = { a11y: ["target", "rule"], contrast: ["pair"], visual: ["scenario", "maxChangedPixels"], hydration: ["target", "rule"] }
+const SECTIONS = { a11y: ["target", "rule"], contrast: ["pair"], visual: ["scenario", "maxChangedPixels"], hydration: ["target", "rule"], stories: ["target", "rule"] }
 // ストーリーを探す場所（.stories.tsx / .stories.ts）。
 const STORY_DIRS = ["src", "test/visual"]
 

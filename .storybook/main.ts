@@ -24,6 +24,19 @@ const config: StorybookConfig = {
     name: "@storybook/react-vite",
     options: {},
   },
+  // 検証用ストーリー（tags: ["interaction"]）の見せ方。
+  // 開くと play 関数が自動で動き、操作の途中経過や閉じた状態が映るだけで、利用者が
+  // 見本として読むものではない。サイドバーと各部品の Docs の「バリエーション・状態検証」から
+  // 外す（excludeFromSidebar / excludeFromDocsStories は tag ごとの静的な除外で、
+  // サイドバーのタグ絞り込みでの出し入れとは別）。
+  // index.json には残るので、`npm run test:interaction`（vitest.storybook.config.ts の
+  // tags.include）・`npm run test:a11y`・`npm run test:docs`・画像比較は、これまでどおり
+  // 全件を対象にする。URL（?path=/story/<id>）で直接開くことも変わらない。
+  // 見本としても見せたい play 付き story（Guides/操作できる完成例）は `interaction-demo` を付ける
+  // （vitest.storybook.config.ts の tags.include に入っていて、隠さない）。
+  tags: {
+    interaction: { excludeFromSidebar: true, excludeFromDocsStories: true },
+  },
   // native コンポーネント（src/native/**）を Storybook で描画するための alias。
   // react-native をブラウザで動く react-native-web に差し替える。
   // **Storybook 専用**で、ライブラリビルド（vite.config.lib.ts）には一切影響しない
