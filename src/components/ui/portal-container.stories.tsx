@@ -84,7 +84,7 @@ export const DialogInScope: Story = {
       </Dialog>
     </ScopedTheme>
   ),
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   play: ({ canvasElement }) => expectInsideThemeScope(canvasElement, "scoped-dialog"),
 }
 
@@ -102,7 +102,7 @@ export const DropdownMenuInScope: Story = {
       </DropdownMenu>
     </ScopedTheme>
   ),
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   play: ({ canvasElement }) => expectInsideThemeScope(canvasElement, "scoped-dropdown-menu"),
 }
 
@@ -121,7 +121,7 @@ export const SelectInScope: Story = {
       </Select>
     </ScopedTheme>
   ),
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   play: async ({ canvasElement }) => {
     await expectInsideThemeScope(canvasElement, "scoped-select")
     // Radix Select は開いている間、選択肢以外を aria-hidden にする。DOM 観測後に閉じ、
@@ -147,7 +147,7 @@ export const DefaultsToDocumentBody: Story = {
       </DialogContent>
     </Dialog>
   ),
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   play: async ({ canvasElement }) => {
     const doc = canvasElement.ownerDocument
     await waitFor(() => {

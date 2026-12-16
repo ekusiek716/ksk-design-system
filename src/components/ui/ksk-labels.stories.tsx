@@ -35,7 +35,7 @@ export const Default: Story = {
 
 /** `locale="en"`: 部品ごとに文言を渡さなくても英語（Required / Optional） */
 export const English: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <KskLabelsProvider locale="en">
       <Fields />

@@ -75,7 +75,7 @@ describe("読みやすさの保証の台帳", () => {
     const errors = errorsOf((ledger) => {
       ledger.components.Button["touch-target"].verifiedBy = [{ kind: "interaction", file: "src/components/ui/button.stories.tsx", story: "Default" }]
     })
-    expect(errors.join("\n")).toMatch(/Default (は tags に "interaction" と play を持つストーリーではありません|がありません)/)
+    expect(errors.join("\n")).toMatch(/Default (は tags に "interaction" か "interaction-demo" と play を持つストーリーではありません|がありません)/)
   })
 
   it("別の部品のテストを指す主張は落とす", () => {
@@ -122,6 +122,9 @@ describe("読みやすさの保証の台帳", () => {
     const story = 'export const A: Story = {\n  tags: ["interaction"],\n  // play: async () => {},\n}\nexport const B: Story = { tags: ["interaction"], play: async () => {} }\n'
     expect(interactionStoryStatus(story, "A")).toMatchObject({ exists: true, tagged: true, hasPlay: false })
     expect(interactionStoryStatus(story, "B")).toMatchObject({ exists: true, tagged: true, hasPlay: true })
+    const demo = 'export const D: Story = { tags: ["interaction-demo", "!autodocs"], play: async () => {} }\nexport const E: Story = { tags: ["interaction-demos"], play: async () => {} }\n'
+    expect(interactionStoryStatus(demo, "D")).toMatchObject({ tagged: true, hasPlay: true })
+    expect(interactionStoryStatus(demo, "E")).toMatchObject({ tagged: false })
     const argsOnly = 'export const U: Story = {\n  tags: ["interaction"],\n  args: { label: "play, pause" },\n}\n'
     expect(interactionStoryStatus(argsOnly, "U")).toMatchObject({ hasPlay: false })
   })

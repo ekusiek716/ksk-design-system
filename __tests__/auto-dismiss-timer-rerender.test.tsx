@@ -8,28 +8,24 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { Celebration } from "../src/components/patterns/celebration"
 import { CelebrationDialog } from "../src/components/patterns/celebration-dialog"
 import { MediaActionCluster } from "../src/components/patterns/media-action-cluster"
+import { advance, fixTime, mount, type Mounted } from "./helpers"
 
+let view: Mounted
 let host: HTMLDivElement
-let root: Root
 
+// 偽のタイマーと部品の後始末は ./helpers が afterEach で戻す。
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  vi.useFakeTimers()
-  host = document.createElement("div")
-  document.body.appendChild(host)
-  root = createRoot(host)
+  fixTime()
+  view = mount()
+  host = view.host
 })
 
 afterEach(() => {
-  act(() => root.unmount())
-  host.remove()
-  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -44,16 +40,7 @@ function Ticker({ every, children }: { every: number; children: (tick: number) =
 }
 
 function render(node: React.ReactNode) {
-  act(() => root.render(node))
-}
-
-/** act は抜けるときにまとめて描画するので、親の再描画が毎回反映されるよう 10ms ずつ進める。 */
-function advance(ms: number) {
-  for (let left = ms; left > 0; left -= 10) {
-    act(() => {
-      vi.advanceTimersByTime(Math.min(10, left))
-    })
-  }
+  view.render(node)
 }
 
 describe("Celebration（Web）: 親の再描画でタイマーが巻き戻らない（#812）", () => {

@@ -7,7 +7,7 @@
 //     unit        … __tests__/ 直下系（__tests__/browser/ 以外）の .test.ts(x)。タイトルの一部が
 //                   it / test / describe（it.each(...)( を含む）の第 1 引数にある（コメント・skip・todo は除く）
 //     browser     … __tests__/browser/ の .test.tsx。同上
-//     interaction … .stories.tsx の export const <story> が tags に "interaction" と play を持つ
+//     interaction … .stories.tsx の export const <story> が tags に "interaction"（見せる story は "interaction-demo"）と play を持つ
 //     axe         … .stories.tsx が存在する（vitest.a11y.config.ts が全ストーリーに axe を当てる）
 //   どの kind も、ファイルが部品名を含む（別の部品のテストを指していない）
 // - components.json の全部品が components か pending のどちらか一方に入る
@@ -78,7 +78,7 @@ export function interactionStoryStatus(source, story) {
   const block = next < 0 ? rest : rest.slice(0, next)
   return {
     exists: true,
-    tagged: /\btags\s*:\s*\[[^\]]*["']interaction["']/.test(block),
+    tagged: /\btags\s*:\s*\[[^\]]*["']interaction(?:-demo)?["']/.test(block),
     // プロパティの位置（行頭・{ や , の直後）の play: / play( / play, だけ（args の "play, pause" のような文字列に反応しない）
     hasPlay: /(?:^|[{,])\s*(?:async\s+)?play\s*[:(,]/m.test(block),
   }
@@ -118,7 +118,7 @@ function checkVerification(root, component, guarantee, ref, allowedKinds) {
       const story = interactionStoryStatus(source, ref.story)
       if (!story.exists) errors.push(`${at}: ${ref.file} に export const ${ref.story} がありません`)
       else if (!story.tagged || !story.hasPlay) {
-        errors.push(`${at}: ${ref.file} の ${ref.story} は tags に "interaction" と play を持つストーリーではありません（npm run test:interaction で回らない）`)
+        errors.push(`${at}: ${ref.file} の ${ref.story} は tags に "interaction" か "interaction-demo" と play を持つストーリーではありません（npm run test:interaction で回らない）`)
       }
     }
   }
