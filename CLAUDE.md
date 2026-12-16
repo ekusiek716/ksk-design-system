@@ -267,6 +267,7 @@ Brand色を差し替え（10行）→ Primitive Layer → Semantic Layer → Bri
 | **contracts/prop-vocabulary.json** | props の名前の正本（軸ごとの正しい名前・別名・既存の揺れの台帳。検査は scripts/check-prop-vocabulary.mjs） |
 | **contracts/product-theme-overrides.json** | プロダクト単位で上書きしてよい CSS 変数の許可リスト（寸法・面。既定値は src/styles/product-theme.css・lint は P049） |
 | **contracts/composition.json** | 選んだパターン内部の並べ方（骨格構造・余白リズム・カード階層・テキスト階層・CTA優先度） |
+| **contracts/a11y-guarantees.json** | 読みやすさ（a11y）の保証の語彙と、部品ごとの保証・それを守るテスト（未記入の部品は pending。検査は `scripts/check-a11y-guarantees.mjs`） |
 
 ---
 
@@ -515,3 +516,4 @@ import { Button, Card, Input, FormField } from "ksk-design-system"
 - [ ] `bash scripts/check-drift.sh` を実行して乖離がないことを確認
 - [ ] Storybook のストーリーファイル（`.stories.tsx`）を作成
 - [ ] `npm run generate:lookup` を実行して COMPONENT_LOOKUP.md を更新
+- [ ] `contracts/a11y-guarantees.json` の `components`（保証とそれを守るテスト）か `pending` に部品名を足す（`node scripts/check-a11y-guarantees.mjs`）
