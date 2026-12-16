@@ -120,18 +120,24 @@ export default defineConfig({
           if (id.includes("/src/lib/server-variants/")) {
             return "server-variants"
           }
+          // さわり心地の土台（ばね・速度など）は index と native/ui の両方から使う純粋な関数。
+          // 名前を固定した独立チャンクにして、既存の共通チャンク（prompt-coordinator 等）の名前を変えない
+          if (id.includes("/src/lib/motion/")) {
+            return "motion"
+          }
           return undefined
         },
         // Mark the main bundle as a Client Module so it can be imported
         // from Next.js App Router Server Components without triggering
         // `React.createContext is not a function` (the bundle pulls in Radix
         // primitives that call createContext at module load).
-        // class-names / server-variants は React に依存しないので banner を
+        // class-names / server-variants / motion は React に依存しないので banner を
         // 付けず、RSC から import 可能にする。
         banner: (chunk) => {
           if (
             chunk.name === "class-names" ||
             chunk.name === "server-variants" ||
+            chunk.name === "motion" ||
             chunk.name === "native" ||
             chunk.name === "native/ui"
           ) {

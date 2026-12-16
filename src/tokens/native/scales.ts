@@ -285,7 +285,8 @@ export const scales = {
       "slower": 500,
       "sheetEnter": 320,
       "sheetSettle": 280,
-      "ring": 400
+      "ring": 400,
+      "crossfade": 150
     },
     "easing": {
       "standard": [
@@ -318,6 +319,22 @@ export const scales = {
         0.64,
         1
       ]
+    },
+    "spring": {
+      "standard": {
+        "dampingRatio": 1,
+        "response": 0.35,
+        "stiffness": 322.2728,
+        "damping": 35.9039,
+        "mass": 1
+      },
+      "momentum": {
+        "dampingRatio": 0.8,
+        "response": 0.3,
+        "stiffness": 438.6491,
+        "damping": 33.5103,
+        "mass": 1
+      }
     }
   },
   "zIndex": {
