@@ -13,6 +13,7 @@
 - ダークの状態色（情報・成功・警告・エラー）の地を半透明にし、ダークの `Text-Caution` を一段明るくしました。ライトは変わりません（#951）。入力欄はブラウザの自動入力で背景色が変わらず、スマホ幅では文字が 16px 未満になりません（#952）。CheckboxGroup / RadioGroup のエラーで未選択の枠が赤くなり、Alert のアイコンの縦位置を 1 行目にそろえました（#953）。
 - DataTable に端の影のための外枠が入りました。親の中での配置のクラスは `className` でなく新しい `frameClassName` に書きます（#958）。CountdownTimer / CountdownHero の最初の描画は「--」で、マウント後に残り時間を出します（#958）。
 - SearchPanel の入力欄の Enter で `onSearch` を呼びます（`submitOnEnter={false}` で外せる）。MultiSelect の絞り込みが表記ゆれに当たります（#952）。Chip を × で消した後、フォーカスが次の Chip へ移ります（#954）。メニューから開いたダイアログを閉じた後・FilterPill のクリア後・画像の削除後のフォーカスの落ち先、フォームの中のボタンがフォームを送信する不具合（SocialLoginButton・ChartControls・ErrorState・Toast）なども直しました（#905 / #913 / #915 / #923 / #924 / #930）。
+- 押したときの反応をそろえました。ボタン・チップ・カードなどが押した瞬間（100ms）に大きさに応じて 0.94 / 0.97 / 0.98 に沈み、離すと戻ります（共通クラス `ksk-press-strong` / `-medium` / `-weak`）。ガラスのボタンの行き過ぎて戻る動きはやめました。Popover・Select・DropdownMenu・Tooltip・HoverCard は押した側（トリガーに近い側）から開きます。native の Button・IconButton・Card・MediaActionCluster も同じ縮み率です。`active:scale-*` の直書きは新しい lint P056（warning）が指摘します（#970）。
 - 押せる範囲を 44px に広げる書き方を共通クラス `ksk-tap-target` / `ksk-tap-target-y` に集約しました。見た目と押せる範囲は変わりません（#959）。
 - 配布する型（`.d.ts`）の相対 import に拡張子を付け、`moduleResolution` が `node16` / `nodenext` の利用者でも型が解決されます。これまで `any` だった箇所に型が付くため、型エラーが新しく出ることがあります（#868）。
 - 日付部品の hydration: サーバーとブラウザで時刻帯が違うと、DatePicker / DateTimePicker に絶対時刻の Date オブジェクトを渡す使い方と、Calendar・MonthCalendar・AgendaList で `today` を渡さない使い方は食い違います。既知の例外として検査に期限付きで登録しました（#956 / #958）。
@@ -21,7 +22,7 @@
 - 追加: `useBfcacheRestore`・`useUnsavedChangesGuard`・`useDragScroll` と DataTable の `dragScroll`（#963）、`useDynamicListFocus`・Accordion の `invalid`・MenuDrawer の `closeAbove`・FileUpload の `imageDimensions`（#957）、DocumentPage の `landmark`（#943）、ばね・指の速度・着地の予測・端の抵抗の関数とばねのトークン（#969）、`npx ksk-ds doctor` と lint P055（#961）。lint P053・P032・P008・P029・P012 の誤検知を直しました（#946〜#950）。
 - DS 側の検査: props の名前の揺れの検査（#960）、契約の props 欄と型の照合（`lint:contract-props`。既定は警告のみ、`--strict` で失敗、#966）、読みやすさの保証の台帳（#961）、配布物サイズの予算をリリースのたびに全項目実測から置き直す決まり（このリリースから）。
 
-押したときの反応の共通化（#970）は、このリリースには入っていません。導入時は [2.24.0の注意](./MIGRATION.md#v2240-の導入注意) を確認してください。npm公開・タグ・GitHub Releaseはversion変更のmainマージ後に `publish.yml` が実行します。
+導入時は [2.24.0の注意](./MIGRATION.md#v2240-の導入注意) を確認してください。npm公開・タグ・GitHub Releaseはversion変更のmainマージ後に `publish.yml` が実行します。
 
 ## v2.23.0（2026-11-01）
 

@@ -5,7 +5,7 @@
     "metric": "gzip（zlib level 9）。各 JS ファイルを個別に圧縮した合計。raw と brotli（quality 11）は baselineRawBytes / baselineBrotliBytes に参考値として記録する。",
     "budgetPolicy": "budgetBytes = 実測 gzip × 1.10 を 100 バイト単位で切り上げ。+10% は、依存ライブラリ（vite / zlib）の更新による数 % 規模の揺れを吸収しつつ、コンポーネント 1〜2 個ぶんの意図しない増加は検出できる幅として選んだ。小さい成果物（class-names など）でも 0 バイト差の予算にならないよう 100 バイト単位で切り上げる。実測が予算の 80% 以下になったら『予算を締め直せる』と注意を出す（失敗にはしない）。予算はリリースのたびに全項目を実測から置き直す（2026-12-17 v2.24.0 から。それまでは超えた項目だけを上げていたため、縮んだ項目の予算が緩いまま残っていた）。",
     "externalPolicy": "tree-shaking ケースは vite（rolldown）で dist をバンドルし minify して測る。bare specifier（react / react-dom / radix-ui / iconsax-reactjs / clsx / tailwind-merge / class-variance-authority / react-native 等の dependencies・peerDependencies）はすべて external にして『DS 自身のコード』だけを測る。ksk-design-system と ksk-design-system/<subpath> だけは package.json exports が指す dist ファイルへ解決する。",
-    "lastUpdateReason": "2026-12-17 v2.24.0 のリリース: 全 11 項目を実測（macOS・Node のローカル build:lib）から置き直した。v2.23.1 以降の約 100 PR（ThemeProvider のブランド段・KskLabels の新キー・useDynamicListFocus / useUnsavedChangesGuard / useDragScroll / useBfcacheRestore・ばねなどの motion の純関数・native の読み上げ修正など）で index は +約17KB、native/ui は +約3.5KB。class-names-button-variants は実測が縮んだため予算を下げた。"
+    "lastUpdateReason": "2026-12-17 v2.24.0 のリリース: 全 11 項目を実測（macOS・Node のローカル build:lib。#970 まで含む main）から置き直した。v2.23.1 以降の約 100 PR（ThemeProvider のブランド段・KskLabels の新キー・useDynamicListFocus / useUnsavedChangesGuard / useDragScroll / useBfcacheRestore・ばねなどの motion の純関数・押下の反応の共通化・native の読み上げ修正など）で index は +約17KB、native/ui は +約3.9KB。class-names-button-variants は実測が前回の記録より縮んだが、+10% の計算で予算は据え置き（1500B）。"
   },
   "entries": [
     {
@@ -13,40 +13,40 @@
       "specifier": "ksk-design-system",
       "file": "dist/index.js",
       "description": "Web 全コンポーネント。dist/index.js + 静的 import で辿れるチャンク（server-variants / prompt-coordinator）の合計。",
-      "baselineBytes": 225413,
-      "budgetBytes": 248000,
-      "baselineRawBytes": 915747,
-      "baselineBrotliBytes": 175001
+      "baselineBytes": 225469,
+      "budgetBytes": 248100,
+      "baselineRawBytes": 915402,
+      "baselineBrotliBytes": 175368
     },
     {
       "id": "class-names",
       "specifier": "ksk-design-system/class-names",
       "file": "dist/class-names.js",
       "description": "Server Component から使う cva variants 集。dist/class-names.js + server-variants チャンク。",
-      "baselineBytes": 1747,
-      "budgetBytes": 2000,
-      "baselineRawBytes": 7869,
-      "baselineBrotliBytes": 1506
+      "baselineBytes": 1842,
+      "budgetBytes": 2100,
+      "baselineRawBytes": 7985,
+      "baselineBrotliBytes": 1594
     },
     {
       "id": "native",
       "specifier": "ksk-design-system/native",
       "file": "dist/native.js",
       "description": "RN/Expo 向け解決済みトークン（React 非依存の純データ）。dist/native.js + native チャンク。",
-      "baselineBytes": 5775,
-      "budgetBytes": 6400,
-      "baselineRawBytes": 52238,
-      "baselineBrotliBytes": 4329
+      "baselineBytes": 5819,
+      "budgetBytes": 6500,
+      "baselineRawBytes": 52367,
+      "baselineBrotliBytes": 4406
     },
     {
       "id": "native/ui",
       "specifier": "ksk-design-system/native/ui",
       "file": "dist/native/ui.js",
       "description": "RN コンポーネント + ThemeProvider。dist/native/ui.js + native / prompt-coordinator チャンク。",
-      "baselineBytes": 73048,
-      "budgetBytes": 80400,
-      "baselineRawBytes": 347043,
-      "baselineBrotliBytes": 57937
+      "baselineBytes": 73402,
+      "budgetBytes": 80800,
+      "baselineRawBytes": 348051,
+      "baselineBrotliBytes": 58304
     }
   ],
   "treeShaking": [
@@ -62,10 +62,10 @@
           ]
         }
       ],
-      "baselineBytes": 12356,
-      "budgetBytes": 13600,
-      "baselineRawBytes": 42759,
-      "baselineBrotliBytes": 10783
+      "baselineBytes": 12412,
+      "budgetBytes": 13700,
+      "baselineRawBytes": 42720,
+      "baselineBrotliBytes": 10837
     },
     {
       "id": "card-only",
@@ -79,10 +79,10 @@
           ]
         }
       ],
-      "baselineBytes": 12614,
-      "budgetBytes": 13900,
-      "baselineRawBytes": 43553,
-      "baselineBrotliBytes": 11045
+      "baselineBytes": 12649,
+      "budgetBytes": 14000,
+      "baselineRawBytes": 43387,
+      "baselineBrotliBytes": 11047
     },
     {
       "id": "dialog-only",
@@ -96,10 +96,10 @@
           ]
         }
       ],
-      "baselineBytes": 11753,
+      "baselineBytes": 11817,
       "budgetBytes": 13000,
-      "baselineRawBytes": 40986,
-      "baselineBrotliBytes": 10242
+      "baselineRawBytes": 40951,
+      "baselineBrotliBytes": 10296
     },
     {
       "id": "cn-only",
@@ -113,10 +113,10 @@
           ]
         }
       ],
-      "baselineBytes": 11703,
-      "budgetBytes": 12900,
-      "baselineRawBytes": 40850,
-      "baselineBrotliBytes": 10199
+      "baselineBytes": 11763,
+      "budgetBytes": 13000,
+      "baselineRawBytes": 40815,
+      "baselineBrotliBytes": 10273
     },
     {
       "id": "class-names-button-variants",
@@ -130,10 +130,10 @@
           ]
         }
       ],
-      "baselineBytes": 1271,
-      "budgetBytes": 1400,
-      "baselineRawBytes": 5908,
-      "baselineBrotliBytes": 1100
+      "baselineBytes": 1314,
+      "budgetBytes": 1500,
+      "baselineRawBytes": 5863,
+      "baselineBrotliBytes": 1138
     },
     {
       "id": "native-get-theme",
@@ -164,10 +164,10 @@
           ]
         }
       ],
-      "baselineBytes": 9048,
-      "budgetBytes": 10000,
-      "baselineRawBytes": 52256,
-      "baselineBrotliBytes": 7467
+      "baselineBytes": 9361,
+      "budgetBytes": 10300,
+      "baselineRawBytes": 52912,
+      "baselineBrotliBytes": 7725
     }
   ]
 }
