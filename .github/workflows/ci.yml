@@ -37,7 +37,9 @@ jobs:
     timeout-minutes: 30
     env:
       # chromium のブラウザテストで gc を使えるようにし、各テストファイルの開始時に呼ぶ
-      # （vitest.browser-memory.ts）。効果は run-browser-test.mjs の出力（peakRSS / tmp+）で比べる。
+      # （vitest.browser-memory.ts）。/tmp 側の増加が約 100 分の 1、RSS が約 2 割減る代わりに、
+      # ステップの所要時間が伸びる（実測は vitest.browser-memory.ts の注記）。効果は
+      # run-browser-test.mjs が各ステップの終わりに出す 1 行（合計RSS最大 / tmp+）で追える。
       KSK_BROWSER_GC: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -257,7 +257,7 @@ gh workflow run deprecate.yml --ref main -f version=2.23.0 -f message=""
 ```
 
 - 実行後に registry の値を読み直して、付いた / 外れたことを確かめる。
-- 認証は publish.yml と同じ npm Trusted Publishing (OIDC)。**初回の実行前に**、npmjs.com のパッケージ設定で `deprecate.yml` を Trusted Publisher に登録する（登録は workflow のファイル名ごと）。npm が deprecate を Trusted Publishing の対象にしているかは、この workflow を書いた時点で確認できていない。対象外なら 401 / 403 で落ちるので、その場合は認証方式を別途判断する。
+- 認証は publish.yml と同じ npm Trusted Publishing (OIDC)。**初回の実行前に**、npmjs.com のパッケージ設定で `deprecate.yml` を Trusted Publisher に登録する（登録は workflow のファイル名ごと）。npm 公式文書の Trusted Publishing の対象一覧（publish・stage publish・dist-tag）に `deprecate` は無く、**OIDC では通らない見込みが高い**（この workflow は未実行で、動作は未検証）。初回の実行で 401 / 403 になったら、認証方式（トークンを使うか、手元から実行するか）をけいすけさんが判断する。
 - 公開済みの版への警告は利用側全員に出る。実行は、版・文言を確認したうえで行う。
 
 ## 緊急時（publish.yml が失敗した場合）

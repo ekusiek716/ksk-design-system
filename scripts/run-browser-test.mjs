@@ -18,7 +18,7 @@
  *       timeout … 時間切れ（ハング）
  *       infra   … ブラウザへの接続エラー・ブラウザの異常終了・シグナルによる強制終了
  *     テストの本物の失敗（assertion・axe の violation 等）は、やり直さずそのまま落とす。
- *   - 各回の所要時間・子プロセス全体の RSS のピーク・/dev/shm と /tmp の使用量のピークを
+ *   - 各回の所要時間・子プロセス全体の RSS の合計の最大値（共有ページは重複して数える）・/dev/shm と /tmp の使用量のピークを
  *     標準エラーに 1 行で出す（shm / tmp は開始時からの増加分。ブラウザのメモリ対策の効果を CI のログで比べるため）。
  *
  * 終了コード: 最後の実行の終了コード（時間切れは 124）。
@@ -32,6 +32,9 @@ const KILL_GRACE_MS = 5_000
 const SAMPLE_INTERVAL_MS = 2_000
 /** 出力の末尾だけ分類用に保持する（ログ全体は流しっぱなしにして、メモリを食わない） */
 const TAIL_LIMIT = 256 * 1024
+
+/** 実行中の子プロセス。ラッパー自身が止められたとき、グループごと止めるために覚えておく。 */
+let activeChild = null
 
 /**
  * ブラウザ・接続まわりの「インフラ起因」を示す出力。テストの中身とは無関係に起きる。
@@ -57,17 +60,35 @@ const INFRA_PATTERNS = [
  * テストが本当に失敗したことを示す出力。これが 1 つでもあれば、接続エラー風の文言が
  * 混じっていてもやり直さない（本物の失敗を「再実行で通った」ことにしない）。
  */
-const REAL_FAILURE_PATTERNS = [/AssertionError/, /\bAssertion failed\b/i, /\bExpected\b/, /\bReceived\b/, /violations?\b/i]
+const REAL_FAILURE_PATTERNS = [
+  /AssertionError/,
+  /\bAssertion failed\b/i,
+  /TestingLibraryElementError/,
+  /\b(?:TypeError|ReferenceError|SyntaxError)\b/,
+  /\bExpected\b/,
+  /\bReceived\b/,
+  /violations?\b/i,
+  // vitest の集計行（失敗したテスト・ファイルがある）
+  /\bTests\s+\d+ failed\b/,
+  /\bTest Files\s+\d+ failed\b/,
+]
+
+/** 色のエスケープシーケンス（CI のログには入る）を除く。集計行の判定が色で外れないように。 */
+const stripAnsi = (text) => text.replace(/\u001b\[[0-9;]*m/g, "")
 
 /**
  * 1 回の実行結果を分類する。
  * @param {{ timedOut: boolean, exitCode: number | null, signal: string | null, output: string }} run
  * @returns {"success" | "timeout" | "infra" | "real"}
  */
-export function classifyFailure({ timedOut, exitCode, signal, output }) {
-  if (timedOut) return "timeout"
+export function classifyFailure({ timedOut, exitCode, signal, output: rawOutput }) {
+  const output = stripAnsi(rawOutput)
+  const realFailure = REAL_FAILURE_PATTERNS.some((pattern) => pattern.test(output))
+  // 時間切れでも、出力に本物の失敗があればやり直さない（やり直しで不安定なテストが通って、
+  // 失敗が「成功」に見えるのを防ぐ）。「全件通ったあとに止まった」ハングはここに当たらない。
+  if (timedOut) return realFailure ? "real" : "timeout"
   if (exitCode === 0 && !signal) return "success"
-  if (REAL_FAILURE_PATTERNS.some((pattern) => pattern.test(output))) return "real"
+  if (realFailure) return "real"
   // OOM kill などシグナルで落ちた（こちらが止めたわけではない）
   if (signal) return "infra"
   if (INFRA_PATTERNS.some((pattern) => pattern.test(output))) return "infra"
@@ -133,15 +154,24 @@ function usedMb(path) {
   }
 }
 
+function killGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal)
+  } catch {
+    // すでに無い
+  }
+}
+
 function runOnce(command, timeoutMs) {
   return new Promise((resolve) => {
     const startedAt = Date.now()
-    // detached: 新しいプロセスグループにして、時間切れのときグループごと止められるようにする
+    // detached: 新しいプロセスグループにして、グループごと止められるようにする
     const child = spawn(command[0], command.slice(1), {
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
       env: process.env,
     })
+    activeChild = child
     let tail = ""
     const collect = (sink) => (chunk) => {
       sink.write(chunk)
@@ -162,42 +192,52 @@ function runOnce(command, timeoutMs) {
     const sampler = setInterval(sample, SAMPLE_INTERVAL_MS)
 
     let timedOut = false
-    let killTimer
-    const timer = setTimeout(() => {
-      timedOut = true
-      console.error(`\n[run-browser-test] ${Math.round(timeoutMs / 1000)} 秒を超えたので止めます（ハングの疑い）`)
-      try {
-        process.kill(-child.pid, "SIGTERM")
-      } catch {
-        // すでに終わっている
-      }
-      killTimer = setTimeout(() => {
-        try {
-          process.kill(-child.pid, "SIGKILL")
-        } catch {
-          // すでに終わっている
-        }
-      }, KILL_GRACE_MS)
-    }, timeoutMs)
+    let exited = null
+    let finished = false
+    const timers = []
 
-    child.on("close", (exitCode, signal) => {
-      clearTimeout(timer)
-      clearTimeout(killTimer)
+    const finish = (result) => {
+      if (finished) return
+      finished = true
+      timers.forEach(clearTimeout)
       clearInterval(sampler)
       // 取り残しがあれば掃除する（正常終了後に残った chromium など）
-      try {
-        process.kill(-child.pid, "SIGKILL")
-      } catch {
-        // 残っていない
-      }
+      killGroup(child.pid, "SIGKILL")
+      child.stdout.destroy()
+      child.stderr.destroy()
+      activeChild = null
       resolve({
         timedOut,
-        exitCode,
-        signal,
         output: tail,
         seconds: (Date.now() - startedAt) / 1000,
         peak,
+        ...result,
       })
+    }
+
+    timers.push(
+      setTimeout(() => {
+        timedOut = true
+        console.error(`\n[run-browser-test] ${Math.round(timeoutMs / 1000)} 秒を超えたので止めます（ハングの疑い）`)
+        killGroup(child.pid, "SIGTERM")
+        timers.push(setTimeout(() => killGroup(child.pid, "SIGKILL"), KILL_GRACE_MS))
+        // SIGKILL でも stdio が閉じない場合に備え、最後は待たずに打ち切る
+        timers.push(setTimeout(() => finish({ exitCode: exited?.code ?? null, signal: exited?.signal ?? "SIGKILL" }), KILL_GRACE_MS * 2))
+      }, timeoutMs),
+    )
+
+    // 直下のプロセスが終わったら、時間切れの計時は止める。子孫が stdout / stderr を握ったまま
+    // 残っていても（close が来なくても）、終了コードはここで確定させ、残りは少し待って掃除する。
+    child.on("exit", (code, signal) => {
+      exited = { code, signal }
+      if (!timedOut) timers.push(setTimeout(() => killGroup(child.pid, "SIGKILL"), 1_000))
+      timers.push(setTimeout(() => finish({ exitCode: code, signal }), KILL_GRACE_MS))
+    })
+    child.on("close", (exitCode, signal) => finish({ exitCode, signal }))
+    child.on("error", (error) => {
+      tail += `\n${error.message}`
+      console.error(`[run-browser-test] ${error.message}`)
+      finish({ exitCode: 127, signal: null })
     })
   })
 }
@@ -206,7 +246,7 @@ function summary(label, attempt, kind, run) {
   const mb = (value) => `${Math.round(value)}MB`
   return (
     `[run-browser-test] ${label} 回${attempt}: ${kind} exit=${run.exitCode ?? run.signal} ` +
-    `${run.seconds.toFixed(1)}s peakRSS=${mb(run.peak.rssKb / 1024)} shm+${mb(run.peak.shmMb)} tmp+${mb(run.peak.tmpMb)}`
+    `${run.seconds.toFixed(1)}s 合計RSS最大=${mb(run.peak.rssKb / 1024)}（共有分を重複計上） shm+${mb(run.peak.shmMb)} tmp+${mb(run.peak.tmpMb)}`
   )
 }
 
@@ -227,6 +267,13 @@ async function main() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  // GitHub のジョブ中止などでラッパーが止められたら、子のプロセスグループも道連れにする
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      if (activeChild) killGroup(activeChild.pid, "SIGKILL")
+      process.exit(signal === "SIGINT" ? 130 : 143)
+    })
+  }
   main().then(
     (code) => process.exit(code),
     (error) => {

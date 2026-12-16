@@ -21,9 +21,9 @@ name: Deprecate npm version
 # 前提と未確認点（初回の実行前に確認すること）:
 #   - Trusted Publisher は npmjs.com のパッケージ設定で「リポジトリ + workflow ファイル名」ごとに登録する。
 #     publish.yml の登録とは別に、この deprecate.yml も登録が要る。
-#   - npm の公式文書は Trusted Publishing の対象を publish 系の操作としており、deprecate が対象に
-#     含まれるかは、この workflow を書いた時点で確認できていない。対象外なら npm が 401 / 403 を返して
-#     落ちる（その場合は下のステップが原因を表示する）。トークンを使う運用に変えるかは別の判断。
+#   - npm 公式文書の Trusted Publishing の対象一覧（publish・stage publish・dist-tag）に deprecate は
+#     無く、OIDC では通らない見込みが高い。この workflow は未実行で、動作は未検証。npm が 401 / 403 を
+#     返して落ちたら、下のステップが原因を表示する。トークンを使う運用に変えるかは別の判断。
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ on:
         default: ""
         type: string
 
-# 同じ版への同時実行を避ける（付け外しが競合しないように）
+# 同時実行を避ける（付け外しが競合しないように、workflow 全体を直列にする）
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -95,7 +95,7 @@ jobs:
             echo "undeprecate ksk-design-system@$VERSION (message is empty)"
           fi
           if ! npm deprecate "ksk-design-system@$VERSION" "$MESSAGE"; then
-            echo "::error::npm deprecate が失敗しました。401 / 403 なら、npmjs.com で deprecate.yml が Trusted Publisher に登録されていないか、Trusted Publishing が deprecate を対象にしていない可能性があります（このファイル冒頭の注記を参照）"
+            echo "::error::npm deprecate が失敗しました。401 / 403 なら、npmjs.com で deprecate.yml が Trusted Publisher に登録されていないか、Trusted Publishing が deprecate を対象にしていない（その見込みが高い）可能性があります（このファイル冒頭の注記を参照）"
             exit 1
           fi
 

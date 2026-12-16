@@ -23,7 +23,7 @@ DS 本体側のリリース運用は [RELEASE.md](./RELEASE.md) / [PUBLISHING.md
 | 種別 | 意味 | 対応要否 |
 |---|---|---|
 | **patch**（`X.Y.Z` の Z） | バグ修正・内部最適化のみ | 対応不要。そのまま上げてよい |
-| **minor**（`X.Y.Z` の Y） | 新コンポーネント・新 prop 追加など機能追加。既存 API は壊れない想定だが、**視覚的な変更**（デフォルト値の見た目調整など）が入ることがある。まれに識別子の rename 等「要対応」の変更も minor で入る | 上げた後は画面を目視確認。**必ず [MIGRATION.md](./MIGRATION.md) の当該バージョン節を確認**する |
+| **minor**（`X.Y.Z` の Y） | 新コンポーネント・新 prop 追加など機能追加。既存 API は壊れない想定だが、**視覚的な変更**（デフォルト値の見た目調整など）が入ることがある。2.0 以降は識別子の rename・削除など利用側が壊れる変更は major だけ（定義は [RELEASE.md](./RELEASE.md#何が破壊的変更か)）。1.x では rename 等「要対応」の変更が minor で入ったことがある | 上げた後は画面を目視確認。**必ず [MIGRATION.md](./MIGRATION.md) の当該バージョン節を確認**する |
 | **major**（`X.Y.Z` の X） | 2.0 以降、正式な破壊変更を含むリリース | [MIGRATION.md](./MIGRATION.md) 必読。codemod / 手動移行が前提 |
 
 **実例（minor だが要対応だったケース）**: v1.34.0 で npm パッケージ名が `@ksk/design-system` → `ksk-design-system` に変更された。
