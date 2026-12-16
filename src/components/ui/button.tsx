@@ -99,6 +99,17 @@ interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeo
  * - `loading`: 非同期処理の実行中に押せなくし、スピナーを出す（幅は変わらない）。
  *   `loadingLabel` で「保存中…」等の文言も出せる。
  *
+ * 外のページへ移るボタン（決済・外部の認証など）:
+ * - 移る直前に `loading` にして二度押しを防ぐ。ブラウザの「戻る」でページが bfcache から復元されると、
+ *   JS の状態ごと戻るので loading のまま固まる。`useBfcacheRestore` で復元を検知して戻す。
+ *   ```tsx
+ *   const [leaving, setLeaving] = React.useState(false)
+ *   useBfcacheRestore(() => setLeaving(false))
+ *   <Button loading={leaving} onClick={() => { setLeaving(true); window.location.assign(url) }}>
+ *     お支払いへ進む
+ *   </Button>
+ *   ```
+ *
  * 段階移行:
  * - `unstyled`: 既存の手書き CSS を持つ画面を移行するとき、見た目を DS 側で一切
  *   持たず挙動と a11y だけを提供する（issue #420）。README「段階移行レシピ」参照。

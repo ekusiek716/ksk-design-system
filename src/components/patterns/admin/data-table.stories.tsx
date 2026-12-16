@@ -1009,6 +1009,37 @@ export const ScrollEdgeShadow: StoryObj = {
   },
 }
 
+// ─── マウスのドラッグで横送り（dragScroll）───
+
+export const DragScroll: StoryObj = {
+  name: "マウスのドラッグで横送り（dragScroll）",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "`dragScroll` を付けると、幅をはみ出す表をマウスのドラッグで横へ送れる（opt-in・既定オフ）。" +
+          "マウスだけ（タッチは端末のスクロールに任せる）。5px 未満の動きはクリック扱いで、ドラッグの直後の 1 回のクリックだけ無効にする" +
+          "（行クリックの誤発火を防ぐ。次の押下で必ず戻す）。入力欄・ボタン・リンクの上では始めず（個別に外すなら `data-no-drag-scroll`）、" +
+          "portal 経由（行メニューのドロップダウン等）のイベントは無視する。ドラッグ中は `data-dragging=\"true\"` が付く。",
+      },
+    },
+  },
+  render: () => {
+    const wide: DataTableColumn<User>[] = [
+      { key: "id", header: "ID", width: "sm", render: (row) => row.id },
+      { key: "name", header: "名前", width: "md", render: (row) => row.name },
+      { key: "email", header: "メール", width: "lg", render: (row) => row.email },
+      { key: "note1", header: "備考1", width: "lg", render: () => "横スクロール確認用の長い列" },
+      { key: "note2", header: "備考2", width: "lg", render: () => "横スクロール確認用の長い列" },
+    ]
+    return (
+      <div className="flex max-w-[560px] flex-col gap-6 p-4">
+        <DataTable dragScroll rows={sampleUsers.slice(0, 3)} columns={wide} onRowClick={(row) => window.alert(`行クリック: ${row.name}`)} />
+      </div>
+    )
+  },
+}
+
 // ─── サーバーページング（issue #359）───
 
 export const ServerPagination: StoryObj = {
