@@ -3,6 +3,7 @@ import path from "node:path"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { playwright } from "@vitest/browser-playwright"
+import { chromiumLaunchOptions, gcSetupFiles } from "./vitest.browser-memory"
 
 /**
  * 強制配色（forced-colors / Windows ハイコントラスト等）モードでの
@@ -36,10 +37,12 @@ export default defineConfig({
   test: {
     name: "forced-colors",
     include: ["__tests__/browser/**/*.test.tsx"],
+    // KSK_BROWSER_GC=1 のときだけ、各テストファイルの開始時に gc を呼ぶ（vitest.browser-memory.ts）
+    setupFiles: gcSetupFiles("chromium"),
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      provider: playwright(chromiumLaunchOptions("chromium")),
       instances: [{ browser: "chromium" }],
     },
   },

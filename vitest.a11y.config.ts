@@ -4,6 +4,9 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { playwright } from "@vitest/browser-playwright"
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin"
+import { chromiumLaunchOptions, gcSetupFiles } from "./vitest.browser-memory"
+
+const browserName = (process.env.KSK_BROWSER ?? "chromium") as "chromium" | "webkit"
 
 /**
  * a11y 機械検証（axe-core）専用の Vitest 設定（issue #261）。
@@ -50,6 +53,8 @@ export default defineConfig({
   ],
   test: {
     name: "storybook-a11y",
+    // KSK_BROWSER_GC=1 のときだけ、各テストファイルの開始時に gc を呼ぶ（vitest.browser-memory.ts）
+    setupFiles: gcSetupFiles(browserName),
     // ストーリー側の axe ルール無効化は test/known-exceptions.json の a11y 区分に
     // 理由・issue・見直し期限付きで登録する。未登録・期限切れ・使われていない
     // 登録は、描画を始める前にここで落とす。
@@ -62,8 +67,8 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
-      instances: [{ browser: (process.env.KSK_BROWSER ?? "chromium") as "chromium" | "webkit" }],
+      provider: playwright(chromiumLaunchOptions(browserName)),
+      instances: [{ browser: browserName }],
     },
   },
 })
