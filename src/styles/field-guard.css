@@ -1,0 +1,71 @@
+/* =============================================================
+   KSK Design System — 入力欄（Input / Textarea）のブラウザ対策
+
+   `ksk-field-guard` を Input / Textarea の既定・inline variant が出力する。次の 2 つを担う。
+
+   1. 自動入力（autofill）の背景
+      ブラウザは自動入力した欄に水色・黄色の背景と暗い文字色を当てる（Chrome / Safari は UA の
+      !important 付き背景なので background では消せない）。次の 2 つで地色に戻す。
+        - inset の box-shadow を面の色で塗りつぶす（背景の代わり）
+        - -webkit-text-fill-color で文字色を固定する
+      フォーカス・エラー・無効の ring も box-shadow なので、塗りつぶしだけを書くと ring が消える。
+      Tailwind v4 の ring は `--tw-inset-shadow / --tw-ring-shadow` などの変数を box-shadow へ
+      合成する仕組みなので、塗りつぶしは `--tw-inset-shadow` に入れ、box-shadow も同じ合成で書く。
+      こうすると ring 側のユーティリティと宣言の勝ち負けに関係なく、塗りつぶしと ring の両方が出る。
+      inline variant は透明な欄（親の面の上に載る）なので塗りつぶさず、背景の変化を遅らせる。
+      `:-webkit-autofill`（Safari・旧 Chrome）と `:autofill`（標準）は 1 つのセレクタ列に
+      まとめない（未対応の疑似クラスが 1 つでもあると規則全体が無効になる）。
+
+   2. スマホ幅の文字サイズの下限
+      iOS Safari は文字サイズが 16px 未満の入力欄にフォーカスすると画面を拡大する。
+      `--Product-Type-Scale` を 1 未満にした消費側でも、スマホ幅（767px 以下）では
+      typo-body-md の入力欄が 16px を下回らないようにする。`typo-body-md` が付いているときだけ
+      効かせる（消費側が className で別の typo-* に差し替えたら、その大きさを尊重する）。
+
+   P053（@layer 外のグローバル CSS）の対象は消費側の CSS。ここは utilities レイヤの @utility。
+   ============================================================= */
+
+@utility ksk-field-guard {
+  /* 塗りつぶしと ring を同じ box-shadow に合成する（上の 1. 参照）。ring 変数が未登録でも壊れないよう
+     フォールバックは Tailwind 既定（影なし）。 */
+  &:-webkit-autofill {
+    -webkit-text-fill-color: var(--Text-High-Emphasis);
+    caret-color: var(--Text-High-Emphasis);
+    --tw-inset-shadow: inset 0 0 0 1000px var(--Surface-Primary);
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000);
+  }
+
+  &:autofill {
+    -webkit-text-fill-color: var(--Text-High-Emphasis);
+    caret-color: var(--Text-High-Emphasis);
+    --tw-inset-shadow: inset 0 0 0 1000px var(--Surface-Primary);
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000);
+  }
+
+  /* inline variant は透明。面を塗らず、ブラウザが背景を変えるのを実質止める。 */
+  &[data-variant]:-webkit-autofill {
+    --tw-inset-shadow: 0 0 #0000;
+    transition: background-color 0s ease-in-out 600000s;
+  }
+
+  &[data-variant]:autofill {
+    --tw-inset-shadow: 0 0 #0000;
+    transition: background-color 0s ease-in-out 600000s;
+  }
+
+  @media (max-width: 767px) {
+    &.typo-body-md {
+      font-size: max(16px, calc(16 * var(--Product-Type-Unit, 1px) * var(--Product-Type-Scale, 1)));
+    }
+  }
+}

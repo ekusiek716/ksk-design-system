@@ -2,6 +2,7 @@ import * as React from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { Label } from "./label"
 import { cn } from "@/lib/utils"
+import { matchesText } from "@/lib/text-match"
 import { formatKskLabel, useKskLabels } from "./ksk-labels"
 
 export interface ComboboxOption {
@@ -50,54 +51,9 @@ export interface ComboboxProps {
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
-const HAN = /\p{Script=Han}/u
-// 文言ではなく文字コードの表なので、コードポイントで持つ（日本語直書きの検査対象外）。
-const KATAKANA_FIRST = 0x30a1 // ァ
-const KATAKANA_LAST = 0x30f6 // ヶ
-const KATAKANA_TO_HIRAGANA = 0x60
-// カタカナ→ひらがな変換後の「ヶ / ケ / ヵ / が」（ゖ U+3096 / け U+3051 / ゕ U+3095 / が U+304C）。
-const KE_CANONICAL = String.fromCharCode(0x3096)
-const KE_VARIANTS = new Set([0x3096, 0x3051, 0x3095, 0x304c].map((c) => String.fromCharCode(c)))
-
-/** 文脈に依らない正規化: 大文字小文字・全角半角（NFKC）・カタカナ→ひらがな。 */
-function normalizeBase(text: string): string {
-  return Array.from(text.normalize("NFKC").toLowerCase(), (c) => {
-    const code = c.charCodeAt(0)
-    return code >= KATAKANA_FIRST && code <= KATAKANA_LAST ? String.fromCharCode(code - KATAKANA_TO_HIRAGANA) : c
-  }).join("")
-}
-
-/**
- * 表記ゆれ用の正規化。normalizeBase に加えて、漢字に挟まれた「ヶ/ケ/ヵ/が」を同じ字にする
- * （ノ/の・長音等は広げすぎになるため扱わない）。直後が文字列の終わりでも同一視する
- * （「市ヶ」まで打った途中でも当たるように）。`isQuery` のときは先頭の直前を漢字とみなす
- * （「ヶ谷」「が関」と打っても候補側の「漢字 + ケ」に当たるように）。
- */
-function normalizeKeVariants(base: string, isQuery: boolean): string {
-  const chars = Array.from(base)
-  return chars
-    .map((c, i) => {
-      if (!KE_VARIANTS.has(c)) return c
-      const prev = chars[i - 1]
-      const next = chars[i + 1]
-      const prevIsHan = prev == null ? isQuery : HAN.test(prev)
-      const nextIsHanOrEnd = next == null || HAN.test(next)
-      return prevIsHan && nextIsHanOrEnd ? KE_CANONICAL : c
-    })
-    .join("")
-}
-
-/**
- * 既定の絞り込み。表記ゆれの同一視は「追加で当てる」だけにし、素の部分一致は失わない:
- * 文脈に依らない正規化での部分一致、または「ヶ/ケ/ヵ/が」もそろえた正規化での部分一致のどちらかで当てる。
- */
+/** 既定の絞り込み。label と keywords のどれかが query に当たれば残す（照合は `@/lib/text-match`）。 */
 function defaultFilter(option: ComboboxOption, query: string): boolean {
-  const qBase = normalizeBase(query)
-  const qKe = normalizeKeVariants(qBase, true)
-  return [option.label, ...(option.keywords ?? [])].some((s) => {
-    const sBase = normalizeBase(s)
-    return sBase.includes(qBase) || normalizeKeVariants(sBase, false).includes(qKe)
-  })
+  return matchesText([option.label, ...(option.keywords ?? [])], query)
 }
 
 function Combobox({

@@ -2,6 +2,7 @@ import * as React from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { ScrollArea } from "./scroll-area"
 import { cn } from "@/lib/utils"
+import { matchesText } from "@/lib/text-match"
 import { useKskLabels } from "./ksk-labels"
 
 export interface MultiSelectOption {
@@ -68,9 +69,9 @@ function MultiSelect({
   const inputRef = React.useRef<HTMLInputElement>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
 
-  const filtered = query.trim()
-    ? options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()))
-    : options
+  // 大文字小文字・全角半角・ひらがな/カタカナを区別せず絞り込む（Combobox と同じ照合）
+  const trimmedQuery = query.trim()
+  const filtered = trimmedQuery ? options.filter((o) => matchesText(o.label, trimmedQuery)) : options
 
   const toggle = (v: string) => {
     if (value.includes(v)) {
