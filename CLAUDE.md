@@ -147,7 +147,7 @@ npm run test:interaction
 対象は Button / Dialog / AlertDialog / Sheet / Select / DropdownMenu /
 Combobox / Tabs / Form / Toast。Storybook の play 関数を playwright chromium で
 ヘッドレス実行する（設定は `vitest.storybook.config.ts`、対象は
-`tags: ["interaction"]` を付けたストーリーのみ）。初回のみ
+`tags: ["interaction"]` か `["interaction-demo"]` を付けたストーリーのみ）。初回のみ
 `npx playwright install chromium` が必要なため `npm run check` には含まれない。
 CI では常時実行される。
 
@@ -399,7 +399,7 @@ npm run test:forced-colors
 
 - 実体は Storybook の play 関数。`@storybook/addon-vitest` + vitest browser mode（playwright chromium）で
   ヘッドレス実行する。設定は `vitest.storybook.config.ts`。
-- 対象は `tags: ["interaction"]` を付けたストーリーだけ（全ストーリーのスモークはしない）。
+- 対象は `tags: ["interaction"]` か `["interaction-demo"]` を付けたストーリーだけ（全ストーリーのスモークはしない）。
 - 初回のみ `npx playwright install chromium` が必要。**この前提があるため `npm run check` /
   `check:agent` には含めていない**（CI と、下記に該当する変更をしたときに手で回す）。
 - 押下でレイアウトが沈む・入場アニメーション中に操作不能・フォーカストラップ崩れ、といった

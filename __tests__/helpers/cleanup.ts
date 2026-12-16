@@ -14,7 +14,11 @@ export const CLEANUP_ORDER = { mount: 0, domStubs: 10, time: 20 } as const
 
 const tasks: Array<{ order: number; run: () => void }> = []
 
-/** afterEach で 1 回だけ走る後始末を登録する。同じ order の中は登録の逆順（後に入れたものが先）。 */
+/**
+ * afterEach で 1 回だけ走る後始末を登録する。beforeEach かテストの中で呼ぶこと
+ * （beforeAll やファイルの先頭で呼ぶと、最初のテストの後に片付いてしまう）。
+ * 同じ order の中は登録の逆順（後に入れたものが先）。
+ */
 export function onCleanup(order: number, run: () => void): void {
   tasks.push({ order, run })
 }
