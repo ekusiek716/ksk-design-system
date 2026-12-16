@@ -335,6 +335,46 @@ function ReleaseToastHoldsOnUnmount({ id }: { id: string }) {
   return null
 }
 
+/** 割り込みで読ませる（assertive）通知か。caution（エラー）だけ */
+function isAssertiveToast(t: Toast): boolean {
+  return t.variant === "caution"
+}
+
+/**
+ * 読み上げ専用の live region（見た目には出さない）。polite と assertive の 2 つを、通知が
+ * 出る前から空で置いておき、通知の文言（title・description・action の文言）をそこへ足す。
+ *
+ * - 後から差し込まれた live region や、入れ物ごと差し込まれた role="alert" は読み上げない
+ *   スクリーンリーダーがあるため、領域は常設し、変わるのは中身だけにする。
+ * - 見た目のカード（[data-slot="toast"]）には読み上げのロールを付けない。カードと領域の
+ *   両方が live だと二重に読まれる。
+ * - role="status" / role="alert" は aria-atomic="true" を含意し、2 件目が来ると 1 件目から
+ *   読み直すので使わず、aria-live だけを付ける（足した分だけ読む）。
+ * - 読み上げの順は表示の順と一致しないことがある: caution は assertive で割り込むので、
+ *   先に出ていた polite の通知より先に（または読み途中に割り込んで）読まれる。
+ * - 文言は通知が消えるまで領域に残し、消えたら外す（外したことは読まない）。
+ */
+function ToastAnnouncer({ toasts }: { toasts: readonly Toast[] }) {
+  // action の文言も読む（押せる操作があることを伝える。押すのはカードのボタンを Tab でたどる）
+  const renderItem = (t: Toast) => (
+    <div key={t.id}>
+      <p>{t.title}</p>
+      {t.description && <p>{t.description}</p>}
+      {t.action && <p>{t.action.label}</p>}
+    </div>
+  )
+  return (
+    <div data-slot="toast-announcer" className="sr-only">
+      <div data-slot="toast-live-polite" aria-live="polite" aria-atomic="false">
+        {toasts.filter((t) => !isAssertiveToast(t)).map(renderItem)}
+      </div>
+      <div data-slot="toast-live-assertive" aria-live="assertive" aria-atomic="false">
+        {toasts.filter(isAssertiveToast).map(renderItem)}
+      </div>
+    </div>
+  )
+}
+
 function ToastViewport({ regionLabel, closeLabel, container, position, holdContent }: { regionLabel?: string; closeLabel?: string; container?: PortalContainer; position?: ToastViewportPosition; holdContent?: boolean } = {}) {
   const defaultLabels = useKskLabels()
   const resolvedPosition = position ?? toastLabels.position
@@ -343,88 +383,89 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
   const hydrated = useIsHydrated()
   // 初回 render はサーバー出力（= 何も出さない）と一致させる。
   if (!hydrated || typeof document === "undefined") return null
+  const shown = holdContent ? [] : toasts
   return createPortal(
-    <div
-      data-slot="toast-viewport"
-      role="region"
-      aria-label={regionLabel ?? toastLabels.region ?? defaultLabels.toastRegion}
-      // 常設コンテナを live region にする（トースト要素自身への role="status" 付与は
-      // 挿入時に読み上げられない SR があるため、追加を polite で通知する構成）
-      aria-live="polite"
-      // 下端 offset は product theme の公開変数（issue #503）。既定 1rem は
-      // 従来の bottom-4 と同値で、上書きしない限り 1px も変わらない。下部タブバーや
-      // FAB を fixed で置くプロダクトは :root で持ち上げる（fire-and-forget の
-      // auto-mount viewport にも同じく効く）。
-      // 左右の余白・最大幅も product theme の公開変数（issue #691）。既定 1rem / 24rem は従来の
-      // left-4 right-4 / sm:max-w-sm と同値。
-      data-position={resolvedPosition}
-      className={cn(
-        "fixed bottom-[var(--Toast-Viewport-Offset-Bottom)] right-[var(--Toast-Viewport-Offset-X)] left-[var(--Toast-Viewport-Offset-X)] z-[var(--Z-Toast)] flex flex-col items-stretch gap-2",
-        resolvedPosition === "bottom-center"
-          ? "mx-auto max-w-[var(--Toast-Viewport-Max-Width)]"
-          : "sm:left-auto sm:w-full sm:max-w-[var(--Toast-Viewport-Max-Width)]"
-      )}
-    >
-      {(holdContent ? [] : toasts).map((t) => (
-        <div
-          key={t.id}
-          data-slot="toast"
-          data-variant={t.variant ?? "default"}
-          // caution は割り込みで即時通知
-          role={t.variant === "caution" ? "alert" : undefined}
-          className={cn(toastVariants({ variant: t.variant }))}
-          // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
-          // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
-          // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
-          // 触るまで来ないため、止めると押した後に消えなくなる。
-          onPointerEnter={(e) => {
-            if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
-          }}
-          onPointerLeave={() => toastStore.release(t.id, "hover")}
-          // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
-          // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
-          // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
-          onFocus={(e) => {
-            if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
-            else toastStore.release(t.id, "focus")
-          }}
-          onBlur={(e) => {
-            // トースト内の移動（action → 閉じるボタン等）では再開しない
-            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-            toastStore.release(t.id, "focus")
-          }}
-        >
-          <ReleaseToastHoldsOnUnmount id={t.id} />
-          <div className="flex-1 min-w-0">
-            <p className="typo-label-md">{t.title}</p>
-            {t.description && (
-              <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
+    <>
+      <div
+        data-slot="toast-viewport"
+        role="region"
+        aria-label={regionLabel ?? toastLabels.region ?? defaultLabels.toastRegion}
+        // 見た目の入れ物。読み上げはここではなく下の ToastAnnouncer が担う（カードに読み上げの
+        // ロールを付けない・入れ物も live region にしない。入れ子だと二重に読まれるため）。
+        // 下端 offset は product theme の公開変数（issue #503）。既定 1rem は
+        // 従来の bottom-4 と同値で、上書きしない限り 1px も変わらない。下部タブバーや
+        // FAB を fixed で置くプロダクトは :root で持ち上げる（fire-and-forget の
+        // auto-mount viewport にも同じく効く）。
+        // 左右の余白・最大幅も product theme の公開変数（issue #691）。既定 1rem / 24rem は従来の
+        // left-4 right-4 / sm:max-w-sm と同値。
+        data-position={resolvedPosition}
+        className={cn(
+          "fixed bottom-[var(--Toast-Viewport-Offset-Bottom)] right-[var(--Toast-Viewport-Offset-X)] left-[var(--Toast-Viewport-Offset-X)] z-[var(--Z-Toast)] flex flex-col items-stretch gap-2",
+          resolvedPosition === "bottom-center"
+            ? "mx-auto max-w-[var(--Toast-Viewport-Max-Width)]"
+            : "sm:left-auto sm:w-full sm:max-w-[var(--Toast-Viewport-Max-Width)]"
+        )}
+      >
+        {shown.map((t) => (
+          <div
+            key={t.id}
+            data-slot="toast"
+            data-variant={t.variant ?? "default"}
+            className={cn(toastVariants({ variant: t.variant }))}
+            // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
+            // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
+            // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
+            // 触るまで来ないため、止めると押した後に消えなくなる。
+            onPointerEnter={(e) => {
+              if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
+            }}
+            onPointerLeave={() => toastStore.release(t.id, "hover")}
+            // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
+            // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
+            // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
+            onFocus={(e) => {
+              if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
+              else toastStore.release(t.id, "focus")
+            }}
+            onBlur={(e) => {
+              // トースト内の移動（action → 閉じるボタン等）では再開しない
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+              toastStore.release(t.id, "focus")
+            }}
+          >
+            <ReleaseToastHoldsOnUnmount id={t.id} />
+            <div className="flex-1 min-w-0">
+              <p className="typo-label-md">{t.title}</p>
+              {t.description && (
+                <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
+              )}
+            </div>
+            {t.action && (
+              <button
+                type="button"
+                data-slot="toast-action"
+                onClick={() => t.action!.onClick()}
+                className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
+              >
+                {t.action.label}
+              </button>
             )}
-          </div>
-          {t.action && (
             <button
               type="button"
-              data-slot="toast-action"
-              onClick={() => t.action!.onClick()}
-              className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
+              data-slot="button"
+              onClick={() => toastStore.dismiss(t.id)}
+              className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
+              aria-label={closeLabel ?? toastLabels.close ?? defaultLabels.close}
             >
-              {t.action.label}
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
             </button>
-          )}
-          <button
-            type="button"
-            data-slot="button"
-            onClick={() => toastStore.dismiss(t.id)}
-            className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
-            aria-label={closeLabel ?? toastLabels.close ?? defaultLabels.close}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
-        </div>
-      ))}
-    </div>,
+          </div>
+        ))}
+      </div>
+      <ToastAnnouncer toasts={shown} />
+    </>,
     portalContainer ?? document.body
   )
 }
@@ -480,8 +521,8 @@ function Toaster({ children, regionLabel, closeLabel, container, position }: Toa
 
 function AutoToastViewport() {
   const isToasterMounted = useIsToasterMounted()
-  // live region は中身より先に DOM にある必要がある（同時に入ると読み上げない SR がある）。
-  // 最初の commit は空の region だけ描き、次の tick でトーストを入れる。
+  // live region（ToastAnnouncer）は中身より先に DOM にある必要がある（同時に入ると読み上げない
+  // SR がある）。最初の commit は空の region だけ描き、次の tick でトーストを入れる。
   const [contentReady, setContentReady] = React.useState(false)
   React.useEffect(() => {
     const timer = window.setTimeout(() => {

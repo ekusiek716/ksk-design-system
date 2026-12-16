@@ -733,7 +733,8 @@
         "境界を 768px 以外にしたい場合は breakpoint / breakpointQuery を使う(消費側で自前の useMediaQuery 分岐を書かない)",
         "breakpoint=\"product-theme\" は :root の --Overlay-Desktop-Breakpoint を読む(product theme の公開変数)",
         "snap point 付きシートは中央モーダルへ変換しない(snap は掴んで高さを変える操作そのものが機能)",
-        "モバイルで BottomSheetFrame の preset(mobile-full / mobile-page / mobile-form)を保ちたい場合は ResponsiveDialogContent ではなく ResponsiveOverlayFrame を使う"
+        "モバイルで BottomSheetFrame の preset(mobile-full / mobile-page / mobile-form)を保ちたい場合は ResponsiveDialogContent ではなく ResponsiveOverlayFrame を使う",
+        "開いている間は開いた時点の形(Dialog / Sheet)を固定し、閉じている間だけ幅に追従する。画面の回転・Split View で開いたまま境界をまたいでも中身は作り直されず、制御していない入力は残る。次に開いたときにその時点の幅で選び直す。SSR では hydration 後に本当の幅で選び直してから固定する。開いたまま幅が変わってそのまま閉じたときは、閉じた瞬間に今の幅の形へ切り替わるので退場のアニメーションは出ない。native の ResponsiveDialog も同じ"
       ]
     },
     {
@@ -757,7 +758,8 @@
         "保存完了・接続復旧・同期開始など一時的な操作結果は Banner ではなく toast.* helper を使う",
         "connectionRestored / saveComplete / retryStarted / retryFailed helper を提供",
         "viewport の下端 offset は product theme の公開変数 --Toast-Viewport-Offset-Bottom（既定 1rem = 従来の bottom-4）で調整する。下部タブバー / FAB と重なるプロダクトは :root で持ち上げる。[data-slot=\"toast-viewport\"] を消費側 CSS から直接狙わない（issue #503）",
-        "viewport の左右の余白と最大幅は product theme 変数 --Toast-Viewport-Offset-X（既定 1rem）/ --Toast-Viewport-Max-Width（既定 24rem）、中央寄せは <Toaster position=\"bottom-center\"> / configureToast({ position: \"bottom-center\" })。[data-slot=\"toast-viewport\"] の left / right / max-width を !important で上書きしない（issue #691）"
+        "viewport の左右の余白と最大幅は product theme 変数 --Toast-Viewport-Offset-X（既定 1rem）/ --Toast-Viewport-Max-Width（既定 24rem）、中央寄せは <Toaster position=\"bottom-center\"> / configureToast({ position: \"bottom-center\" })。[data-slot=\"toast-viewport\"] の left / right / max-width を !important で上書きしない（issue #691）",
+        "読み上げは viewport の外に常設した polite / assertive の空の live region（[data-slot=\"toast-live-polite\"] / [data-slot=\"toast-live-assertive\"]、見た目には出さない）へ文言（title・description・action の文言）を足して行う。caution だけ assertive、ほかは polite。見た目のカード・入れ物（role=\"region\" の viewport）には role=\"alert\" / aria-live を付けない（入れ子だと二重に読まれる）。caution は割り込むため、読み上げの順は表示の順と一致しないことがある。文言は通知が消えるまで領域に残る"
       ],
       "props": {
         "Toaster.container": "Element | DocumentFragment | null — 明示先 > PortalContainerProvider > document.body。Shadow DOM 内では Toaster を明示配置する（issue #651）",

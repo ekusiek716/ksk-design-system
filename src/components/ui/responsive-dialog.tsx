@@ -151,6 +151,45 @@ function useResponsiveOverlayIsDesktop(): boolean {
   return ctx ? ctx.isDesktop : standalone
 }
 
+const subscribeToNothing = () => () => {}
+const getHydratedSnapshot = () => true
+const getHydratingSnapshot = () => false
+
+/**
+ * hydration が済んだ後にだけ true（toast の useIsHydrated と同じ仕組み）。
+ * SSR とその hydration の描画では matchMedia を読めず、幅の判定は仮の値（false = Sheet）になる。
+ * 仮の値で形を固定しないために使う。純 CSR では初回から true。
+ */
+function useIsHydrated(): boolean {
+  return React.useSyncExternalStore(subscribeToNothing, getHydratedSnapshot, getHydratingSnapshot)
+}
+
+/**
+ * 開いている間は、開いた時点の形（true = Dialog / false = Sheet）を返し続ける。
+ * 閉じている間は今の幅の判定（live）をそのまま返す。
+ *
+ * Dialog と Sheet は別の部品なので、開いたまま形が入れ替わると中身が作り直され、
+ * 制御していない入力欄の入力・スクロール位置・フォーカスが消える（画面の回転・
+ * iPad の Split View・ブラウザの幅の変更で起きる）。開いている間に幅が変わっても
+ * 今の形のまま見せ、次に開くときにその時点の幅で選び直す。
+ * 開いたまま幅が変わり、そのまま閉じたときは、閉じた瞬間に今の幅の形へ切り替わるため
+ * 退場のアニメーションは出ない（閉じ切るまで形を保つには Dialog / Sheet の退場の終わりを
+ * 知る必要があり、仕組みが別々なので採らない。起きるのは閉じる前に幅が変わったときだけ）。
+ *
+ * SSR / hydration の描画では幅が分からない（仮に Sheet）ので固定しない。サーバーと
+ * hydration の描画はどちらも Sheet でそろい、hydration の直後に本当の幅で選び直してから固定する。
+ * 「前の描画から覚えておく値」は描画中の setState で更新する（React の公式の書き方。
+ * effect で更新すると、開いた直後の 1 回だけ古い形で描いてしまう）。
+ */
+function useShapeHeldWhileOpen(isOpen: boolean, live: boolean): boolean {
+  const hydrated = useIsHydrated()
+  const [held, setHeld] = React.useState<boolean | null>(null)
+  const shouldHold = isOpen && hydrated
+  if (shouldHold && held === null) setHeld(live)
+  if (!shouldHold && held !== null) setHeld(null)
+  return shouldHold && held !== null ? held : live
+}
+
 interface ResponsiveDialogProps
   extends Omit<SheetProps, "children">,
     ResponsiveOverlayBreakpointOptions {
@@ -180,13 +219,27 @@ function ResponsiveDialog({
   // snap は「掴んで高さを変える」操作そのものが機能なので、中央モーダルへ
   // 変換すると意味が失われる。
   const hasSnapPoints = (snapPoints?.length ?? 0) > 0
-  const isDesktop = matchesDesktop && !hasSnapPoints
+  const liveIsDesktop = matchesDesktop && !hasSnapPoints
+
+  // 開閉は ResponsiveDialog が持つ。Dialog と Sheet は別の部品で、どちらかに開閉を
+  // 任せると、形が入れ替わったときに新しい側が defaultOpen から始まってしまうため。
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false)
+  const isOpen = open ?? uncontrolledOpen
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (open === undefined) setUncontrolledOpen(next)
+      onOpenChange?.(next)
+    },
+    [open, onOpenChange]
+  )
+
+  const isDesktop = useShapeHeldWhileOpen(isOpen, liveIsDesktop)
   const value = React.useMemo(() => ({ isDesktop }), [isDesktop])
 
   return (
     <ResponsiveOverlayContext.Provider value={value}>
       {isDesktop ? (
-        <Dialog open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal={modal}>
+        <Dialog open={isOpen} onOpenChange={handleOpenChange} modal={modal}>
           {children}
         </Dialog>
       ) : (
@@ -197,9 +250,8 @@ function ResponsiveDialog({
           fadeFromIndex={fadeFromIndex}
           dismissible={dismissible}
           overlay={overlay}
-          open={open}
-          defaultOpen={defaultOpen}
-          onOpenChange={onOpenChange}
+          open={isOpen}
+          onOpenChange={handleOpenChange}
           modal={modal}
           {...props}
         >
