@@ -53,6 +53,7 @@ export const CONTRACT_DEFINITIONS: readonly ContractDefinition[] = [
   json("deprecations", "contracts/deprecations.json", "非推奨 API の台帳（移行先・削除予定）"),
   json("component-docs-guidance", "contracts/component-docs-guidance.json", "迷いやすい部品の使い分け"),
   json("native-device-verification", "contracts/native-device-verification.json", "ネイティブ実機検証の観点と記録方針"),
+  json("a11y-guarantees", "contracts/a11y-guarantees.json", "部品ごとの読みやすさの保証（語彙・検証したテスト・未対応の部品）"),
   markdown("design", "DESIGN.md", "AI エージェント向けの視覚言語サマリ（トークン・意図・voice・motion）"),
   markdown("component-lookup", "src/components/COMPONENT_LOOKUP.md", "Web コンポーネントの variant・import パス早見表"),
   markdown("component-lookup-native", "src/native/COMPONENT_LOOKUP.md", "Native コンポーネントの import パス早見表"),
