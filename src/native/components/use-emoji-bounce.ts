@@ -8,6 +8,8 @@ const EMOJI_BOUNCE_START_DELAY = 200
 /**
  * 1.4 倍まで膨らむ区間。Web の Slow（押下バウンスなど強調したい変化）と同じ尺なのでトークンを参照する
  * （scales.motion.duration.slow = src/styles/motion.css の --Motion-Duration-Slow）。
+ * 3 区間（300 / 120 / 180）は同じ 600ms の keyframe を分けた値の組なので、Slow を変えるときは
+ * 下の 2 区間との比率も見直す（契約テストが slow = 300 を固定しているので、気づかずには変わらない）。
  */
 const EMOJI_BOUNCE_PEAK_DURATION = scales.motion.duration.slow
 // 0.9 倍へ戻る区間と 1 倍に落ち着く区間は、belle-todo の keyframe（70% / 100%）を写した値。

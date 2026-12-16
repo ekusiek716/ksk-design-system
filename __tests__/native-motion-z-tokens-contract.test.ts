@@ -14,6 +14,8 @@ import { scales } from "../src/tokens/native"
  * を固定する。生成物が古いときは `npm run lint:tokens` が落ちる。
  */
 
+/** `Sheet-Enter` / `SkipLink` → `sheetEnter` / `skipLink`（生成スクリプトと同じ変換） */
+const camel = (name: string) => name.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase())
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "")
 const motionCss = stripComments(readFileSync("src/styles/motion.css", "utf8"))
 const zIndexCss = stripComments(readFileSync("src/styles/z-index.css", "utf8"))
@@ -49,13 +51,12 @@ describe("Web の motion.css と scales.motion が同じ値", () => {
     expect(durations.length).toBeGreaterThan(0)
     expect(Object.keys(scales.motion.duration)).toHaveLength(durations.length)
     for (const [, name, ms] of durations) {
-      const key = name.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase())
-      expect(scales.motion.duration[key as keyof typeof scales.motion.duration], name).toBe(Number(ms))
+      expect(scales.motion.duration[camel(name) as keyof typeof scales.motion.duration], name).toBe(Number(ms))
     }
     const curves = [...motionRoot.matchAll(/--Motion-Easing-([A-Za-z-]+):\s*cubic-bezier\(([^)]+)\);/g)]
     expect(Object.keys(scales.motion.easing)).toHaveLength(curves.length)
     for (const [, name, args] of curves) {
-      const key = name.toLowerCase() as keyof typeof scales.motion.easing
+      const key = camel(name) as keyof typeof scales.motion.easing
       expect(scales.motion.easing[key], name).toEqual(args.split(",").map((n) => Number(n.trim())))
     }
   })
@@ -87,8 +88,7 @@ describe("Web の z-index.css と scales.zIndex が同じ値", () => {
     expect(zs.length).toBeGreaterThan(0)
     expect(Object.keys(scales.zIndex)).toHaveLength(zs.length)
     for (const [, name, value] of zs) {
-      const key = name.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase())
-      expect(scales.zIndex[key as keyof typeof scales.zIndex], name).toBe(Number(value))
+      expect(scales.zIndex[camel(name) as keyof typeof scales.zIndex], name).toBe(Number(value))
     }
   })
 
@@ -120,6 +120,9 @@ describe("Web の z-index.css と scales.zIndex が同じ値", () => {
  * native の部品に残している、時間・重なり順の直書き。値は Web のトークンのどれとも一致しない、または
  * 意味が違うので、トークンへ寄せると体感・前後関係が変わる（値を変えない方針）。
  * 一覧に無い直書きを足すと、このテストが落ちる（足すなら Web のトークンを使うか、ここに理由を書く）。
+ * 検出するのは `zIndex: 数値` / `duration: 数値` / `Animated.delay(数値)` /
+ * `*DUR` `*DURATION` `*DURATION_MS = 数値` の形だけ。別の書き方（setTimeout の第 2 引数や、
+ * 任意の名前の定数）は見ないので、レビューで見る。表示時間の既定値（Toast 3000 など）は対象外。
  */
 const RETAINED_LITERALS: Record<string, { literals: string[]; reason: string }> = {
   "src/native/components/Toast.tsx": {
@@ -134,11 +137,12 @@ const RETAINED_LITERALS: Record<string, { literals: string[]; reason: string }> 
   "src/native/components/Sheet.tsx": {
     literals: ["PLAIN_DUR = 220", "SNAP_DUR = 180"],
     reason:
-      "native の Sheet は RN の Animated で、Easing.out(cubic) と組で調律した尺。Web の Sheet-Enter(320) / Sheet-Settle(280) は Emphasized（別カーブ）と対の値で、寄せると体感が変わる",
+      "native の Sheet は RN の Animated で動く別実装。PLAIN_DUR(220) は既定カーブ、SNAP_DUR(180) は Easing.out(cubic) と組の尺。Web の Sheet-Enter(320) / Sheet-Settle(280) は Emphasized（別カーブ）と対の値で、寄せると体感が変わる",
   },
   "src/native/components/Celebration.tsx": {
-    literals: ["duration: 160"],
-    reason: "カードの出現（opacity）の尺。Fast(150) とは 10ms 違い、Easing.out(quad) と組で調律した値",
+    literals: ["BURST_DURATION_MS = 1150", "duration: 160"],
+    reason:
+      "1150ms は祝祭演出専用の尺で、DESIGN.md の Motion のとおり意図的にスケールの外。160ms はカードの出現（opacity）の尺で、Fast(150) とは 10ms 違い、Easing.out(quad) と組で調律した値",
   },
   "src/native/components/use-emoji-bounce.ts": {
     literals: ["EMOJI_BOUNCE_DIP_DURATION = 120", "EMOJI_BOUNCE_REST_DURATION = 180"],
@@ -161,7 +165,9 @@ describe("native の部品が時間・重なり順を直書きしていない", 
         // コメント内の説明文は対象外
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/(^|[^:])\/\/.*$/gm, "$1")
-      const hits = [...src.matchAll(/zIndex:\s*\d+|duration:\s*\d+|[A-Z_]*(?:DUR|DURATION)\s*=\s*\d+/g)].map((m) => m[0])
+      const hits = [
+        ...src.matchAll(/zIndex:\s*-?\d+|duration:\s*\d+|Animated\.delay\(\s*\d+|[A-Z_]*(?:DUR|DURATION)(?:_MS)?\s*=\s*\d+/g),
+      ].map((m) => m[0])
       if (hits.length > 0) found[file] = hits
     }
     const expected = Object.fromEntries(Object.entries(RETAINED_LITERALS).map(([f, v]) => [f, v.literals]))

@@ -266,6 +266,14 @@ function camelFromCssName(name) {
     .join('');
 }
 
+/** 宣言（パターンの一致数）と、読み取れた件数が違えば throw する */
+function assertAllDeclarationsRead(group, css, declarationPattern, readCount) {
+  const declared = [...css.matchAll(declarationPattern)].length;
+  if (declared !== readCount) {
+    throw new Error(`${group}: CSS に ${declared} 件の宣言がありますが、${readCount} 件しか読めませんでした（書き方を確認）`);
+  }
+}
+
 function assertRequiredKeys(group, actual, required) {
   const missing = required.filter((key) => !(key in actual));
   if (missing.length > 0) {
@@ -297,6 +305,9 @@ function convertMotion(cssPath) {
     }
     easing[camelFromCssName(m[1])] = curve;
   }
+  // 書き方の違い（末尾の ; 省略・秒単位・var() で別名を指す等）で新しいトークンを黙って落とさない
+  assertAllDeclarationsRead('motion.duration', root, /--Motion-Duration-[A-Za-z-]+\s*:/g, Object.keys(duration).length);
+  assertAllDeclarationsRead('motion.easing', root, /--Motion-Easing-[A-Za-z-]+\s*:\s*cubic-bezier/g, Object.keys(easing).length);
   assertRequiredKeys('motion.duration', duration, REQUIRED_MOTION_DURATIONS);
   assertRequiredKeys('motion.easing', easing, REQUIRED_MOTION_EASINGS);
   return { duration, easing };
@@ -327,6 +338,7 @@ function convertZIndex(cssPath) {
   for (const m of css.matchAll(/--Z-([A-Za-z-]+):\s*(-?\d+);/g)) {
     out[camelFromCssName(m[1])] = Number(m[2]);
   }
+  assertAllDeclarationsRead('zIndex', css, /--Z-[A-Za-z0-9-]+\s*:/g, Object.keys(out).length);
   assertRequiredKeys('zIndex', out, REQUIRED_Z_INDEX);
   return out;
 }
