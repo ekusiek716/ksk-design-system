@@ -2,19 +2,42 @@ import * as React from "react"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { ChoiceInvalidContext, CHOICE_INVALID_BORDER_CLASS } from "@/lib/choice-invalid-context"
 
 export type RadioGroupVariant = "default" | "card"
 const RadioGroupVariantContext = React.createContext<RadioGroupVariant>("default")
 
-/** card はラベルを左、装飾の丸印を右に置いた、行全体を押せる単一選択。 */
+/**
+ * card はラベルを左、装飾の丸印を右に置いた、行全体を押せる単一選択。
+ *
+ * `invalid`（または `aria-invalid`。`FormControl` で包むと自動で付く）のとき、グループに `aria-invalid` を付け、
+ * 未選択の選択肢の枠を `--Border-Caution` にする。子への伝達は context で、子に `aria-invalid` は付けない
+ * （読み上げに出るのはグループ 1 か所だけ）。エラー文は呼び出し側がグループの外に置く。
+ * フォーカス中は枠を赤くせず、フォーカスの輪郭を優先する。
+ */
 function RadioGroup({
   className,
   variant = "default",
+  invalid,
+  "aria-invalid": ariaInvalid,
   ...props
-}: React.ComponentProps<typeof RadioGroupPrimitive.Root> & { variant?: RadioGroupVariant }) {
+}: React.ComponentProps<typeof RadioGroupPrimitive.Root> & {
+  variant?: RadioGroupVariant
+  /** グループ全体がエラー。未選択の選択肢の枠を赤くし、グループに aria-invalid を付ける。 */
+  invalid?: boolean
+}) {
+  const isInvalid = invalid ?? (ariaInvalid === true || ariaInvalid === "true")
   return (
     <RadioGroupVariantContext.Provider value={variant}>
-      <RadioGroupPrimitive.Root data-slot="radio-group" data-variant={variant} className={cn("grid", variant === "card" ? "gap-2" : "gap-3", className)} {...props} />
+      <ChoiceInvalidContext.Provider value={isInvalid}>
+        <RadioGroupPrimitive.Root
+          data-slot="radio-group"
+          data-variant={variant}
+          aria-invalid={isInvalid || undefined}
+          className={cn("grid", variant === "card" ? "gap-2" : "gap-3", className)}
+          {...props}
+        />
+      </ChoiceInvalidContext.Provider>
     </RadioGroupVariantContext.Provider>
   )
 }
@@ -46,6 +69,7 @@ function RadioGroupItem({
   const generatedId = React.useId()
   const itemId = id ?? generatedId
   const variant = React.useContext(RadioGroupVariantContext)
+  const invalid = React.useContext(ChoiceInvalidContext)
 
   // 既存の丸だけの用法は card 親でも維持する。card 行には children のラベルを渡す。
   if (variant === "card" && children != null) {
@@ -55,6 +79,7 @@ function RadioGroupItem({
       <RadioGroupPrimitive.Item
         id={itemId}
         data-slot="radio-group-card"
+        data-invalid={invalid || undefined}
         {...props}
         aria-labelledby={props["aria-labelledby"] ?? (props["aria-label"] == null ? labelId : undefined)}
         aria-describedby={props["aria-describedby"] ?? descriptionId}
@@ -63,6 +88,7 @@ function RadioGroupItem({
           "cursor-pointer transition-colors duration-[var(--Motion-Duration-Fast)] ease-[var(--Motion-Easing-Standard)] hover:bg-[var(--Surface-Tertiary)]",
           "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
           "data-[state=checked]:border-[var(--Brand-Primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--Surface-Secondary)]",
+          CHOICE_INVALID_BORDER_CLASS,
           className,
         )}
       >
@@ -85,6 +111,7 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       id={itemId}
       data-slot="radio-group-item"
+      data-invalid={invalid || undefined}
       className={cn(
         "relative aspect-square size-5 shrink-0 rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))]",
         "text-[var(--Brand-Primary)] cursor-pointer transition-colors",
@@ -101,6 +128,7 @@ function RadioGroupItem({
         "focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[var(--Border-Control,var(--Border-Medium-Emphasis))]",
         "data-[state=checked]:border-[var(--Brand-Primary)]",
+        CHOICE_INVALID_BORDER_CLASS,
         // ラベル内包時は複数行テキストとの頭揃えのため少し下げる
         (children != null || description != null) && "mt-0.5",
         className
