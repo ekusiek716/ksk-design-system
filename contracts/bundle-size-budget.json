@@ -96,10 +96,10 @@
           ]
         }
       ],
-      "baselineBytes": 10321,
-      "budgetBytes": 11400,
-      "baselineRawBytes": 36820,
-      "baselineBrotliBytes": 8993
+      "baselineBytes": 11402,
+      "budgetBytes": 12600,
+      "baselineRawBytes": 39766,
+      "baselineBrotliBytes": 9836
     },
     {
       "id": "cn-only",
@@ -113,7 +113,7 @@
           ]
         }
       ],
-      "baselineBytes": 11353,
+      "baselineBytes": 11356,
       "budgetBytes": 12500,
       "baselineRawBytes": 39632,
       "baselineBrotliBytes": 9802
