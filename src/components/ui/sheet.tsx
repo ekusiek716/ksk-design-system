@@ -527,13 +527,13 @@ function Sheet({
     [isControlledSnap, setActiveSnapPointProp]
   )
 
-  // #789: 今開いているか（effect で同期。下の説明を参照）。handleOpenChange でも読む。
-  const openRef = React.useRef(actualOpen)
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
       // 閉じる動きの間（Content はまだ残っている）の Esc・背景のクリックで、閉じたシートを
       // もう一度「閉じる」と知らせない（開閉を反転する onOpenChange だと開き直してしまう）。
-      if (!next && !openRef.current) return
+      // その描画の時点の開閉で判断する（effect で同期する ref だと、開いた直後の子の effect からの
+      // close を取りこぼしうる）。
+      if (!next && !actualOpen) return
       // Same logic on close: only reset our internal state if we own it.
       if (!next && !isControlledSnap && snapPoints && snapPoints.length > 0) {
         setInternalSnap(snapPoints[0])
@@ -541,7 +541,7 @@ function Sheet({
       if (!isControlledOpen) setInternalOpen(next)
       onOpenChange?.(next)
     },
-    [onOpenChange, snapPoints, isControlledSnap, isControlledOpen]
+    [onOpenChange, snapPoints, isControlledSnap, isControlledOpen, actualOpen]
   )
 
   const ctx = React.useMemo<SheetSnapContextValue | null>(() => {
@@ -574,6 +574,7 @@ function Sheet({
   // commit 後の effect で同期すれば発火時点には最新の値になっている。
   // Sheet ごと外されたときは配下の SheetContent も外れて contentCountRef が 0 になるため、
   // openRef を戻さなくても閉じた扱いになる。
+  const openRef = React.useRef(actualOpen)
   const contentCountRef = React.useRef(0)
   const restoreFocusRef = React.useRef<HTMLElement | null>(null)
   const openedAtRef = React.useRef<number | null>(null)
