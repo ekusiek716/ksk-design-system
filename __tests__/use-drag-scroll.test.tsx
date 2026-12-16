@@ -77,18 +77,18 @@ function makeOverflowing(el: HTMLElement) {
 }
 
 function Scroller({
-  enabled = true,
+  disabled = false,
   threshold,
   onItemClick,
   onPortalPointerDown,
 }: {
-  enabled?: boolean
+  disabled?: boolean
   threshold?: number
   onItemClick?: () => void
   onPortalPointerDown?: () => void
 }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
-  useDragScroll(node, { enabled, threshold })
+  useDragScroll(node, { disabled, threshold })
   return (
     <div
       data-testid="scroller"
@@ -339,8 +339,8 @@ describe("useDragScroll", () => {
     expect(scroller.scrollLeft).toBe(100)
   })
 
-  it("enabled=false なら何もしない", () => {
-    const { scroller, get } = setup({ enabled: false })
+  it("disabled なら何もしない", () => {
+    const { scroller, get } = setup({ disabled: true })
     down(get("plain"), { x: 200 })
     move({ x: 100 })
     expect(scroller.scrollLeft).toBe(100)
@@ -361,11 +361,11 @@ describe("useDragScroll", () => {
     expect(active.defaultPrevented).toBe(true)
   })
 
-  it("enabled を false にしたら後始末する（リスナーが残らない）", () => {
+  it("disabled にしたら後始末する（リスナーが残らない）", () => {
     const { scroller, get } = setup()
     down(get("plain"), { x: 200 })
     move({ x: 150 })
-    act(() => root.render(<Scroller enabled={false} />))
+    act(() => root.render(<Scroller disabled />))
     move({ x: 50 })
     expect(scroller.scrollLeft).toBe(150)
     expect(scroller.getAttribute("data-dragging")).toBeNull()

@@ -31,8 +31,8 @@ const INTERACTIVE_SELECTOR = [
 ].join(",")
 
 interface UseDragScrollOptions {
-  /** ドラッグ送りを有効にするか。既定 true（呼び出し側が opt-in の prop で切り替える） */
-  enabled?: boolean
+  /** true のとき何もしない（ドラッグ送りを止める）。既定 false（呼び出し側が opt-in の prop で切り替える） */
+  disabled?: boolean
   /** ドラッグとみなす最小の動き（px）。既定 5。これ未満の動きはクリックのまま */
   threshold?: number
 }
@@ -59,10 +59,10 @@ interface UseDragScrollOptions {
  * 横にはみ出していない（スクロールできない）ときは何もしない。
  */
 function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions = {}): void {
-  const { enabled = true, threshold = DRAG_THRESHOLD_PX } = options
+  const { disabled = false, threshold = DRAG_THRESHOLD_PX } = options
 
   React.useEffect(() => {
-    if (!enabled || !node) return
+    if (disabled || !node) return
     const element = node
     const doc = element.ownerDocument
     const view = doc.defaultView
@@ -167,7 +167,7 @@ function useDragScroll(node: HTMLElement | null, options: UseDragScrollOptions =
       endDrag()
       element.removeAttribute("data-dragging")
     }
-  }, [node, enabled, threshold])
+  }, [node, disabled, threshold])
 }
 
 export { useDragScroll, DRAG_THRESHOLD_PX }

@@ -552,7 +552,7 @@ function DataTableScrollFrame({
 }: React.ComponentProps<"div"> & { frameClassName?: string; dragScroll?: boolean }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
   const composedRef = useComposedRef<HTMLDivElement>(setNode, ref)
-  useDragScroll(node, { enabled: dragScroll })
+  useDragScroll(node, { disabled: !dragScroll })
   // 固定列（sticky）がある側は、固定列の影ですでに示しているので、端の影は出さない。
   const edges = useScrollEdges(node, detectStickySides)
   const showLeft = edges.left
