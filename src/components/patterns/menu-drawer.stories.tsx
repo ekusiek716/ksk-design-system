@@ -99,3 +99,20 @@ export const NoBanner: Story = {
     )
   },
 }
+
+/**
+ * メニューのボタンが消える幅（ここでは md = 768px）以上になったら自動で閉じる。
+ * ボタンは `md:hidden`。開いたままウィンドウを広げる（端末を横向きにする）と閉じる。
+ */
+export const CloseAboveMd: Story = {
+  render: () => {
+    const [open, setOpen] = React.useState(false)
+    return (
+      <div className="p-4">
+        <Button className="md:hidden" onClick={() => setOpen(true)}>メニューを開く</Button>
+        <p className="typo-body-sm text-[var(--Text-Medium-Emphasis)]">768px 未満で「メニューを開く」が出ます。開いたまま 768px 以上に広げると閉じます。</p>
+        <MenuDrawer open={open} onClose={() => setOpen(false)} sections={SECTIONS} closeAbove="md" />
+      </div>
+    )
+  },
+}
