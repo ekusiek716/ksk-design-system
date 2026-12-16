@@ -1081,7 +1081,7 @@
         "inline-warning"
       ],
       "accessibility": [
-        "role=\"alert\" 自動付与"
+        "読み上げの強さは variant から決める（Banner の live と同じ語彙）。error / warning / inline-caution / inline-warning は role=\"alert\"（割り込む）、success / info / inline-info は role=\"status\"（割り込まない）。`live=\"assertive\" | \"polite\" | \"off\"` で上書きでき、prop ベース・composable・inline のどの書き方でも同じように効く。role を明示した場合はそちらが優先"
       ],
       "rules": [
         "bordered は白背景+カラー枠線",
@@ -1696,6 +1696,7 @@
         "touch device では selected 切替時の color transition を走らせない",
         "Android tap highlight は DS 側で抑制するため consumer CSS で上書きしない",
         "removable の削除ボタンは横44px + 縦44px hit areaを確保する",
+        "removable の × で消した Chip にフォーカスがあったとき、消えた後にフォーカスが body へ落ちないよう、同じ Chip が残るならその本体 → 次の Chip → 前の Chip → `removeFocusFallback`（入力欄の ref・要素を返す関数）へ自動で移す。無効の Chip は飛ばす。onRemove の中で自分でフォーカスを移した場合と、× にフォーカスが無い場合は何もしない。同じ並びの Chip は親要素の中（`<li>` で 1 個ずつ包むなら 1 段上）から探すので、並べる親は他の Chip と分ける",
         "selectedAppearance（issue #858）で選択中の見た目を選ぶ。\"primary\"（既定）は Brand 色の塗り + 白文字（Button default と同じ面）、\"subtle\" は Button variant=\"secondary-switch\" と同じ淡い面 + ブランド文字 + 枠（native は Button secondary と同じ）。画面に primary ボタンがある絞り込み・トグルは subtle にする（contracts/composition.json の ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。サイズ・色の選択タイルなど主な操作に近い選択は primary のまま。className の ! 付き上書きで選択中の色を戻さない",
         "選択中の塗りを subtle にしても aria-pressed / aria-checked の意味論は変わらない（選択状態は見た目ではなく selected で表す）"
       ],

@@ -5,7 +5,7 @@
 // ─── UI Components ───
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./components/ui/accordion"
 export { Alert, AlertTitle, AlertDescription } from "./components/ui/alert"
-export type { AlertVariant } from "./components/ui/alert"
+export type { AlertVariant, AlertLive } from "./components/ui/alert"
 export {
   AlertDialog,
   AlertDialogTrigger,
@@ -237,7 +237,7 @@ export { ChipFilterBar } from "./components/patterns/chip-filter-bar"
 export type { ChipFilterBarProps } from "./components/patterns/chip-filter-bar"
 export { Banner, bannerVariants } from "./components/patterns/banner"
 export { Chip, chipVariants } from "./components/patterns/chip"
-export type { ChipProps, ChipSelectedAppearance } from "./components/patterns/chip"
+export type { ChipProps, ChipSelectedAppearance, ChipRemoveFocusFallback } from "./components/patterns/chip"
 export { EmptyState } from "./components/patterns/empty-state"
 export { AddTile } from "./components/patterns/add-tile"
 export type { AddTileProps, AddTileSize } from "./components/patterns/add-tile"

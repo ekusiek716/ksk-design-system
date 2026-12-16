@@ -18,6 +18,10 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
         "hover:data-[state=unchecked]:bg-[var(--Surface-Switch-Off-Hover,var(--Object-Disable))]",
         "hover:data-[state=checked]:bg-[var(--Hover-Primary-Button)]",
         "disabled:hover:data-[state=unchecked]:bg-[var(--Surface-Switch-Off,var(--Surface-Quaternary))] disabled:hover:data-[state=checked]:bg-[var(--Brand-Primary)]",
+        // forced-colors（Windows ハイコントラスト）では背景色が Canvas に置き換わり、オンの Brand 面もつまみの
+        // 白も消えて、オンとオフが同じ見た目になる。オンの溝だけ OS の選択色（Highlight）で塗り、
+        // つまみの色（下）と組み合わせて見分ける。hover / disabled の背景指定にも負けないよう同じ組み合わせを重ねる。
+        "forced-colors:data-[state=checked]:bg-[Highlight] forced-colors:hover:data-[state=checked]:bg-[Highlight] forced-colors:disabled:hover:data-[state=checked]:bg-[Highlight]",
         className
       )}
       {...props}
@@ -26,7 +30,9 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
         data-slot="switch-thumb"
         className={cn(
           "pointer-events-none block size-5 rounded-full bg-[var(--Surface-Primary)] shadow-[var(--shadow-lg)] ring-0 transition-transform",
-          "data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"
+          "data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0",
+          // forced-colors: つまみは溝（Canvas / Highlight）と同化しない色にする。オフは文字色（枠と同じ）、オンは HighlightText
+          "forced-colors:bg-[CanvasText] forced-colors:data-[state=checked]:bg-[HighlightText]"
         )}
       />
     </SwitchPrimitive.Root>

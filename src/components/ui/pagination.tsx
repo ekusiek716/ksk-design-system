@@ -82,6 +82,10 @@ function PaginationLink({
     // はみ出していた（5 桁で中身 44px）。min-w-fit で中身が枠より広いときだけ横に伸ばす。
     // 1〜2 桁は 40px のまま。4 桁はフォント次第で約 41px に広がる（CI の ubuntu で実測。以前ははみ出していた）。
     size === "icon" && "min-w-fit",
+    // forced-colors（Windows ハイコントラスト）では背景色が Canvas に置き換わり、現在のページの塗り（Brand）が
+    // 消えて他のページ番号と同じ見た目になる。現在のページだけ OS の選択色（Highlight）で反転させる。
+    // hover の背景指定に負けないよう hover も重ねる。通常表示には当たらない。
+    isActive && "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:hover:bg-[Highlight] forced-colors:hover:text-[HighlightText]",
     className
   )
 
