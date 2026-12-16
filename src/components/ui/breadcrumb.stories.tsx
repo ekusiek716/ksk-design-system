@@ -65,7 +65,7 @@ export const WithEllipsis: Story = {
  * BreadcrumbLink が子へ渡すので、見た目は通常の BreadcrumbLink と同じ。
  */
 export const AsChildRouterLink: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <Breadcrumb>
       <BreadcrumbList>

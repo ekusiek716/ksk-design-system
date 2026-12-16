@@ -133,7 +133,7 @@ export const SelectedSubtle: Story = {
 }
 
 export const Removable: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="flex gap-2">
       <Chip removable onRemove={() => alert("削除: React")}>React</Chip>

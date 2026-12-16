@@ -112,7 +112,7 @@ export const Bar: Story = {
 
 /** onDismiss（issue #735）: 右端の閉じるボタン。読み上げ名は dismissLabel（既定は KskLabels の close）。 */
 export const Dismissible: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   args: { onDismiss: fn() },
   render: (args) => (
     <div className="flex w-full max-w-md flex-col gap-3">

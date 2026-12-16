@@ -31,7 +31,7 @@ export const Settings: Story = { name: "代表例 / 設定を保存する", rend
     {message && <Alert variant="success" title="通知設定を保存しました" />}
     <div className="flex gap-3"><Button disabled={status !== "normal" || enabled === saved} onClick={() => { setSaved(enabled); setMessage(true) }}>保存する</Button><Button variant="secondary" onClick={() => { setEnabled(saved); setMessage(false) }}>変更を戻す</Button></div>
   </div>
-}, tags: ["interaction"], play: async ({ canvasElement }) => {
+}, tags: ["interaction-demo"], play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const save = canvas.getByRole("button", { name: "保存する" })
   await expect(save).toBeDisabled()
@@ -61,7 +61,7 @@ export const Search: Story = { name: "代表例 / 検索と絞り込み", render
   return <div className="flex max-w-xl flex-col gap-6"><StateControl value={status} onChange={setStatus} /><SearchBar aria-label="予定を検索" value={query} onChange={(event) => setQuery(event.target.value)} /><PillToggle value={filter} onChange={setFilter} options={[{ value: "all", label: "すべて" }, { value: "work", label: "仕事" }, { value: "home", label: "家庭" }]} />
     {status === "loading" ? <div role="status"><Spinner />予定を読み込んでいます</div> : status === "error" ? <ErrorState action={<Button onClick={() => setStatus("normal")}>再試行する</Button>} /> : items.length ? <SettingsSection title={`${items.length}件の予定`}>{items.map((item) => <SettingsListRow key={item.title} title={item.title} />)}</SettingsSection> : <EmptyState title="一致する予定がありません" description="別の言葉で検索するか、条件をリセットしてください。" actionLabel="条件をリセットする" onAction={() => { setQuery(""); setFilter("all") }} />}
   </div>
-}, tags: ["interaction"], play: async ({ canvasElement }) => {
+}, tags: ["interaction-demo"], play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const search = canvas.getByRole("searchbox", { name: "予定を検索" })
   await userEvent.type(search, "該当しない予定")
@@ -91,7 +91,7 @@ export const Form: Story = { name: "代表例 / 入力して送信する", rende
     {status === "error" && <Alert variant="error" title="送信できませんでした" description="入力内容は保持しています。通信状態を通常に戻して再送信してください。" />}
     {sent && <Alert variant="success" title="プロフィールを保存しました" />}
     <Button type="submit" disabled={status !== "normal"}>送信する</Button></form></div>
-}, tags: ["interaction"], play: async ({ canvasElement }) => {
+}, tags: ["interaction-demo"], play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const submit = canvas.getByRole("button", { name: "送信する" })
   const input = canvas.getByRole("textbox", { name: /表示名/ })

@@ -50,6 +50,13 @@ describe("validateSection", () => {
     expect(errors.join("\n")).toContain("実在する日付")
   })
 
+  it("stories 区分（story の無い部品）も target と rule が要り、期限を見る", () => {
+    const entry = { target: "@/components/ui/error-boundary", rule: "no-story", ...valid }
+    expect(validateSection("stories", [entry], "2026-10-13")).toEqual([])
+    expect(validateSection("stories", [{ ...entry, rule: "" }], "2026-10-13").join("\n")).toContain("rule がありません")
+    expect(validateSection("stories", [{ ...entry, reviewBy: "2026-10-12" }], "2026-10-13").join("\n")).toContain("を過ぎています")
+  })
+
   it("同じ対象の重複登録を落とす", () => {
     const entry = { target: "a#B", rule: "color-contrast", ...valid }
     expect(validateSection("a11y", [entry, entry], "2026-10-13").join("\n")).toContain("重複")

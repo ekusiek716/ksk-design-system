@@ -147,7 +147,7 @@ export const WithBuildPageItems: Story = {
  * だけのスタブで代用している。
  */
 export const AsChildRouterLink: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <Pagination>
       <PaginationContent>

@@ -156,7 +156,7 @@ export const RightSheet: Story = {
  * max-w クラスで固定し、bottom では size が無視されることも確認する。
  */
 export const Sizes: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="flex flex-wrap gap-3">
       {(["sm", "md", "lg"] as const).map((size) => (
