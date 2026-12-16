@@ -23,7 +23,7 @@ type Story = StoryObj<typeof CodeInput>
  * `autocomplete="one-time-code"` なので iOS / Android の SMS コード自動入力がそのまま入る。
  */
 export const Otp: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [code, setCode] = React.useState("")
     const [done, setDone] = React.useState("")

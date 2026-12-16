@@ -143,7 +143,7 @@ export const OnSameColorGround: Story = {
  * button の入れ子にもならない）。`<Button unstyled>` に枠・角丸・影を被せて自作しない。
  */
 export const Pressable: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [opened, setOpened] = React.useState(0)
     const [menu, setMenu] = React.useState(0)
@@ -204,7 +204,7 @@ export const Elevation: Story = {
  * selected（issue #677）: 押せる Card の選択中。押せる面に aria-pressed が付き、枠が 2px 相当に太くなる。
  */
 export const Selectable: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [selected, setSelected] = React.useState("A")
     return (

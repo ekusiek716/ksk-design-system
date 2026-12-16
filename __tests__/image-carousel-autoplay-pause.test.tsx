@@ -19,12 +19,10 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ImageCarousel } from "../src/components/patterns/commerce/image-carousel"
 import { ContentCarousel } from "../src/components/patterns/content-carousel"
-
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+import { fixTime, mount as mountRoot, stubDisplayPreferences, stubIntersectionObserver, type Mounted } from "./helpers"
 
 const images = [
   { src: "/one.jpg", alt: "1", href: "/one" },
@@ -32,49 +30,23 @@ const images = [
 ]
 
 let container: HTMLDivElement
-let root: Root
+let view: Mounted
 
+// 偽のタイマー・偽の IntersectionObserver・部品の後始末は ./helpers が afterEach で戻す。
 beforeEach(() => {
-  vi.useFakeTimers()
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
-  container = document.createElement("div")
-  document.body.appendChild(container)
-  root = createRoot(container)
-})
-
-afterEach(() => {
-  act(() => root.unmount())
-  container.remove()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
+  fixTime()
+  stubIntersectionObserver()
+  view = mountRoot()
+  container = view.host
 })
 
 function mount(props: Partial<React.ComponentProps<typeof ImageCarousel>> = {}) {
-  act(() => root.render(<ImageCarousel images={images} autoPlay={1000} {...props} />))
+  view.render(<ImageCarousel images={images} autoPlay={1000} {...props} />)
   const carousel = container.querySelector<HTMLElement>('[data-slot="image-carousel"]')!
   const viewport = carousel.querySelector<HTMLDivElement>('[role="region"]')!
   const scrollTo = vi.fn()
   viewport.scrollTo = scrollTo
   return { carousel, viewport, scrollTo }
-}
-
-function stubReducedMotion(matches: boolean) {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches,
-    media: query,
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }))
 }
 
 describe("ImageCarousel の自動送りの停止", () => {
@@ -135,7 +107,7 @@ describe("ImageCarousel の自動送りの停止", () => {
   })
 
   it("reduced motion では自動で送らない", () => {
-    stubReducedMotion(true)
+    stubDisplayPreferences({ reducedMotion: true })
     const { scrollTo } = mount()
     act(() => vi.advanceTimersByTime(3000))
     expect(scrollTo).not.toHaveBeenCalled()
@@ -165,13 +137,11 @@ describe("ImageCarousel の自動送りの停止", () => {
 
 describe("ContentCarousel: フォーカスが中に残ったままマウスが離れても、再開しない", () => {
   it("スライドにフォーカス → マウスが通り抜けても送らない", () => {
-    act(() =>
-      root.render(
-        <ContentCarousel
-          slides={[<article key="a">A</article>, <article key="b">B</article>]}
-          autoPlay={1000}
-        />,
-      ),
+    view.render(
+      <ContentCarousel
+        slides={[<article key="a">A</article>, <article key="b">B</article>]}
+        autoPlay={1000}
+      />,
     )
     const carousel = container.querySelector<HTMLElement>('[data-slot="content-carousel"]')!
     const viewport = carousel.firstElementChild as HTMLDivElement

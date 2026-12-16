@@ -473,7 +473,7 @@ export const OpensAndIsImmediatelyInteractive: Story = {
  * 実幅は viewport に依存するため、play は適用された max-w クラスで固定する。
  */
 export const Sizes: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="flex flex-wrap gap-3">
       {(["sm", "md", "lg", "xl"] as const).map((size) => (

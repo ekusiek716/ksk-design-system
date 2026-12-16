@@ -312,7 +312,7 @@ export const BottomCenter: Story = {
  * assertive で割り込む。見た目のカード・入れ物には読み上げのロールを付けない（二重読み防止）。
  */
 export const AnnouncesViaLiveRegion: Story = {
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo", "!autodocs"],
   render: () => (
     <div className="p-6">
       <Toaster />

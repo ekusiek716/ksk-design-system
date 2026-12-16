@@ -19,7 +19,7 @@ export default meta
 type Story = StoryObj<typeof AddTile>
 
 export const Default: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   play: async ({ canvas, args }) => {
     const button = canvas.getByRole("button", { name: "タスクを追加" })
     await userEvent.click(button)

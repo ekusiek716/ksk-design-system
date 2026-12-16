@@ -19,8 +19,7 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent } from "@testing-library/dom"
 
 import {
@@ -30,44 +29,20 @@ import {
   createDataTableSelectColumn,
   type DataTableColumn,
 } from "../src/components/patterns/admin/data-table"
+import { mount, stubDomApis, type Mounted } from "./helpers"
 
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
-}
-
-if (typeof globalThis.ResizeObserver === "undefined") {
-  globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver
-}
-if (!Element.prototype.hasPointerCapture) {
-  Element.prototype.hasPointerCapture = () => false
-  Element.prototype.releasePointerCapture = () => {}
-  Element.prototype.setPointerCapture = () => {}
-}
-if (!Element.prototype.scrollIntoView) {
-  Element.prototype.scrollIntoView = () => {}
-}
-
+let view: Mounted
 let container: HTMLDivElement
-let root: Root
 
+// jsdom に無い ResizeObserver / scrollIntoView / pointer capture の偽物と、部品の後始末は ./helpers が戻す。
 beforeEach(() => {
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  container = document.createElement("div")
-  document.body.appendChild(container)
-  root = createRoot(container)
-})
-
-afterEach(() => {
-  act(() => root.unmount())
-  container.remove()
+  stubDomApis()
+  view = mount()
+  container = view.host
 })
 
 function render(ui: React.ReactElement) {
-  act(() => root.render(ui))
+  view.render(ui)
 }
 
 /** keydown を送り、既定動作が取り消されなかったら true を返す。 */

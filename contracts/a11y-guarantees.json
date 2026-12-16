@@ -16,7 +16,7 @@
     "interaction": {
       "label": "Storybook の play 関数",
       "runner": "npm run test:interaction（vitest.storybook.config.ts）",
-      "files": "src/**/*.stories.tsx の tags に \"interaction\" を持つストーリー",
+      "files": "src/**/*.stories.tsx の tags に \"interaction\"（見本としても見せる story は \"interaction-demo\"）を持つストーリー",
       "ref": "file + story（export 名）"
     },
     "axe": {

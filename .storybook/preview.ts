@@ -1,8 +1,16 @@
 import * as React from "react"
 import { ComponentDocsPage } from "./docs-page"
 import type { Preview } from "@storybook/react-vite"
+import { configure } from "storybook/test"
 import "../src/index.css"
 import "./preview.css"
+
+// play 関数の `findBy*` / `waitFor` / `waitForElementToBeRemoved` が待つ上限（既定は 1000ms）。
+// CI の WebKit では、閉じる動き（Dialog / Sheet の退場アニメーション）の完了待ちが 1 秒を
+// 超えて落ちることがあり、個別に `{ timeout: 5000 }` を付けて凌いでいた。全体で 5 秒にして、
+// 新しい play 関数が同じ型で落ちないようにする。個別の指定は引き続き優先される。
+// 待ちを伸ばすだけで、条件が満たされなければ従来どおり失敗する（成功までの時間は変わらない）。
+configure({ asyncUtilTimeout: 5000 })
 
 // テーマごとの --Primitive-Brand-* 変数定義
 const THEMES: Record<string, Record<string, string>> = {

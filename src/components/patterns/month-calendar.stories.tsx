@@ -112,7 +112,7 @@ function MobileAgendaDemo(args: React.ComponentProps<typeof MonthCalendar>) {
 }
 
 export const MobileWeekWithAgenda: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: (args) => <MobileAgendaDemo {...args} />,
   play: async ({ canvasElement, args }) => {
     // week は 1 行（10/16 を含む週）だけ
@@ -146,7 +146,7 @@ const CATEGORY_EVENTS: MonthCalendarEvent[] = [
 ]
 
 export const CategoryAccent: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   args: { events: CATEGORY_EVENTS },
   play: async ({ canvasElement }) => {
     const dots = canvasElement.querySelectorAll<HTMLElement>('[data-slot="month-calendar-event-dot"]')
@@ -250,7 +250,7 @@ export const HeaderLiveOff: StoryObj<typeof MonthCalendarHeader> = {
  * 見出しの外で並びを自作しない。
  */
 export const HeaderWithTrailing: StoryObj<typeof MonthCalendarHeader> = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [month, setMonth] = React.useState(new Date(2026, 9, 1))
     return (
