@@ -311,6 +311,28 @@ for FILE in $FILES; do
     WARNINGS=$((WARNINGS + 1))
   fi
 
+  # W15. 押下で縮める scale の直書き（contracts/rules.json P056）
+  # → 共通クラス ksk-press-strong / -medium / -weak（src/styles/press.css）を使う。
+  #   拡大（active:scale-110 のように 1 を超える値）は対象外。独自の縮み率が要る行は
+  #   行内か直前行に ksk-press-exception を書く。
+  #   利用側の lint（rules.json の P056）は warning だが、DS 自身は ERROR で止める
+  #   （共通クラスへ寄せ切るのがこの規則の目的で、DS 内に直書きを残さないため）。
+  PRESS_TARGET=$(grep -nE '((^|[^[:alnum:]_])active:|:active\]:)scale-([xy]-)?(\[0?\.[0-9]+\]|[0-9]{1,2}($|[^0-9]))' "$FILE" 2>/dev/null || true)
+  MATCHES=""
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    LN=$(echo "$line" | cut -d: -f1)
+    PREV=$(sed -n "$((LN > 1 ? LN - 1 : 1))p" "$FILE" 2>/dev/null)
+    echo "$PREV" | grep -q 'ksk-press-exception' && continue
+    MATCHES="${MATCHES}${line}\n"
+  done < <(printf "%s\n" "$PRESS_TARGET" | grep -Ev "ksk-press-exception|$COMMENT_LINE" | grep -Ev "^[0-9]+:[[:space:]]*\*" || true)
+  MATCHES=$(printf "%b" "$MATCHES" | sed '/^[[:space:]]*$/d')
+  if [ -n "$MATCHES" ]; then
+    echo -e "${RED}❌ $FILE: 押下の scale 直書き → ksk-press-strong / -medium / -weak を使う（独自値が要る行は ksk-press-exception コメントで除外）${NC}"
+    echo "$MATCHES" | head -3
+    ERRORS=$((ERRORS + 1))
+  fi
+
   # W9. <div onClick> / <span onClick>（アクセシビリティ）
   MATCHES=$(grep -nE '<(div|span).*onClick' "$FILE" 2>/dev/null \
     | grep -Ev "$COMMENT_LINE" || true)

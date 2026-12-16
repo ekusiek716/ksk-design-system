@@ -156,7 +156,7 @@ function DropdownFilter<K extends string = string>({
             ref={listRef}
             role="listbox"
             aria-label={label}
-            className="fixed z-[var(--Z-Popover)] bg-[var(--Surface-Primary)] border border-[var(--Border-Low-Emphasis)] rounded-2xl shadow-[var(--shadow-lg)] py-1 max-h-[60vh] overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-[var(--Motion-Duration-Fast)]"
+            className="fixed z-[var(--Z-Popover)] origin-top-left bg-[var(--Surface-Primary)] border border-[var(--Border-Low-Emphasis)] rounded-2xl shadow-[var(--shadow-lg)] py-1 max-h-[60vh] overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-[var(--Motion-Duration-Fast)]"
             style={{ top: pos.top, left: Math.min(pos.left, (typeof window !== "undefined" ? window.innerWidth : 375) - 200), width: 200 }}
           >
             {!hideAll && (

@@ -104,6 +104,8 @@ function SelectContent({ className, children, position = "popper", ...props }: R
           "relative z-[var(--Z-Popover)] min-w-[8rem] overflow-hidden rounded-lg border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] text-[var(--Text-High-Emphasis)] shadow-[var(--shadow-lg)]",
           "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
+          // 押した所（トリガー）から開く。Radix が popper のときだけ渡す起点の変数（item-aligned では未定義 = 中心のまま）
+          position === "popper" && "origin-(--radix-select-content-transform-origin)",
           position === "popper" && "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           // 画面内に使える幅まで。長い選択肢があると一覧が 1 行の長さまで伸び、
           // 幅 390px の画面で 641px になって右へはみ出していた（収まる一覧には効かない）。
