@@ -644,12 +644,12 @@
       "severity": "warning",
       "category": "token",
       "appliesTo": ["tailwind"],
-      "pattern": "(?:\\bactive:|:active\\]:)scale-(?:\\[0?\\.[0-9]+\\]|[0-9]{1,2}\\b)",
+      "pattern": "(?:\\bactive:|:active\\]:)scale-(?:[xy]-)?(?:\\[0?\\.[0-9]+\\]|[0-9]{1,2}\\b)",
       "excludePaths": [".stories."],
       "excludeLines": ["ksk-press-exception"],
       "message": "押下で縮める scale（active:scale-95・active:scale-[0.98] 等）の直書き禁止（縮み率・時間・曲線が部品ごとにバラバラになる）",
-      "fix": "共通クラス ksk-press-strong（アイコンだけ・小さな丸ボタン 0.94）/ ksk-press-medium（ボタン・チップ・タイル 0.97）/ ksk-press-weak（カード・バナーなど大きい面 0.98）を className に付ける。Tailwind の transition-colors / transition-all は併記しない（共通クラスの transition を上書きして scale が即時になる）",
-      "note": "共通クラスは押した瞬間（--Motion-Duration-Press 100ms）に沈み、離すと --Motion-Duration-Fast で戻る。動きを減らす設定では縮まない（--Motion-Press-Scale-* が 1）。拡大する効果（active:scale-110 等 1 を超える値）は対象外。やむを得ず独自の縮み率が要る行は、行内か直前行に ksk-press-exception を書いて除外する"
+      "fix": "共通クラス ksk-press-strong（アイコンだけ・小さな丸ボタン 0.94）/ ksk-press-medium（ボタン・チップ・タイル 0.97）/ ksk-press-weak（カード・バナーなど大きい面 0.98）を className に付ける。Tailwind の transition-* は併記しない（transition-colors は scale が即時になり、transition-all / duration-* は沈む 100ms・Press の曲線が既定値に変わる）",
+      "note": "共通クラスは押した瞬間（--Motion-Duration-Press 100ms）に沈み、離すと --Motion-Duration-Fast で戻る。動きを減らす設定では縮まない（--Motion-Press-Scale-* が 1）。拡大する効果（active:scale-110 等 1 を超える値）は対象外。やむを得ず独自の縮み率が要る行は、同じ行に ksk-press-exception を書いて除外する（DS 内部の lint-scratch は直前行のコメントでも除外できる）"
     }
   ],
   "aiPatterns": {
@@ -812,17 +812,19 @@
       "allowed": [
         { "token": "var(--Motion-Duration-Fast)",         "value": "150ms", "use": "マイクロ（fade / scale / 色変化）" },
         { "token": "var(--Motion-Duration-Base)",         "value": "200ms", "use": "標準。入場・退場・レイアウト変化" },
-        { "token": "var(--Motion-Duration-Slow)",         "value": "300ms", "use": "大きい要素・押下バウンス・画像" },
+        { "token": "var(--Motion-Duration-Slow)",         "value": "300ms", "use": "大きい要素・画像（押下には使わない）" },
         { "token": "var(--Motion-Duration-Slower)",       "value": "500ms", "use": "進捗の追従" },
         { "token": "var(--Motion-Duration-Sheet-Enter)",  "value": "320ms", "use": "Sheet の表示・スナップ" },
         { "token": "var(--Motion-Duration-Sheet-Settle)", "value": "280ms", "use": "Sheet のドラッグ解放後の吸着・閉じ" },
         { "token": "var(--Motion-Duration-Ring)",         "value": "400ms", "use": "ProgressRing のリング描画" },
         { "token": "var(--Motion-Duration-Press)",        "value": "100ms", "use": "押下で沈む側（共通クラス ksk-press-*）。戻る側は Fast" },
+        { "token": "var(--Motion-Press-Scale-{Strong,Medium,Weak})", "value": "0.94 / 0.97 / 0.98", "use": "押下の縮み率（共通クラス ksk-press-strong / -medium / -weak）。動きを減らす設定では 1" },
         { "token": "var(--Motion-Easing-Standard)",   "value": "cubic-bezier(0, 0, 0.58, 1)",      "use": "既定。CSS の ease-out キーワードと同一曲線" },
         { "token": "var(--Motion-Easing-Emphasized)", "value": "cubic-bezier(0.32, 0.72, 0, 1)",   "use": "Sheet / Dialog（iOS 風スプリング）" },
         { "token": "var(--Motion-Easing-Accelerate)", "value": "cubic-bezier(0.42, 0, 1, 1)",      "use": "加速（CSS の ease-in）。落下する紙吹雪" },
         { "token": "var(--Motion-Easing-Decelerate)", "value": "cubic-bezier(0.16, 1, 0.3, 1)",    "use": "強い減速（celebration）" },
-        { "token": "var(--Motion-Easing-Bounce)",     "value": "cubic-bezier(0.34, 1.56, 0.64, 1)","use": "行き過ぎて戻る（Button 押下）" }
+        { "token": "var(--Motion-Easing-Bounce)",     "value": "cubic-bezier(0.34, 1.56, 0.64, 1)","use": "行き過ぎて戻る。祝福の演出など触感を意図した箇所限定（押下には使わない）" },
+        { "token": "var(--Motion-Easing-Press)",      "value": "cubic-bezier(0.25, 1, 0.5, 1)",    "use": "押下専用（共通クラス ksk-press-* 経由）。先頭で一気に動く強い ease-out" }
       ],
       "deprecatedAliases": [
         { "token": "var(--Motion-Easing-Snappy)", "resolvesTo": "var(--Motion-Easing-Standard)" },

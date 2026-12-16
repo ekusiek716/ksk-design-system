@@ -7,7 +7,7 @@
    glass 系ボタンだけ Slow（300ms）＋Bounce で、押した瞬間に反応せず戻りで行き過ぎていた。
 
    クラス（押したものの大きさで選ぶ。値の正本は motion.css の --Motion-Press-*）:
-     ksk-press-strong   アイコンだけ・小さな丸ボタン・タブ（約 40px 以下）   0.94
+     ksk-press-strong   アイコンだけ・小さな丸ボタン（約 48px 以下）           0.94
      ksk-press-medium   ボタン・チップ・タイル・番号入力など。操作子の既定   0.97
      ksk-press-weak     カード・バナー・統計カードなど大きい押せる面         0.98
 
@@ -28,8 +28,9 @@
    レイヤ:
      `@layer components`（Tailwind の `utilities` より下）。consumer が className に渡す
      `active:scale-*` や `transition-*` は常にこちらに勝つ。
-     `transition-property` を持つので、同じ要素に Tailwind の `transition-colors` /
-     `transition-all` を重ねると property が上書きされ、scale が即時になる。付けないこと。
+     `transition-property` と時間・曲線を持つので、同じ要素に Tailwind の `transition-*` を重ねると
+     上書きされる。`transition-colors` / `transition-[…]` は property が置き換わって scale が即時に
+     なり、`transition-all` や `duration-*` は沈む 100ms・Press の曲線が Tailwind の既定値に変わる。付けないこと。
 
    Tailwind を使わない consumer は、このファイルを読み込めば素の CSS でも使える
    （preset-core.css が import 済み）。単体で読むときは motion.css も一緒に読み込む。

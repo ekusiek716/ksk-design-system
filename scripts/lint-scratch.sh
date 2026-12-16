@@ -315,7 +315,9 @@ for FILE in $FILES; do
   # → 共通クラス ksk-press-strong / -medium / -weak（src/styles/press.css）を使う。
   #   拡大（active:scale-110 のように 1 を超える値）は対象外。独自の縮み率が要る行は
   #   行内か直前行に ksk-press-exception を書く。
-  PRESS_TARGET=$(grep -nE '((^|[^[:alnum:]_])active:|:active\]:)scale-(\[0?\.[0-9]+\]|[0-9]{1,2}($|[^0-9]))' "$FILE" 2>/dev/null || true)
+  #   利用側の lint（rules.json の P056）は warning だが、DS 自身は ERROR で止める
+  #   （共通クラスへ寄せ切るのがこの規則の目的で、DS 内に直書きを残さないため）。
+  PRESS_TARGET=$(grep -nE '((^|[^[:alnum:]_])active:|:active\]:)scale-([xy]-)?(\[0?\.[0-9]+\]|[0-9]{1,2}($|[^0-9]))' "$FILE" 2>/dev/null || true)
   MATCHES=""
   while IFS= read -r line; do
     [ -z "$line" ] && continue

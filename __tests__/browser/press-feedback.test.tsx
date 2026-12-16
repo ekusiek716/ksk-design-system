@@ -148,6 +148,15 @@ describe("押した瞬間に沈み、離すと戻る", () => {
     await wait(250)
     expect(scaleOf(btn)).toBe(1)
   })
+
+  it("aria-disabled（loading 中など）も沈まない。disabled と違って押下自体は届くので CSS の :not([aria-disabled]) で止めている", async () => {
+    const c = mount(<Button aria-disabled="true">保存</Button>)
+    const btn = c.querySelector("button")!
+    await press(btn)
+    await wait(250)
+    expect(btn.matches(":active"), "押下は届いている（:active になる）").toBe(true)
+    expect(scaleOf(btn)).toBe(1)
+  })
 })
 
 describe("Card は押せる面だけが押下の対象", () => {
@@ -187,10 +196,11 @@ describe("動きを減らす設定", () => {
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
     const c = mount(<Button>保存</Button>)
     const btn = c.querySelector("button")!
+    const rest = getComputedStyle(btn).backgroundColor
     await press(btn)
     await wait(100)
     expect(scaleOf(btn)).toBe(1)
-    // 押下の色（Active-Primary-Button）は付く
-    expect(getComputedStyle(btn).backgroundColor).not.toBe("rgba(0, 0, 0, 0)")
+    // 押下の色（Active-Primary-Button）は付く = 色の変化だけ残る
+    expect(getComputedStyle(btn).backgroundColor).not.toBe(rest)
   })
 })

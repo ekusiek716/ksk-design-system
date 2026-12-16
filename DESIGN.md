@@ -55,7 +55,7 @@ elevation:                                          # 影色は neutral（Gray-9
 motion:                                            # 実体は var(--Motion-*)（src/styles/motion.css）
   microIn: "150ms ease-out"                        # --Motion-Duration-Fast  / fade-in / scale-in
   enter: "200ms ease-out"                          # --Motion-Duration-Base  / fade-in-up / slide-in
-  slow: "300ms ease-out"                           # --Motion-Duration-Slow  / 面積の大きい変化・押下バウンス
+  slow: "300ms ease-out"                           # --Motion-Duration-Slow  / 面積の大きい変化（押下には使わない）
   slower: "500ms ease-out"                         # --Motion-Duration-Slower / 進捗の追従
   sheetSpring: "280ms cubic-bezier(0.32,0.72,0,1)" # --Motion-Duration-Sheet-Settle + --Motion-Easing-Emphasized
   sheetEnter: "320ms cubic-bezier(0.32,0.72,0,1)"  # --Motion-Duration-Sheet-Enter + --Motion-Easing-Emphasized
@@ -242,7 +242,7 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 |---|---|---|
 | `--Motion-Duration-Fast` | 150ms | マイクロ（fade / scale / 色変化） |
 | `--Motion-Duration-Base` | 200ms | 標準。入場・退場・レイアウト変化の既定 |
-| `--Motion-Duration-Slow` | 300ms | 面積の大きい要素・押下バウンス・画像トランジション |
+| `--Motion-Duration-Slow` | 300ms | 面積の大きい要素・画像トランジション（押下には使わない） |
 | `--Motion-Duration-Slower` | 500ms | 進捗のような「じわっと追従」表示専用 |
 | `--Motion-Duration-Sheet-Enter` | 320ms | Sheet の表示・スナップ移動（Emphasized と対） |
 | `--Motion-Duration-Sheet-Settle` | 280ms | Sheet のドラッグ解放後の吸着・閉じ |
@@ -284,7 +284,7 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 
 | クラス | トークン | 値 | 使う場所 |
 |---|---|---|---|
-| `ksk-press-strong` | `--Motion-Press-Scale-Strong` | 0.94 | アイコンだけのボタン・小さな丸ボタン・タブ（約 48px 以下） |
+| `ksk-press-strong` | `--Motion-Press-Scale-Strong` | 0.94 | アイコンだけのボタン・小さな丸ボタン（約 48px 以下） |
 | `ksk-press-medium` | `--Motion-Press-Scale-Medium` | 0.97 | ボタン・チップ・タイル・ガラスのボタンなど、操作子の既定 |
 | `ksk-press-weak` | `--Motion-Press-Scale-Weak` | 0.98 | カード・バナー・統計カードなど面積の大きい押せる面 |
 
@@ -292,7 +292,7 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
   行き過ぎる Bounce は押下には使わない（勢いの無い動きの行き過ぎになる）。
 - 縮み率は CSS の `scale` プロパティで当てる（`transform` を使わないので、利用側の `translate` / `rotate` と衝突しない）。
 - 動きを減らす設定（`prefers-reduced-motion`）では `--Motion-Press-Scale-*` が 1 になり縮まない。色の変化だけ残る。
-- 押下クラスは `transition-property` に色・不透明度・明るさ（filter）・scale を持つ（box-shadow は入れない。フォーカスリングが遅れて出るため）。同じ要素に Tailwind の `transition-colors` / `transition-all` を
+- 押下クラスは `transition-property` に色・不透明度・明るさ（filter）・scale を持つ（box-shadow は入れない。フォーカスリングが遅れて出るため）。同じ要素に Tailwind の `transition-*`（`transition-colors` は scale が即時になり、`transition-all` / `duration-*` は沈む時間と曲線が既定値に変わる）を
   重ねると上書きされて scale が即時になるので付けない。
 - Card のように「押せる面（`card-overlay`）の子孫だけを押下の対象にしたい」ときは `ksk-press-overlay` を併記する
   （`:active` は子孫を押しても親に伝わり、CardAction を押してもカード全体が沈むため）。

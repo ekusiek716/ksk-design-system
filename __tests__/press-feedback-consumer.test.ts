@@ -56,7 +56,7 @@ describe("部品は押下の縮み率を直書きしない", () => {
   it("Web: 縮める active:scale-* が src の部品・lib に残っていない（拡大のスライダーつまみは対象外）", () => {
     const files = globSync("src/{components,lib}/**/*.{ts,tsx}").filter((f) => !f.includes(".stories."))
     const offenders = files.filter((f) =>
-      /(?:\bactive:|:active\]:)scale-(?:\[0?\.[0-9]+\]|[0-9]{1,2}\b)/.test(readFileSync(f, "utf8")),
+      /(?:\bactive:|:active\]:)scale-(?:[xy]-)?(?:\[0?\.[0-9]+\]|[0-9]{1,2}\b)/.test(readFileSync(f, "utf8")),
     )
     expect(offenders).toEqual([])
   })
