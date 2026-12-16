@@ -7,6 +7,7 @@ import * as React from "react"
 import { Add } from "iconsax-reactjs"
 import { expect, fn, userEvent, within } from "storybook/test"
 import { Button } from "./button"
+import { useBfcacheRestore } from "./use-bfcache-restore"
 
 const meta: Meta<typeof Button> = {
   title: "Components/Button",
@@ -693,6 +694,40 @@ export const Loading: Story = {
       </div>
     </div>
   ),
+}
+
+/**
+ * 外のページへ移るボタン（決済・外部の認証など）。移る直前に loading にして二度押しを防ぐ。
+ * ブラウザの「戻る」でページが bfcache から復元されると JS の状態ごと戻り、loading のまま固まる。
+ * `useBfcacheRestore` で復元（`pageshow` の `persisted`）を検知して loading を戻す。
+ * ここでは遷移の代わりに、復元を模した `pageshow` を発火するボタンを置いている。
+ */
+export const LeavingPage: Story = {
+  render: () => {
+    function Demo() {
+      const [leaving, setLeaving] = React.useState(false)
+      useBfcacheRestore(() => setLeaving(false))
+      return (
+        <div className="flex flex-col items-start gap-3 p-6">
+          <Button loading={leaving} onClick={() => setLeaving(true)}>
+            お支払いへ進む
+          </Button>
+          <Button
+            variant="tertiary"
+            size="sm"
+            onClick={() => {
+              const event = new Event("pageshow")
+              Object.defineProperty(event, "persisted", { value: true })
+              window.dispatchEvent(event)
+            }}
+          >
+            ブラウザの戻る（bfcache 復元）を再現
+          </Button>
+        </div>
+      )
+    }
+    return <Demo />
+  },
 }
 
 /**

@@ -261,7 +261,8 @@ function SimplePagination({
         variant="tertiary"
         size="sm"
         onClick={handlePrev}
-        disabled={!canGoPrev}
+        aria-disabled={!canGoPrev || undefined}
+        className="aria-disabled:pointer-events-none"
         aria-label={previousLabel}
       >
         <ChevronLeftIcon />
@@ -282,7 +283,8 @@ function SimplePagination({
         variant="tertiary"
         size="sm"
         onClick={handleNext}
-        disabled={!canGoNext}
+        aria-disabled={!canGoNext || undefined}
+        className="aria-disabled:pointer-events-none"
         aria-label={nextLabel}
       >
         <span className={compact ? "sr-only sm:not-sr-only" : undefined}>

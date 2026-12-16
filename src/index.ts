@@ -135,6 +135,11 @@ export { CommitAutoGrowTextarea } from "./components/ui/commit-auto-grow-textare
 export type { CommitAutoGrowTextareaProps } from "./components/ui/commit-auto-grow-textarea"
 export { useCommitDraft } from "./components/ui/use-commit-draft"
 export { useDynamicListFocus } from "./components/ui/use-dynamic-list-focus"
+export { useBfcacheRestore } from "./components/ui/use-bfcache-restore"
+export { useUnsavedChangesGuard } from "./components/ui/use-unsaved-changes-guard"
+export type { UseUnsavedChangesGuardOptions, UnsavedChangesGuard, UnsavedChangesDialogProps } from "./components/ui/use-unsaved-changes-guard"
+export { useDragScroll } from "./components/ui/use-drag-scroll"
+export type { UseDragScrollOptions } from "./components/ui/use-drag-scroll"
 export type {
   UseDynamicListFocusOptions,
   UseDynamicListFocusResult,

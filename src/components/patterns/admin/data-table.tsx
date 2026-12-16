@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { isImeComposing } from "@/lib/ime"
 import { useComposedRef } from "@/lib/compose-ref"
 import { useScrollEdges, type ScrollEdges } from "@/lib/use-scroll-edges"
+import { useDragScroll } from "../../ui/use-drag-scroll"
 import { formatKskLabel, useKskLabels } from "../../ui/ksk-labels"
 import { Checkbox } from "../../ui/checkbox"
 import { Avatar, AvatarImage, AvatarFallback } from "../../ui/avatar"
@@ -485,6 +486,15 @@ interface DataTableProps<TRow = unknown> extends React.ComponentProps<"div"> {
    * 外枠の `frameClassName` に書く。縦スクロール（`max-h-*` / `overflow-y-auto`）は `className`
    */
   frameClassName?: string
+  /**
+   * マウスのドラッグで表を横へ送れるようにする（opt-in・既定 false）。幅をはみ出す表の閲覧用。
+   *
+   * 守っていること: マウスだけ（タッチは端末のスクロール）/ 5px 未満の動きはクリック /
+   * ドラッグの直後のクリックだけ無効 / 入力欄・ボタン・リンクの上では始めない /
+   * portal 経由（行メニューのドロップダウン等）のイベントは無視。詳細は {@link useDragScroll}。
+   * 行クリック（`onRowClick`）を持つ表でも、ドラッグ後の誤発火は起きない。
+   */
+  dragScroll?: boolean
   rows?: readonly TRow[]
   columns?: readonly DataTableColumn<TRow>[]
   getRowId?: (row: TRow, index: number) => DataTableRowId
@@ -535,12 +545,14 @@ interface DataTableProps<TRow = unknown> extends React.ComponentProps<"div"> {
 function DataTableScrollFrame({
   className,
   frameClassName,
+  dragScroll = false,
   children,
   ref,
   ...props
-}: React.ComponentProps<"div"> & { frameClassName?: string }) {
+}: React.ComponentProps<"div"> & { frameClassName?: string; dragScroll?: boolean }) {
   const [node, setNode] = React.useState<HTMLDivElement | null>(null)
   const composedRef = useComposedRef<HTMLDivElement>(setNode, ref)
+  useDragScroll(node, { enabled: dragScroll })
   // 固定列（sticky）がある側は、固定列の影ですでに示しているので、端の影は出さない。
   const edges = useScrollEdges(node, detectStickySides)
   const showLeft = edges.left
@@ -553,6 +565,7 @@ function DataTableScrollFrame({
         ref={composedRef}
         className={cn(
           "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
+          dragScroll && "data-[dragging=true]:cursor-grabbing",
           className
         )}
         {...props}
@@ -608,6 +621,7 @@ function detectStickySides(root: HTMLElement): ScrollEdges {
 function DataTable<TRow = unknown>({
   className,
   frameClassName,
+  dragScroll,
   children,
   rows,
   columns,
@@ -794,14 +808,14 @@ function DataTable<TRow = unknown>({
 
   if (!isHighLevel) {
     return (
-      <DataTableScrollFrame className={className} frameClassName={frameClassName} {...props}>
+      <DataTableScrollFrame className={className} frameClassName={frameClassName} dragScroll={dragScroll} {...props}>
         {children}
       </DataTableScrollFrame>
     )
   }
 
   const table = (
-    <DataTableScrollFrame className={className} frameClassName={frameClassName} {...props}>
+    <DataTableScrollFrame className={className} frameClassName={frameClassName} dragScroll={dragScroll} {...props}>
       <DataTableTable className={tableClassName}>
         <DataTableHeader>
           <tr>

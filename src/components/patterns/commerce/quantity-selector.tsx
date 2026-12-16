@@ -52,6 +52,11 @@ function QuantitySelector({ className, value, min = 1, max = 99, onChange, disab
   const deleteLabel = deleteLabelProp ?? defaultLabels.quantitySelectorDelete
   /** ゴミ箱表示条件：showTrashが有効かつ最小値以下 */
   const isTrash = showTrash && value <= min
+  /** 減少ボタンを押しても何も起きない端（最小値）か。native disabled にするとキーボードで押し続けたとき
+   * フォーカスが body へ落ちるので、端では aria-disabled にして操作だけ止める（`disabled` prop 全体の無効は native のまま） */
+  const decAtLimit = !disabled && !(value > min || isTrash)
+  /** 増加ボタンが最大値の端か（同上） */
+  const incAtLimit = !disabled && !(value < max)
   /** 減少可能かどうか */
   const canDec = value > min && !disabled
   /** 増加可能かどうか */
@@ -66,11 +71,11 @@ function QuantitySelector({ className, value, min = 1, max = 99, onChange, disab
   if (size === "sm") {
     return (
       <div data-slot="quantity-selector" className={cn("inline-flex h-9 w-[108px] items-center justify-between rounded-full bg-[var(--Surface-Tertiary)] px-2.5", disabled && "opacity-50", className)} role="group" aria-label={groupLabel} {...props}>
-        <button type="button" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", (canDec || isTrash) ? "text-[var(--Object-High-Emphasis)]" : "text-[var(--Object-Disable)]")} onClick={handleDec} disabled={!(canDec || (isTrash && !disabled))} aria-label={isTrash ? deleteLabel : decreaseLabel}>
+        <button type="button" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", (canDec || isTrash) ? "text-[var(--Object-High-Emphasis)]" : "text-[var(--Object-Disable)]")} onClick={handleDec} disabled={disabled} aria-disabled={decAtLimit || undefined} aria-label={isTrash ? deleteLabel : decreaseLabel}>
           {isTrash ? <TrashIcon size={14} /> : <MinusIcon size={14} />}
         </button>
         <span className={cn("w-7 shrink-0 text-center tabular-nums typo-label-md select-none", disabled ? "text-[var(--Text-Disable)]" : "text-[var(--Text-High-Emphasis)]")} aria-live="polite">{value}</span>
-        <button type="button" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", canInc ? "text-[var(--Object-High-Emphasis)]" : "text-[var(--Object-Disable)]")} onClick={handleInc} disabled={!canInc} aria-label={increaseLabel}>
+        <button type="button" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", canInc ? "text-[var(--Object-High-Emphasis)]" : "text-[var(--Object-Disable)]")} onClick={handleInc} disabled={disabled} aria-disabled={incAtLimit || undefined} aria-label={increaseLabel}>
           <PlusIcon size={14} />
         </button>
       </div>
@@ -80,11 +85,11 @@ function QuantitySelector({ className, value, min = 1, max = 99, onChange, disab
   /* mdサイズ: 商品詳細ページで使用する丸ボタン型 */
   return (
     <div data-slot="quantity-selector" className={cn("inline-flex items-center gap-3", className)} role="group" aria-label={groupLabel} {...props}>
-      <button type="button" className={cn("flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] bg-[var(--Surface-Primary)] transition-colors", (canDec || isTrash) ? "text-[var(--Object-High-Emphasis)] hover:bg-[var(--Surface-Tertiary)]" : "text-[var(--Object-Disable)]")} onClick={handleDec} disabled={!(canDec || (isTrash && !disabled))} aria-label={isTrash ? deleteLabel : decreaseLabel}>
+      <button type="button" className={cn("flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] bg-[var(--Surface-Primary)] transition-colors", (canDec || isTrash) ? "text-[var(--Object-High-Emphasis)] hover:bg-[var(--Surface-Tertiary)]" : "text-[var(--Object-Disable)]")} onClick={handleDec} disabled={disabled} aria-disabled={decAtLimit || undefined} aria-label={isTrash ? deleteLabel : decreaseLabel}>
         {isTrash ? <TrashIcon size={18} /> : <MinusIcon size={18} />}
       </button>
       <span className={cn("flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] typo-label-lg select-none", disabled ? "bg-[var(--Surface-Tertiary)] text-[var(--Text-Disable)]" : "bg-[var(--Surface-Secondary)] text-[var(--Text-High-Emphasis)]")} aria-live="polite">{value}</span>
-      <button type="button" className={cn("flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] bg-[var(--Surface-Primary)] transition-colors", canInc ? "text-[var(--Object-High-Emphasis)] hover:bg-[var(--Surface-Tertiary)]" : "text-[var(--Object-Disable)]")} onClick={handleInc} disabled={!canInc} aria-label={increaseLabel}>
+      <button type="button" className={cn("flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] bg-[var(--Surface-Primary)] transition-colors", canInc ? "text-[var(--Object-High-Emphasis)] hover:bg-[var(--Surface-Tertiary)]" : "text-[var(--Object-Disable)]")} onClick={handleInc} disabled={disabled} aria-disabled={incAtLimit || undefined} aria-label={increaseLabel}>
         <PlusIcon size={18} />
       </button>
     </div>

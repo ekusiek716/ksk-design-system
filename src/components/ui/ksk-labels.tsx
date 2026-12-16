@@ -228,6 +228,14 @@ interface KskLabels {
   confirmDialogCancel?: string
   /** ConfirmDialog の処理中の文言 */
   confirmDialogLoading?: string
+  /** useUnsavedChangesGuard の確認ダイアログの見出し */
+  unsavedChangesTitle?: string
+  /** useUnsavedChangesGuard の確認ダイアログの説明 */
+  unsavedChangesDescription?: string
+  /** useUnsavedChangesGuard の確認ダイアログで「変更を捨てて移動する」ボタンの文言 */
+  unsavedChangesLeave?: string
+  /** useUnsavedChangesGuard の確認ダイアログで「編集を続ける」ボタンの文言 */
+  unsavedChangesStay?: string
   /** ErrorState（kind="error"）の見出し */
   errorStateTitle?: string
   /** ErrorState（kind="error"）の説明 */
@@ -584,6 +592,10 @@ const JA_LABELS: ResolvedKskLabels = {
   confirmDialogConfirm: "確認",
   confirmDialogCancel: "キャンセル",
   confirmDialogLoading: "処理中…",
+  unsavedChangesTitle: "変更を保存していません",
+  unsavedChangesDescription: "このまま移動すると、入力した内容は失われます。",
+  unsavedChangesLeave: "変更を破棄して移動",
+  unsavedChangesStay: "編集を続ける",
   errorStateTitle: "エラーが発生しました",
   errorStateDescription: "しばらくしてからもう一度お試しください",
   errorStateNotFoundTitle: "ページが見つかりません",
@@ -806,6 +818,10 @@ const EN_LABELS: ResolvedKskLabels = {
   confirmDialogConfirm: "Confirm",
   confirmDialogCancel: "Cancel",
   confirmDialogLoading: "Processing…",
+  unsavedChangesTitle: "You have unsaved changes",
+  unsavedChangesDescription: "If you leave now, what you entered will be lost.",
+  unsavedChangesLeave: "Discard changes and leave",
+  unsavedChangesStay: "Keep editing",
   errorStateTitle: "Something went wrong",
   errorStateDescription: "Please try again in a few moments",
   errorStateNotFoundTitle: "Page not found",
