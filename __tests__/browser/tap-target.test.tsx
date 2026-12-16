@@ -3,6 +3,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/patterns/chip"
+import { KebabMenu } from "@/components/patterns/admin/kebab-menu"
+import { PillToggle } from "@/components/ui/pill-toggle"
 import "@/index.css"
 
 /**
@@ -149,6 +151,32 @@ describe("押せる範囲", () => {
       expect(hits(host, "bottom", (44 - r.height) / 2 - 1)).toBe(true)
       expect(hits(host, "bottom", (44 - r.height) / 2 + 3)).toBe(false)
     }
+  })
+
+  it("KebabMenu は 32px の見た目のまま、縦横 44px まで押せる", () => {
+    const c = mount(<KebabMenu items={[{ label: "編集" }]} />)
+    const host = c.querySelector<HTMLElement>('[data-slot="kebab-menu"]')!
+    expect(host.getBoundingClientRect().width).toBe(32)
+    expect(pseudo(host).minWidth).toBe("44px")
+    expect(hits(host, "right", 5)).toBe(true)
+    expect(hits(host, "right", 8)).toBe(false)
+  })
+
+  it("PillToggle の項目は縦 44px（トラック全高）まで押せ、見た目の高さは変えない", () => {
+    const c = mount(
+      <PillToggle
+        aria-label="表示"
+        value="a"
+        onValueChange={() => {}}
+        options={[
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ]}
+      />,
+    )
+    const item = c.querySelector<HTMLElement>('[role="radio"], [role="tab"], button')!
+    expect(pseudo(item).minHeight).toBe("44px")
+    expect(item.getBoundingClientRect().height).toBeLessThan(44)
   })
 
   it("Chip は縦 44px（my- で場所も予約）、横は本体の min-w-11", () => {

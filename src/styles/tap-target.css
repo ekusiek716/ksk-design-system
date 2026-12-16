@@ -17,7 +17,9 @@
      `@layer components`（Tailwind の `utilities` より下）に置く。利用側が className に渡す
      `before:size-8` / `before:min-h-14` / `absolute` などの utility は、詳細度・出現順に関係なく
      必ずこちらに勝つ。@utility（utilities レイヤ）にすると同じレイヤで出現順の勝負になるので避けた。
-     拡張量・位置・サイズを変えたい消費側は、className に utility を足すだけでよい。
+     拡張量を変えたい消費側は、className に `before:min-h-14 before:min-w-14`（広げる）や
+     `before:hidden`（外す）を足すだけでよい。縮めるときは width / height だけでなく、下限の
+     `before:min-h-0 before:min-w-0` も併記する（44px の下限はこのクラスが持つ）。
 
    host の `position`:
      拡張部分の基準になるので relative を持たせる。これも components レイヤなので、
