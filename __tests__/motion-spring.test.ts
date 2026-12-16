@@ -147,6 +147,21 @@ describe("stepSpring（ばね 1 ステップ）", () => {
     expect(Math.abs(after.position - 300)).toBeLessThan(1)
   })
 
+  it("dt が無限大なら止まりきった状態（NaN にしない）", () => {
+    for (const config of [springPresets.standard, springPresets.momentum, { dampingRatio: 1.6, response: 0.4 }]) {
+      expect(stepSpring({ position: 0, velocity: 900 }, 300, config, Number.POSITIVE_INFINITY)).toEqual({ position: 300, velocity: 0 })
+    }
+  })
+
+  it("減衰比が 1 の前後（0.999999 / 1 / 1.000001 / 1.00001）で結果が連続する", () => {
+    const at = (dampingRatio: number) => stepSpring({ position: 100, velocity: -300 }, 0, { dampingRatio, response: 0.35 }, 0.2)
+    const center = at(1)
+    for (const z of [0.999999, 1.000001, 1.00001]) {
+      expect(at(z).position).toBeCloseTo(center.position, 2)
+      expect(at(z).velocity).toBeCloseTo(center.velocity, 1)
+    }
+  })
+
   it("dt が 0 以下なら状態を変えない", () => {
     expect(stepSpring({ position: 5, velocity: 9 }, 0, springPresets.standard, 0)).toEqual({ position: 5, velocity: 9 })
     expect(stepSpring({ position: 5, velocity: 9 }, 0, springPresets.standard, -1)).toEqual({ position: 5, velocity: 9 })
@@ -208,6 +223,25 @@ describe("createSpringAnimator（途中の目標変更・掴み直し）", () =>
     const frame = spring.step(FRAME)
     expect(frame.position).toBeLessThan(150)
     expect(frame.done).toBe(false)
+  })
+
+  it("set は目標のすぐ近くでも渡した位置をそのまま使う（掴んだ指とずらさない）", () => {
+    const spring = createSpringAnimator({ from: 0, to: 100 })
+    spring.set(100.1)
+    expect(spring.position).toBe(100.1)
+    expect(spring.done).toBe(false)
+    // 次の step で止まる判定に入り、目標ちょうどへ寄る
+    expect(spring.step(FRAME)).toEqual({ position: 100, velocity: 0, done: true })
+    spring.set(100)
+    expect(spring.done).toBe(true)
+  })
+
+  it("止まった後でも retarget すれば動き出す", () => {
+    const spring = createSpringAnimator({ from: 0, to: 0 })
+    expect(spring.done).toBe(true)
+    spring.retarget(200)
+    expect(spring.done).toBe(false)
+    expect(spring.step(FRAME).position).toBeGreaterThan(0)
   })
 
   it("止まったら position は目標ちょうど・velocity は 0・done は true のまま", () => {
@@ -377,6 +411,7 @@ describe("projectMomentum / pickSnapPoint（着地の予測）", () => {
     expect(projectMomentum(-1000)).toBeCloseTo(-499, 6)
     expect(projectMomentum(0)).toBe(0)
     expect(projectMomentum(Number.NaN)).toBe(0)
+    expect(projectMomentum(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY)
     expect(projectPosition(100, 500, decelerationRates.fast)).toBeCloseTo(149.5, 6)
   })
 
@@ -415,8 +450,14 @@ describe("projectMomentum / pickSnapPoint（着地の予測）", () => {
     expect(pickSnapPoint(150 - projectMomentum(-tiny), -tiny, [300, 0]).point).toBe(0)
   })
 
-  it("段が空なら RangeError", () => {
+  it("速度が無限大なら、その向きで一番遠い段", () => {
+    expect(pickSnapPoint(300, Number.POSITIVE_INFINITY, [0, 300, 600]).point).toBe(600)
+    expect(pickSnapPoint(300, Number.NEGATIVE_INFINITY, [600, 300, 0]).point).toBe(0)
+  })
+
+  it("段が空・位置が有限の数でないなら RangeError", () => {
     expect(() => pickSnapPoint(0, 0, [])).toThrow(RangeError)
+    expect(() => pickSnapPoint(Number.NaN, 0, [0, 1])).toThrow(RangeError)
   })
 })
 

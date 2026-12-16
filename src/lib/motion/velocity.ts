@@ -30,6 +30,7 @@ export interface VelocityTracker {
   /**
    * 速度（位置の単位 / 秒）を返す。点が 2 つ未満なら 0。
    * now（ms）を渡すと、最後の点から stillMs 以上たっていれば 0 を返す。
+   * 離した瞬間に読むときは必ず now（離した時刻）を渡す。省くと「止めてから離した」を見分けられない。
    */
   velocity(now?: number): number
   /** 覚えた点を全部捨てる（掴み直したときに呼ぶ） */

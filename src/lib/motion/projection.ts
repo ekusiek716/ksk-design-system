@@ -22,7 +22,9 @@ export function projectMomentum(velocity: number, decelerationRate: number = dec
   if (!(decelerationRate > 0 && decelerationRate < 1)) {
     throw new RangeError(`projectMomentum: decelerationRate は 0〜1 の間（両端を除く）にしてください（受け取った値: ${decelerationRate}）`)
   }
-  if (!Number.isFinite(velocity)) return 0
+  // NaN は「速度が分からない」として 0。±Infinity はそのまま ±Infinity を返す（一番遠い段が選ばれる）
+  if (Number.isNaN(velocity)) return 0
+  if (!Number.isFinite(velocity)) return velocity
   return ((velocity / 1000) * decelerationRate) / (1 - decelerationRate)
 }
 
@@ -43,7 +45,8 @@ export interface SnapChoice {
 /**
  * 勢いのまま止まる位置に一番近い段を選ぶ。
  * 予測位置からの距離が同じ段が 2 つあれば、速度の向きにある段を選ぶ（速度 0 なら小さい方）。
- * snapPoints は順不同でよい。空なら RangeError。
+ * 速度が ±Infinity なら、その向きで一番遠い段を選ぶ。
+ * snapPoints は順不同でよい。空・position が有限の数でないときは RangeError。
  */
 export function pickSnapPoint(
   position: number,
@@ -52,6 +55,7 @@ export function pickSnapPoint(
   decelerationRate?: number,
 ): SnapChoice {
   if (snapPoints.length === 0) throw new RangeError("pickSnapPoint: snapPoints が空です")
+  if (!Number.isFinite(position)) throw new RangeError(`pickSnapPoint: position が有限の数ではありません（${position}）`)
   const projected = projectPosition(position, velocity, decelerationRate)
   let index = 0
   let best = Math.abs(snapPoints[0] - projected)

@@ -98,6 +98,8 @@ export function springToPhysics(config: SpringConfig, mass = 1): SpringPhysics {
 export function stepSpring(state: SpringState, target: number, config: SpringConfig, dt: number): SpringState {
   assertConfig(config)
   if (!(dt > 0)) return { position: state.position, velocity: state.velocity }
+  // 無限に時間がたった = 止まりきっている（そのまま計算すると 0 × ∞ で NaN になる）
+  if (!Number.isFinite(dt)) return { position: target, velocity: 0 }
 
   const omega0 = (2 * Math.PI) / config.response
   const zeta = config.dampingRatio
@@ -169,11 +171,16 @@ export interface SpringAnimator {
   readonly done: boolean
   /** dt 秒進める。requestAnimationFrame の間隔（秒）を渡す */
   step(dt: number): SpringFrame
-  /** 途中で目標を変える。位置と速度はそのまま引き継ぐ（跳ばない） */
+  /**
+   * 途中で目標を変える。位置と速度はそのまま引き継ぐ（跳ばない）。
+   * 止まる判定のしきい値（restDelta / restSpeed）は作ったときのまま。px と 0〜1 の値を
+   * 1 本で切り替えて動かさず、値の種類ごとに別のばねを作る。
+   */
   retarget(to: number, config?: SpringConfig): void
   /**
    * 途中で掴んだときなどに、位置（と速度）を直接置く。速度の既定は 0。
    * 掴んでいる間は指に 1:1 で追従させ、離したら retarget と同時に速度を渡し直す。
+   * 渡した位置は目標の近くでもそのまま使う（指とずらさない）。目標ちょうどで速度 0 のときだけ done になる。
    */
   set(position: number, velocity?: number): void
 }
@@ -235,8 +242,8 @@ export function createSpringAnimator(options: SpringAnimatorOptions): SpringAnim
     },
     set(position, velocity = 0) {
       state = { position, velocity }
-      done = isSpringAtRest(state, target, rest)
-      if (done) state = { position: target, velocity: 0 }
+      // 止まる判定で目標へ寄せるのは step / retarget だけ。掴んでいる指の位置は書き換えない
+      done = position === target && velocity === 0
     },
   }
 }
