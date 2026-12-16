@@ -1,0 +1,90 @@
+/* =============================================================
+   KSK Design System — 押下の反応（press feedback）
+
+   押した瞬間（約 100ms 以内）にわずかに沈み、離すと戻る共通クラス。
+   以前は各部品が `active:scale-[0.94]` / `active:scale-95` / `active:scale-[0.98]` を個別に
+   直書きしていて、縮み率（0.94〜0.98 の 5 通り）も時間も曲線もバラバラだった。
+   glass 系ボタンだけ Slow（300ms）＋Bounce で、押した瞬間に反応せず戻りで行き過ぎていた。
+
+   クラス（押したものの大きさで選ぶ。値の正本は motion.css の --Motion-Press-*）:
+     ksk-press-strong   アイコンだけ・小さな丸ボタン（約 48px 以下）           0.94
+     ksk-press-medium   ボタン・チップ・タイル・番号入力など。操作子の既定   0.97
+     ksk-press-weak     カード・バナー・統計カードなど大きい押せる面         0.98
+
+   修飾クラス:
+     ksk-press-overlay  押下の判定を、直下の `[data-slot="card-overlay"]`（Card の押せる面）だけにする。
+                        `:active` は子孫を押しても親に伝わるので、CardAction（別操作）を押したときに
+                        カード全体が沈まないようにするための指定。
+
+   動き:
+     - 沈む側は --Motion-Duration-Press（100ms）、戻る側は --Motion-Duration-Fast（150ms）。
+       曲線はどちらも --Motion-Easing-Press。
+     - 縮み率は CSS の `scale` プロパティで当てる（`transform` は使わない）。consumer が
+       `translate` / `rotate` / `transform` を持っていても衝突しない。
+     - 動きを減らす設定では --Motion-Press-Scale-* が 1 になり縮まない。色の変化だけ残る
+       （色は duration トークンが 0.01ms になるので瞬時に切り替わる）。
+     - disabled / aria-disabled の要素は沈まない。
+
+   レイヤ:
+     `@layer components`（Tailwind の `utilities` より下）。consumer が className に渡す
+     `active:scale-*` や `transition-*` は常にこちらに勝つ。
+     `transition-property` と時間・曲線を持つので、同じ要素に Tailwind の `transition-*` を重ねると
+     上書きされる。`transition-colors` / `transition-[…]` は property が置き換わって scale が即時に
+     なり、`transition-all` や `duration-*` は沈む 100ms・Press の曲線が Tailwind の既定値に変わる。付けないこと。
+
+   Tailwind を使わない consumer は、このファイルを読み込めば素の CSS でも使える
+   （preset-core.css が import 済み）。単体で読むときは motion.css も一緒に読み込む。
+   ============================================================= */
+
+@layer components {
+  .ksk-press-strong {
+    --ksk-press-scale: var(--Motion-Press-Scale-Strong, 0.94);
+  }
+
+  .ksk-press-medium {
+    --ksk-press-scale: var(--Motion-Press-Scale-Medium, 0.97);
+  }
+
+  .ksk-press-weak {
+    --ksk-press-scale: var(--Motion-Press-Scale-Weak, 0.98);
+  }
+
+  .ksk-press-strong,
+  .ksk-press-medium,
+  .ksk-press-weak {
+    /* 色・明るさの変化と一緒に動かす。Tailwind の transition-colors が持つ色の組に
+       opacity / filter / scale を足した並び。box-shadow は入れない（フォーカスリングが
+       box-shadow で描かれるので、入れるとフォーカスの瞬間にリングが 150ms かけて現れ、
+       従来の transition-colors の挙動と変わってしまう）。 */
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+      opacity, filter, scale;
+    transition-duration: var(--Motion-Duration-Fast, 150ms);
+    transition-timing-function: var(--Motion-Easing-Press, cubic-bezier(0.25, 1, 0.5, 1));
+  }
+
+  /* 沈む側（押している間）。ksk-press-overlay は下で別に判定する。 */
+  :is(.ksk-press-strong, .ksk-press-medium, .ksk-press-weak):not(.ksk-press-overlay):active:not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    scale: var(--ksk-press-scale);
+    transition-duration: var(--Motion-Duration-Press, 100ms);
+  }
+
+  :is(.ksk-press-strong, .ksk-press-medium, .ksk-press-weak).ksk-press-overlay:has(
+      > [data-slot="card-overlay"]:active
+    ) {
+    scale: var(--ksk-press-scale);
+    transition-duration: var(--Motion-Duration-Press, 100ms);
+  }
+
+  /* motion.css 抜きで単体 import されても、動きを減らす設定では縮まない */
+  @media (prefers-reduced-motion: reduce) {
+    .ksk-press-strong,
+    .ksk-press-medium,
+    .ksk-press-weak {
+      --ksk-press-scale: 1;
+    }
+  }
+}

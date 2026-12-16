@@ -12,6 +12,7 @@ import { useTheme } from "../theme/ThemeProvider"
 import { webAriaFromState } from "../web-aria"
 import { resolveTypo } from "../typography"
 import { GlassView } from "./GlassView"
+import { usePressScale } from "./use-press-scale"
 
 export type MediaActionClusterOrientation = "vertical" | "horizontal" | "auto"
 export type MediaActionClusterAnchor =
@@ -198,6 +199,7 @@ function MediaActionClusterButton({
   onReveal: () => void
 }) {
   const { theme, scales } = useTheme()
+  const pressScale = usePressScale("strong")
   const handlePress = () => {
     onReveal()
     if (item.disabled) return
@@ -224,7 +226,7 @@ function MediaActionClusterButton({
         justifyContent: "center",
         gap: scales.spacing.scale[1],
         opacity: item.disabled ? 0.5 : 1,
-        transform: [{ scale: pressed && !item.disabled ? 0.96 : 1 }],
+        transform: [{ scale: pressScale(pressed && !item.disabled) }],
       })}
     >
       <GlassView

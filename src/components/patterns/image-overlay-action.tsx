@@ -138,7 +138,7 @@ function ImageOverlayAction({
         aria-hidden="true"
         className={cn(
           "flex items-center justify-center rounded-full",
-          "transition-transform duration-[var(--Motion-Duration-Fast)] ease-[var(--Motion-Easing-Standard)] active:scale-[0.94]",
+          "ksk-press-strong",
           VISUAL_SIZE_CLASS[size],
           TONE_CLASS[tone],
         )}

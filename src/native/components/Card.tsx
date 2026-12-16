@@ -2,6 +2,7 @@ import React from "react"
 import { Pressable, View, Platform, type ViewProps, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { webAriaFromState } from "../web-aria"
+import { usePressScale } from "./use-press-scale"
 
 export interface CardProps extends ViewProps {
   /** spacing.scale のインデックス。既定 4 = 16px */
@@ -61,6 +62,7 @@ function getIosShadow(elevation: Exclude<NonNullable<CardProps["elevation"]>, "n
 /** surface.primary 面 + border.low-emphasis の標準カード。 */
 export function Card({ padding = 4, elevation, radius = "lg", style, children, onPress, disabled = false, selected, ...rest }: CardProps) {
   const { theme, scales } = useTheme()
+  const pressScale = usePressScale("weak")
 
   const shadow: ViewStyle | undefined = elevation && elevation !== "none"
     ? (Platform.select({
@@ -99,7 +101,7 @@ export function Card({ padding = 4, elevation, radius = "lg", style, children, o
           base,
           shadow,
           selectedStyle,
-          pressed && !disabled && !selected ? { backgroundColor: theme.surface.secondary, transform: [{ scale: 0.98 }] } : null,
+          pressed && !disabled && !selected ? { backgroundColor: theme.surface.secondary, transform: [{ scale: pressScale(true) }] } : null,
           disabled ? { opacity: 0.5 } : null,
           style,
         ]}

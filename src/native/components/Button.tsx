@@ -14,6 +14,7 @@ import { webAriaFromState } from "../web-aria"
 import { resolveTypo } from "../typography"
 import { resolveRaisedElevationStyle } from "../button-elevation"
 import { GlassView } from "./GlassView"
+import { usePressScale } from "./use-press-scale"
 import { glassInnerNeedsGrow, resolveGlassHitSlop, splitGlassContainerStyle } from "../button-glass-style"
 
 /**
@@ -97,6 +98,8 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const { theme, scales, mode } = useTheme()
+  // 押下の縮み率（Web の ksk-press-medium と同じ値。視差効果を減らす設定では 1）
+  const pressScale = usePressScale("medium")
   const effectiveDisabled = disabled || loading
   const a11yState = { ...accessibilityState, disabled: effectiveDisabled, busy: loading || undefined }
 
@@ -216,7 +219,7 @@ export function Button({
                 // （常に付けると、横並び + stretch の親で既定の glass が行の高さまで伸びる）
                 ...(glassInnerNeedsGrow(r.outer) ? { flexGrow: 1 } : null),
                 ...r.inner,
-                transform: [{ scale: pressed ? 0.96 : 1 }],
+                transform: [{ scale: pressScale(pressed && !effectiveDisabled) }],
               }}
             >
               <ButtonContent
@@ -270,6 +273,8 @@ export function Button({
             offset: elev.offset,
             bottomBorderColor: p.bottomBorder,
           }),
+        // raised は下辺の厚みを沈める translateY が押下の表現なので、縮小は重ねない
+        elevation !== "raised" && { transform: [{ scale: pressScale(pressed && !effectiveDisabled) }] },
         containerStyle,
         pressed && !effectiveDisabled && pressedContainerStyle,
       ]}
