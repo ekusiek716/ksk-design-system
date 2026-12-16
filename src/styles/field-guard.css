@@ -21,6 +21,11 @@
       `--Product-Type-Scale` を 1 未満にした消費側でも、スマホ幅（767px 以下）では
       typo-body-md の入力欄が 16px を下回らないようにする。`typo-body-md` が付いているときだけ
       効かせる（消費側が className で別の typo-* に差し替えたら、その大きさを尊重する）。
+      `text-sm` / `text-[14px]` のような `text-*` は typo-* と競合として扱われず typo-body-md が残るため、
+      スマホ幅ではこの下限が勝つ（iOS の拡大を防ぐための意図した動き）。
+
+   自動入力の塗りの色は Surface-Primary 固定。欄の地色を className で別の面（Surface-Secondary 等）に
+      している消費側は、自動入力中だけ Surface-Primary の箱になる（既知の制約）。
 
    P053（@layer 外のグローバル CSS）の対象は消費側の CSS。ここは utilities レイヤの @utility。
    ============================================================= */

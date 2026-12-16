@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { isImeComposing } from "@/lib/ime"
+import { useLatestRef } from "@/lib/use-latest-ref"
 import { Button } from "../../ui/button"
 import { useKskLabels } from "../../ui/ksk-labels"
 
@@ -14,6 +15,11 @@ interface SearchPanelProps extends React.ComponentProps<"div"> {
    * IME の変換を確定する Enter・`onKeyDown` で `preventDefault()` した Enter・修飾キー付きの Enter・
    * 候補リストを開いている入力欄（Combobox 等）の Enter では呼ばない。textarea・ボタン・
    * チェックボックス等の Enter も対象外。Enter で検索させたくない画面では false にする。
+   *
+   * `onSearch` は Enter を押したイベントの後（次のタスク）に、そのときの最新の `onSearch` で呼ぶ。
+   * NumberInput のように Enter で値を確定する欄でも、確定後の条件で検索できる。
+   * 入力欄側で Enter に検索を割り当てている画面（`onKeyDown` / `<form onSubmit>`）は、二重に検索しないよう
+   * そちらを外すか `submitOnEnter={false}` にする。
    */
   submitOnEnter?: boolean
 }
@@ -40,6 +46,12 @@ function SearchPanel({ children, onSearch, onReset, columns = 4, layout = "grid"
     ? "flex flex-wrap items-end gap-3 [&>*]:flex [&>*]:flex-col [&>*]:min-w-[140px] [&>*]:flex-1"
     : cn("grid grid-cols-1 gap-3 items-end [&>*]:flex [&>*]:flex-col", colsClass[columns])
 
+  // Enter の後に最新の onSearch を呼ぶための ref とタイマー（NumberInput 等、Enter の blur で値を確定する欄が
+  // 親の state を更新し終えてから検索する）。unmount で取り消す
+  const onSearchRef = useLatestRef(onSearch)
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  React.useEffect(() => () => clearTimeout(timerRef.current), [])
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
     if (!submitOnEnter || !onSearch) return
@@ -50,7 +62,8 @@ function SearchPanel({ children, onSearch, onReset, columns = 4, layout = "grid"
     // Portal（Popover 等）の中の入力欄から React のイベントが bubble してくる場合は DOM 上の子孫だけに絞る
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
     if (!isEnterSearchTarget(event.target)) return
-    onSearch()
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => onSearchRef.current?.(), 0)
   }
 
   return (

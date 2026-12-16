@@ -117,6 +117,8 @@ describe("自動入力（autofill）の背景", () => {
     for (const kind of [":-webkit-autofill", ":autofill"]) {
       const rule = withKind(kind).find((r) => r.style.getPropertyValue("box-shadow"))
       expect(rule, `${kind} の規則`).toBeTruthy()
+      // 1 つのセレクタ列にまとめない（未対応の疑似クラスが 1 つでもあると規則全体が無効になるため）
+      expect(rule!.selectorText, `${kind} は単独の規則`).not.toContain(",")
       const shadow = rule!.style.getPropertyValue("box-shadow")
       for (const v of ["--tw-inset-shadow", "--tw-ring-shadow", "--tw-ring-offset-shadow", "--tw-shadow"]) {
         expect(shadow, `${kind} の box-shadow に ${v}`).toContain(v)
