@@ -133,12 +133,13 @@ for (const theme of themes) {
 // 状態色の地の上の文字（Banner / Toast / Tag / Badge / StatusActionBadge / SyncStatusBadge / カレンダーの予定 /
 // Alert inline-caution・inline-warning / StatCard / ProductCard のタグ / DropdownMenu destructive の focus）。
 // ダークの地は半透明（Primitive-400 を薄く重ねる）なので、置かれる面（Surface-Primary / Surface-Secondary）へ
-// 合成した実色で測る。White-Alpha の文字（Text-High / Medium / Low）も地へ合成して比べる。light / dark で AA。
+// 合成した実色で測る（Surface-Tertiary も）。White-Alpha の文字（Text-High / Medium / Low）も地へ合成して比べる。light / dark で AA。
 // 各部品が実際に載せている文字:
 //   - Text-<状態> … 全部品（ラベル・本文・アイコン）
 //   - Text-High / Text-Medium / Text-Low … Banner のタイトル、StatCard の値・ラベル・単位・補足
 //   - Text-Success / Text-Caution … StatCard（success / caution / info の地）の増減表示
-const STATUS_PLACEMENTS = [["Surface-Primary", "primary"], ["Surface-Secondary", "secondary"]]
+// Tertiary は表の行・入れ子のカード・Accordion の中など、Tag / バッジが載りうる一番明るい面。
+const STATUS_PLACEMENTS = [["Surface-Primary", "primary"], ["Surface-Secondary", "secondary"], ["Surface-Tertiary", "tertiary"]]
 {
   const cap = (k) => k[0].toUpperCase() + k.slice(1)
   const statusTones = ["info", "success", "warning", "caution"]
@@ -158,7 +159,9 @@ const STATUS_PLACEMENTS = [["Surface-Primary", "primary"], ["Surface-Secondary",
           if (mode === "dark" && key === "low-emphasis") continue
           pairs.push([resolveOver(s.text[key], bg), bg, `${mode}: ${label} / Surface-${cap(tone)}${where}`, 4.5])
         }
-        if (statCardTones.includes(tone)) {
+        // StatCard はカード自体なので、ページ・セクションの面（Primary / Secondary）にだけ置く。
+        // Tertiary（表の行・入れ子の面）に置く部品ではないため、増減の組は Tertiary では測らない。
+        if (statCardTones.includes(tone) && placeKey !== "tertiary") {
           for (const trend of trendTexts) {
             if (trend === tone) continue
             pairs.push([resolveOver(s.text[trend], bg), bg, `${mode}: StatCard の増減 Text-${cap(trend)} / Surface-${cap(tone)}${where}`, 4.5])
@@ -174,13 +177,27 @@ const STATUS_PLACEMENTS = [["Surface-Primary", "primary"], ["Surface-Secondary",
 const statusSourceGuards = []
 {
   const statCard = readFileSync(join(root, "src/components/patterns/stat-card.tsx"), "utf8")
-  if (!statCard.includes("[.dark_&]:text-[var(--Text-Medium-Emphasis)]")) {
-    statusSourceGuards.push("状態色の地: stat-card.tsx の補足ラベルが dark で Text-Medium になっていません（dark の Text-Low は地の上で AA 未達）")
+  const trendLabelOk =
+    statCard.includes('const TREND_LABEL_ON_STATUS = "text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]"') &&
+    (statCard.match(/trendLabel: TREND_LABEL_ON_STATUS/g) ?? []).length === 3 &&
+    statCard.includes("className={styles.trendLabel}")
+  if (!trendLabelOk) {
+    statusSourceGuards.push("状態色の地: stat-card.tsx の補足ラベルが success / caution / info の地の上で dark だけ Text-Medium になっていません（dark の Text-Low は地の上で AA 未達）")
   }
-  for (const path of ["src/components/ui/toast.tsx", "src/components/patterns/commerce/product-card.tsx"]) {
+  // [ファイル, 下地を敷いた状態色の地の数]
+  for (const [path, expected] of [
+    ["src/components/ui/toast.tsx", 4],
+    ["src/components/patterns/commerce/product-card.tsx", 2],
+  ]) {
     const source = readFileSync(join(root, path), "utf8")
     const bare = source.match(/bg-\[var\(--Surface-(Info|Success|Warning|Caution)\)\]/g)
     if (bare) statusSourceGuards.push(`状態色の地: ${path} が ${bare.join(", ")} を下地なしで使っています（dark は半透明なので Surface-Primary の上に重ねる）`)
+    const layered = source.match(/bg-\[var\(--Surface-Primary\)\] bg-\[image:linear-gradient\(var\(--Surface-(Info|Success|Warning|Caution)\),var\(--Surface-\1\)\)\]/g) ?? []
+    if (layered.length !== expected) statusSourceGuards.push(`状態色の地: ${path} で Surface-Primary の上に重ねた状態色の地が ${layered.length} 件です（想定 ${expected} 件）`)
+  }
+  const social = readFileSync(join(root, "src/components/ui/social-login-button.tsx"), "utf8")
+  if (!social.includes("bg-[var(--Surface-Primary)] hover:bg-[image:linear-gradient(var(--Surface-Success),var(--Surface-Success))]")) {
+    statusSourceGuards.push("状態色の地: social-login-button.tsx の LINE の hover が Surface-Primary の上に重なっていません（背景色ごと差し替えると dark で下が透ける）")
   }
 }
 

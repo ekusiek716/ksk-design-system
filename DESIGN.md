@@ -147,8 +147,9 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
   `colors.semanticDark` に機械可読ミラーを持つ（契約テストで同期を保証）。
 - **dark の状態色の地**: `--Surface-Info` / `-Success` / `-Warning` / `-Caution` は dark だけ Primitive-400 を
   14% 重ねる**半透明**（`-Subtle` は同じ 400 の 20% で一段濃い）。置かれた面になじませるためで、
-  文字（`--Text-<状態>`・`--Text-High/Medium`）は置かれる面（Surface-Primary / Secondary）へ合成した実色で
-  `scripts/check-contrast.mjs` が 4.5:1 を検査する。写真やページの上に浮く面（Toast・画像上のタグ）では、
+  文字（`--Text-Info` などの状態色の文字・`--Text-High-Emphasis`・`--Text-Medium-Emphasis`）は置かれる面（Surface-Primary / Secondary / Tertiary）へ合成した実色で
+  `scripts/check-contrast.mjs` が 4.5:1 を検査する。検査済みの面以外（Brand 面・状態色ボタンの上など）に置くときと、
+  写真やページの上に浮く面（Toast・画像上のタグ）や hover で背景色ごと差し替える面では、
   下が透けないよう `bg-[var(--Surface-Primary)] bg-[image:linear-gradient(var(--Surface-Info),var(--Surface-Info))]`
   のように Surface-Primary を下に敷く。dark の `--Text-Low-Emphasis`（白 48%）はこの地の上で AA を割るので使わない。
 - **操作部品のコントラスト（issue #636）**: 入力・選択の枠、スイッチ（オフ）の地、スライダーの溝は、
