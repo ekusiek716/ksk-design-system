@@ -2,10 +2,13 @@
  * @vitest-environment jsdom
  *
  * native ResponsiveDialog は、幅が breakpoint 以下なら Sheet、超えれば Dialog を描く。
- * 幅を `Dimensions.get("window")` で描画のたびに読むだけで変化を購読していなかったため、
- * 開いたまま画面幅が変わっても（Web 版のブラウザの幅の変更・iPad の Split View など）
- * 親が描き直すまで切り替わらなかった。Web 版（ui/responsive-dialog）は matchMedia を
- * 購読して切り替わる。react-native を react-native-web に差し替え、window の resize で確かめる。
+ * 幅は `useWindowDimensions` で購読する（#945: 以前は描画のたびに `Dimensions.get` を読むだけで、
+ * 親が描き直したかどうかで切り替わったり切り替わらなかったりした）。
+ *
+ * 開いている間は開いた時点の形を固定し、閉じている間だけ幅に追従する（Web 版の
+ * ui/responsive-dialog と同じ）。Sheet と Dialog は別の部品なので、開いたまま入れ替えると
+ * 中身が作り直され、入力途中の TextInput が消えるため。
+ * react-native を react-native-web に差し替え、window の resize で確かめる。
  */
 import * as React from "react"
 import { act } from "react"
@@ -52,11 +55,12 @@ function kind() {
   return host.querySelector("[data-kind]")?.getAttribute("data-kind")
 }
 
-function render(props: { breakpoint?: number } = {}) {
+function render(props: { breakpoint?: number; open?: boolean } = {}) {
+  const { open = true, ...rest } = props
   act(() =>
     root.render(
       <ThemeProvider>
-        <ResponsiveDialog open onClose={() => {}} title="用語" {...props}>
+        <ResponsiveDialog open={open} onClose={() => {}} title="用語" {...rest}>
           <p>本文</p>
         </ResponsiveDialog>
       </ThemeProvider>,
@@ -84,29 +88,50 @@ describe("native ResponsiveDialog — 開いたままの幅の変化", () => {
     expect(kind()).toBe("sheet")
   })
 
-  it("幅が breakpoint を超えたら、親が描き直さなくても Dialog に切り替わる", () => {
+  it("Sheet で開いたまま広くなっても Sheet のまま（中身を作り直さない）", () => {
     resizeTo(402)
     render()
+    const body = host.querySelector("p")
     expect(kind()).toBe("sheet")
     resizeTo(1024)
-    expect(kind()).toBe("dialog")
+    expect(kind()).toBe("sheet")
+    expect(host.querySelector("p")).toBe(body)
   })
 
-  it("幅が breakpoint 以下になったら、親が描き直さなくても Sheet に切り替わる", () => {
+  it("Dialog で開いたまま狭くなっても Dialog のまま。親が描き直しても入れ替わらない", () => {
+    resizeTo(1024)
+    render()
+    const body = host.querySelector("p")
+    expect(kind()).toBe("dialog")
+    resizeTo(390)
+    expect(kind()).toBe("dialog")
+    render()
+    expect(kind()).toBe("dialog")
+    expect(host.querySelector("p")).toBe(body)
+  })
+
+  it("閉じている間は幅に追従し、次に開いたときにその時点の幅で選び直す", () => {
+    resizeTo(1024)
+    render()
+    resizeTo(390)
+    expect(kind()).toBe("dialog")
+    render({ open: false })
+    expect(kind()).toBe("sheet")
+    render()
+    expect(kind()).toBe("sheet")
+    render({ open: false })
     resizeTo(1024)
     render()
     expect(kind()).toBe("dialog")
-    resizeTo(390)
-    expect(kind()).toBe("sheet")
   })
 
   it("breakpoint ちょうどは Sheet（従来どおり width <= breakpoint）", () => {
-    resizeTo(1024)
-    render({ breakpoint: 700 })
-    expect(kind()).toBe("dialog")
     resizeTo(700)
+    render({ breakpoint: 700 })
     expect(kind()).toBe("sheet")
+    render({ breakpoint: 700, open: false })
     resizeTo(701)
+    render({ breakpoint: 700 })
     expect(kind()).toBe("dialog")
   })
 })
