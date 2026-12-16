@@ -167,3 +167,22 @@ export const InlinePropBased: Story = {
     </div>
   ),
 }
+
+/**
+ * アイコンと 1 行目の文字の縦位置の確認用。
+ * タイトルあり / 説明だけ / 複数行 の 3 つを、bordered と inline で並べる。
+ */
+export const IconAlignment: Story = {
+  render: () => (
+    <div className="flex w-full max-w-sm flex-col gap-4">
+      <Alert variant="warning" title="未保存の変更があります" description="ページを離れる前に保存してください。" />
+      <Alert variant="info" description="説明だけのとき、アイコンは 1 行目の文字の高さにそろう。" />
+      <Alert
+        variant="error"
+        title="送信に失敗しました"
+        description="通信が不安定なため、入力内容を送れませんでした。電波の良い場所でもう一度お試しください。それでも直らない場合は、お問い合わせフォームからご連絡ください。"
+      />
+      <Alert variant="inline-caution" title="在庫わずか" description="在庫が残りわずかです。" icon={<span>!</span>} />
+    </div>
+  ),
+}

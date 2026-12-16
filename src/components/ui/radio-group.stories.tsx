@@ -163,3 +163,24 @@ export const CardRows: Story = {
     }
   },
 }
+
+/** グループがエラーのとき（`invalid`）、未選択の選択肢の枠が赤くなる。選択済み・フォーカス中は赤くならない。 */
+export const Invalid: Story = {
+  render: () => (
+    <div className="flex max-w-sm flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <RadioGroup invalid aria-label="通知方法" aria-describedby="radio-invalid-error">
+          <RadioGroupItem value="mail">メール通知</RadioGroupItem>
+          <RadioGroupItem value="sms">SMS通知</RadioGroupItem>
+        </RadioGroup>
+        <p id="radio-invalid-error" className="typo-body-xs text-[var(--Text-Caution)]" role="alert">
+          通知方法を選んでください
+        </p>
+      </div>
+      <RadioGroup invalid variant="card" aria-label="目標">
+        <RadioGroupItem value="3" description="まずは気軽に">3日</RadioGroupItem>
+        <RadioGroupItem value="7">7日</RadioGroupItem>
+      </RadioGroup>
+    </div>
+  ),
+}
