@@ -125,16 +125,19 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
   // 同じ文言が続けて出ても読み上げ直されるように、末尾の不可視文字を交互に変える
   const flip = React.useRef(false)
 
-  const clearPending = () => {
+  const clearPending = React.useCallback(() => {
     pending.current = null
     if (timer.current) clearTimeout(timer.current)
     timer.current = null
-  }
-  const setPending = (value: Pending) => {
-    clearPending()
-    pending.current = value
-    timer.current = setTimeout(clearPending, PENDING_LIMIT_MS)
-  }
+  }, [])
+  const setPending = React.useCallback(
+    (value: Pending) => {
+      clearPending()
+      pending.current = value
+      timer.current = setTimeout(clearPending, PENDING_LIMIT_MS)
+    },
+    [clearPending],
+  )
 
   // 描画のたびに最新の並びを控え、予約された移動を行う（追加・削除の state 更新が描画された直後）
   React.useEffect(() => {
@@ -162,7 +165,7 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
     focusFirstAvailable(rowFocus(job.next))
   })
 
-  React.useEffect(() => clearPending, [])
+  React.useEffect(() => clearPending, [clearPending])
 
   const itemRef = React.useCallback((key: string) => {
     let callback = refCallbacks.current.get(key)
@@ -178,7 +181,7 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
 
   const focusAfterAdd = React.useCallback((key: string) => {
     setPending({ type: "add", key })
-  }, [])
+  }, [setPending])
 
   const focusAfterRemove = React.useCallback(
     (key: string, name?: string) => {
@@ -203,9 +206,9 @@ function useDynamicListFocus({ keys, fallback, removedMessage }: UseDynamicListF
           ? formatKskLabel(labels.listItemRemoved, { name })
           : labels.listItemRemovedUnnamed
       flip.current = !flip.current
-      setMessage(text + (flip.current ? "" : "​"))
+      setMessage(text + (flip.current ? "" : "\u200b"))
     },
-    [labels, removedMessage],
+    [labels, removedMessage, setPending],
   )
 
   return {

@@ -91,7 +91,7 @@ function List({
 
 const remove = (id: string) => container.querySelector<HTMLButtonElement>(`[data-remove="${id}"]`)!
 const status = () => container.querySelector("[data-status]") as HTMLElement
-const clean = (s: string | null) => (s ?? "").replace(/​/g, "")
+const clean = (s: string | null) => (s ?? "").replace(/\u200b/g, "")
 
 /** 本物のクリックと同じ順: フォーカス → click */
 function press(el: HTMLElement) {
@@ -341,7 +341,7 @@ describe("useDynamicListFocus — 公開 API", () => {
   })
 
   it("itemRef はキーごとに同じ関数を返す（毎 render の付け外しを起こさない）", () => {
-    let seen: Array<(el: HTMLElement | null) => void> = []
+    const seen: Array<(el: HTMLElement | null) => void> = []
     function Probe() {
       const list = useDynamicListFocus({ keys: ["a"] })
       seen.push(list.itemRef("a"))
