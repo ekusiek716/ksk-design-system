@@ -342,7 +342,7 @@ function isAssertiveToast(t: Toast): boolean {
 
 /**
  * 読み上げ専用の live region（見た目には出さない）。polite と assertive の 2 つを、通知が
- * 出る前から空で置いておき、通知の文言（title と description）をそこへ足す。
+ * 出る前から空で置いておき、通知の文言（title・description・action の文言）をそこへ足す。
  *
  * - 後から差し込まれた live region や、入れ物ごと差し込まれた role="alert" は読み上げない
  *   スクリーンリーダーがあるため、領域は常設し、変わるのは中身だけにする。
@@ -355,10 +355,12 @@ function isAssertiveToast(t: Toast): boolean {
  * - 文言は通知が消えるまで領域に残し、消えたら外す（外したことは読まない）。
  */
 function ToastAnnouncer({ toasts }: { toasts: readonly Toast[] }) {
+  // action の文言も読む（押せる操作があることを伝える。押すのはカードのボタンを Tab でたどる）
   const renderItem = (t: Toast) => (
     <div key={t.id}>
       <p>{t.title}</p>
       {t.description && <p>{t.description}</p>}
+      {t.action && <p>{t.action.label}</p>}
     </div>
   )
   return (

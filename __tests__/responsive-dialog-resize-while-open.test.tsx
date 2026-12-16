@@ -135,7 +135,9 @@ describe("ResponsiveDialog — 開いたまま幅が変わる", () => {
     resizeTo(390)
     expect(kind()).toBe("dialog")
 
+    // 閉じた瞬間に今の幅の形（Sheet・閉じた状態）へ切り替わる
     act(() => root.render(<Controlled open={false} />))
+    expect(kind()).toBeNull()
     act(() => root.render(<Controlled open />))
     expect(kind()).toBe("sheet")
 

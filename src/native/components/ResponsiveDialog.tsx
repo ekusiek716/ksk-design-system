@@ -34,6 +34,8 @@ export interface ResponsiveDialogProps extends DialogProps {
  * TextInput・スクロール位置が消える（画面の回転・iPad の Split View・Expo web のブラウザの
  * 幅の変更で起きる）。開いている間に幅が変わっても今の形のまま見せ、次に開いたときに
  * その時点の幅で選び直す。親が描き直しても開いている間は入れ替わらない。
+ * 開いたまま幅が変わり、そのまま閉じたときは、閉じた瞬間に今の幅の形へ切り替わるので
+ * 退場のアニメーションは出ない。
  */
 export function ResponsiveDialog({ breakpoint = 600, ...props }: ResponsiveDialogProps) {
   const { theme, scales } = useTheme()

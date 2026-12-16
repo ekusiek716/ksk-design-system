@@ -110,6 +110,16 @@ describe("Toast の読み上げ領域", () => {
     expect(document.querySelectorAll('[role="alert"], [role="status"]')).toHaveLength(0)
   })
 
+  it("action の文言も読み上げ領域に入る（押せる操作があることを伝える）", async () => {
+    render(<Toaster />)
+    act(() => {
+      toast("削除しました", { duration: 0, action: { label: "元に戻す", onClick: () => {} } })
+    })
+    await flush()
+    expect(polite()!.textContent).toContain("削除しました")
+    expect(polite()!.textContent).toContain("元に戻す")
+  })
+
   it("通知が消えたら、その文言も領域から外れる", async () => {
     render(<Toaster />)
     let id = ""
