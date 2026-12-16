@@ -12,6 +12,13 @@ const config: StorybookConfig = {
     // play 関数の実行結果を Storybook UI の Interactions パネルに出す。
     // CI では vitest.storybook.config.ts 経由でヘッドレス実行する。
     "@storybook/addon-vitest",
+    // AI エージェント（Claude Code / Codex 等）が起動中の Storybook から部品の
+    // props・ストーリーを引くための MCP サーバー（`npm run storybook` の開発サーバーが
+    // http://localhost:6010/mcp で配信する。接続設定はリポジトリ直下の .mcp.json）。
+    // 開発サーバーのときだけ入れる。この addon はビルドにも部品の manifest
+    // （約 8MB の components.html / components.json）と preview の注釈を足し、公開する
+    // Storybook と vitest のブラウザテストにも載ってしまうため。
+    ...(process.argv.includes("dev") ? ["@storybook/addon-mcp"] : []),
   ],
   framework: {
     name: "@storybook/react-vite",

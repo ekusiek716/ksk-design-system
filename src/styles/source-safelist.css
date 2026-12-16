@@ -144,6 +144,7 @@
 @source inline("animate-spin");
 @source inline("appearance-none");
 @source inline("aria-disabled:opacity-50");
+@source inline("aria-disabled:pointer-events-none");
 @source inline("aria-invalid:border-[var(--Border-Caution)]");
 @source inline("aria-invalid:focus-visible:ring-[var(--Caution-Base)]");
 @source inline("aria-invalid:ring-2");
@@ -359,6 +360,7 @@
 @source inline("data-[active]:bg-[var(--Surface-Secondary)]");
 @source inline("data-[disabled]:opacity-50");
 @source inline("data-[disabled]:pointer-events-none");
+@source inline("data-[dragging=true]:cursor-grabbing");
 @source inline("data-[error=true]:text-[var(--Text-Caution)]");
 @source inline("data-[inset]:pl-8");
 @source inline("data-[invalid]:data-[state=unchecked]:not-focus-visible:border-[var(--Border-Caution)]");

@@ -788,6 +788,7 @@ DS コンポーネントを最大限活用したモックが `src/prototypes/` �
 - resources を読めないクライアントでも `get_contract` で同じ内容を取得できる。
 - 配信するのは npm パッケージ（`package.json` の `files`）に同梱されるファイルだけ。新しい `contracts/*.json` を足したら `mcp-server/src/tools/get-contract.ts` の一覧にも追加する（`mcp-server/__tests__/get-contract.test.ts` が登録漏れと同梱漏れを検出する）。
 - テストは MCP SDK のクライアントを使うため、先に `npm ci --prefix mcp-server` が要る。
+- Storybook の MCP（`@storybook/addon-mcp`）は `npm run storybook` の起動中だけ `http://localhost:6010/mcp` で使える。リポジトリ直下の `.mcp.json` に登録済みなので、Claude Code はこのリポジトリを開くと接続を確認される（先に Storybook を起動する）。Codex が `.mcp.json` を自動で読むかは未確認なので、使うときは同じ URL を Codex の MCP 設定へ登録する。
 
 ## 📖 ドキュメント
 

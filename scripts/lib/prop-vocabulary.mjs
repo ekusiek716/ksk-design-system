@@ -41,7 +41,7 @@ function walk(dir, out = []) {
   return out
 }
 
-function loadCompilerOptions(root, tsconfig) {
+export function loadCompilerOptions(root, tsconfig) {
   const path = join(root, tsconfig)
   const read = ts.readConfigFile(path, ts.sys.readFile)
   if (read.error) throw new Error(`${tsconfig} を読めません: ${ts.flattenDiagnosticMessageText(read.error.messageText, "\n")}`)
