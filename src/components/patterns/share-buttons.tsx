@@ -295,7 +295,7 @@ function ShareButtons({
               className="flex min-h-11 shrink-0 flex-col items-center gap-2 rounded-lg cursor-pointer focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]"
             >
               <span className={cn(
-                "size-12 rounded-full flex items-center justify-center transition-opacity hover:opacity-80 active:scale-95",
+                "size-12 rounded-full flex items-center justify-center ksk-press-medium hover:opacity-80",
                 meta.circleClass
               )}>
                 {feedback === "success" && <TickCircle size={18} aria-hidden="true" />}
@@ -343,7 +343,7 @@ function ShareButtons({
               aria-label={label}
               className={cn(
                 "inline-flex h-[var(--Control-Height-Lg)] w-full cursor-pointer items-center justify-center gap-2 rounded-[var(--Control-Radius)] px-[var(--Control-Padding-X-Lg)] typo-label-lg",
-                "transition-colors duration-[var(--Motion-Duration-Fast)] ease-[var(--Motion-Easing-Standard)] active:scale-[0.98]",
+                "ksk-press-medium",
                 "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]",
                 meta.blockClass ?? cn("border border-[var(--Border-Medium-Emphasis)] bg-[var(--Surface-Primary)]", meta.inlineClass)
               )}

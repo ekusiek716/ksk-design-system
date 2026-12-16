@@ -32,6 +32,7 @@ describe("Web の motion.css と scales.motion が同じ値", () => {
       sheetEnter: 320,
       sheetSettle: 280,
       ring: 400,
+      press: 100,
       crossfade: 150,
     })
   })
@@ -58,6 +59,7 @@ describe("Web の motion.css と scales.motion が同じ値", () => {
       accelerate: [0.42, 0, 1, 1],
       decelerate: [0.16, 1, 0.3, 1],
       bounce: [0.34, 1.56, 0.64, 1],
+      press: [0.25, 1, 0.5, 1],
     })
     expect(Object.keys(scales.motion.easing)).not.toEqual(expect.arrayContaining(["snappy"]))
   })
@@ -74,6 +76,14 @@ describe("Web の motion.css と scales.motion が同じ値", () => {
     for (const [, name, args] of curves) {
       const key = camel(name) as keyof typeof scales.motion.easing
       expect(scales.motion.easing[key], name).toEqual(args.split(",").map((n) => Number(n.trim())))
+    }
+    // 押下の縮み率（--Motion-Press-Scale-*）も 1 つも落とさない。動きを減らす設定の 1 は
+    // @media の中にあり motionRoot に含まれないので、native へは通常時の値だけが出る。
+    const pressScales = [...motionRoot.matchAll(/--Motion-Press-Scale-([A-Za-z-]+):\s*([\d.]+);/g)]
+    expect(pressScales.length).toBeGreaterThan(0)
+    expect(Object.keys(scales.motion.pressScale)).toHaveLength(pressScales.length)
+    for (const [, name, value] of pressScales) {
+      expect(scales.motion.pressScale[camel(name) as keyof typeof scales.motion.pressScale], name).toBe(Number(value))
     }
   })
 })

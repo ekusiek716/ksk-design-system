@@ -125,7 +125,7 @@ describe("native Button variant=glass の containerStyle（#754）", () => {
     hosts.pressed = true
     render(<Button variant="glass" pressedContainerStyle={pressedContainerStyle}>A</Button>)
     expect(layers().outer.style.backgroundColor).toBe("#123456")
-    expect(layers().inner.style).toMatchObject({ paddingHorizontal: 4, transform: [{ scale: 0.96 }] })
+    expect(layers().inner.style).toMatchObject({ paddingHorizontal: 4, transform: [{ scale: 0.97 }] })
 
     hosts.records = []
     render(<Button variant="glass" disabled pressedContainerStyle={pressedContainerStyle}>A</Button>)

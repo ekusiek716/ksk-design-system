@@ -109,7 +109,9 @@ function BannerCarousel({
                 // 内側の二重リング。画像（absolute inset-0）が自身の inset 影を隠すため ::after に描く
                 OVERLAY_FOCUS_RING_INSET_OVER,
                 (item.href || item.onClick) && "cursor-pointer",
-                "hover:opacity-95 active:scale-[.98] transition-transform",
+                "hover:opacity-95",
+                // 押せるバナー（href / onClick あり）だけ押下で沈む
+                (item.href || item.onClick) && "ksk-press-weak",
                 ASPECT[itemAspectRatio] ?? "aspect-[2/1]",
                 item.href && "block",
                 // 既定背景（-Bold: ダークで明色化）は連動して反転する Text-on-Inverse、

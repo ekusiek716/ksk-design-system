@@ -55,11 +55,13 @@ elevation:                                          # 影色は neutral（Gray-9
 motion:                                            # 実体は var(--Motion-*)（src/styles/motion.css）
   microIn: "150ms ease-out"                        # --Motion-Duration-Fast  / fade-in / scale-in
   enter: "200ms ease-out"                          # --Motion-Duration-Base  / fade-in-up / slide-in
-  slow: "300ms ease-out"                           # --Motion-Duration-Slow  / 面積の大きい変化・押下バウンス
+  slow: "300ms ease-out"                           # --Motion-Duration-Slow  / 面積の大きい変化（押下には使わない）
   slower: "500ms ease-out"                         # --Motion-Duration-Slower / 進捗の追従
   sheetSpring: "280ms cubic-bezier(0.32,0.72,0,1)" # --Motion-Duration-Sheet-Settle + --Motion-Easing-Emphasized
   sheetEnter: "320ms cubic-bezier(0.32,0.72,0,1)"  # --Motion-Duration-Sheet-Enter + --Motion-Easing-Emphasized
   ring: "400ms ease-out"                           # --Motion-Duration-Ring + --Motion-Easing-Standard（ProgressRing）
+  pressDown: "100ms cubic-bezier(0.25,1,0.5,1)"    # --Motion-Duration-Press + --Motion-Easing-Press（押した瞬間に沈む。ksk-press-*）
+  pressUp: "150ms cubic-bezier(0.25,1,0.5,1)"      # --Motion-Duration-Fast + --Motion-Easing-Press（離すと戻る）
 layering:                                          # z-index スケール（src/preset.css の --Z-*）
   raised: 10
   sticky: 30
@@ -240,11 +242,12 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 |---|---|---|
 | `--Motion-Duration-Fast` | 150ms | マイクロ（fade / scale / 色変化） |
 | `--Motion-Duration-Base` | 200ms | 標準。入場・退場・レイアウト変化の既定 |
-| `--Motion-Duration-Slow` | 300ms | 面積の大きい要素・押下バウンス・画像トランジション |
+| `--Motion-Duration-Slow` | 300ms | 面積の大きい要素・画像トランジション（押下には使わない） |
 | `--Motion-Duration-Slower` | 500ms | 進捗のような「じわっと追従」表示専用 |
 | `--Motion-Duration-Sheet-Enter` | 320ms | Sheet の表示・スナップ移動（Emphasized と対） |
 | `--Motion-Duration-Sheet-Settle` | 280ms | Sheet のドラッグ解放後の吸着・閉じ |
 | `--Motion-Duration-Ring` | 400ms | ProgressRing のリング描画 |
+| `--Motion-Duration-Press` | 100ms | 押下で沈む側（共通クラス `ksk-press-*`）。戻る側は Fast |
 | `--Motion-Duration-Crossfade` | 150ms | 動きを減らす設定のとき、位置の動きの代わりに使うフェード（不透明度だけ。0.01ms に落とさない） |
 
 | easing | 値 | 用途 |
@@ -253,7 +256,8 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 | `--Motion-Easing-Emphasized` | `cubic-bezier(0.32,0.72,0,1)` | iOS 風スプリング。Sheet / Dialog の展開・ドラッグ |
 | `--Motion-Easing-Accelerate` | `cubic-bezier(0.42,0,1,1)` | 加速。CSS の `ease-in`。落下する紙吹雪 |
 | `--Motion-Easing-Decelerate` | `cubic-bezier(0.16,1,0.3,1)` | 強い減速。celebration の紙吹雪 |
-| `--Motion-Easing-Bounce` | `cubic-bezier(0.34,1.56,0.64,1)` | 行き過ぎて戻る。Button 押下など触感を出す箇所限定 |
+| `--Motion-Easing-Bounce` | `cubic-bezier(0.34,1.56,0.64,1)` | 行き過ぎて戻る。祝福の演出など触感を意図した箇所限定（押下には使わない） |
+| `--Motion-Easing-Press` | `cubic-bezier(0.25,1,0.5,1)` | 押下専用。先頭で一気に動く強い ease-out（easeOutQuart） |
 
 | spring | 減衰比 / 応答 | native（stiffness / damping、質量 1） | 用途 |
 |---|---|---|---|
@@ -265,8 +269,9 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
   `Animated.spring` に渡す。勢いの無い動き（メニュー・ダイアログが開くだけ）に Momentum を使わない。
   原則と部品ごとの対応は [docs/motion-feel.md](docs/motion-feel.md)。
 - 控えめが基本。バウンドや派手な動きはしない。
-- 実カーブは5種類。通常UIは **Standard**、Sheet / Dialogは **Emphasized**。
+- 実カーブは6種類。通常UIは **Standard**、Sheet / Dialogは **Emphasized**。
   Accelerate / Decelerate は方向性を持つcelebration、Bounceは触感を意図した操作だけに使う。
+  Press は押下専用で、直接ではなく共通クラス `ksk-press-*` 経由で使う（下の「押下の反応」）。
 - `--Motion-Easing-Snappy` / `--Motion-Easing-Default` / `--Motion-Easing-InOut` は
   consumer互換のdeprecated aliasとして
   Standardへ解決する。新規コードでは使用せず、v2まで削除しない。
@@ -282,6 +287,35 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
   同じ値が出る。正本は `motion.css` で、`npm run generate:tokens` が写す（tokens.json には置かない）。
   native で Web のトークンに当たらない尺を使うときは直書きでよいが、理由を
   `__tests__/native-motion-z-tokens-contract.test.ts` の一覧に書く。
+
+### 押下の反応（press feedback）
+
+押した瞬間（約 100ms 以内）にわずかに沈み、離すと戻る。縮み率は押したものの大きさで 3 段から選び、
+共通クラス `ksk-press-strong` / `ksk-press-medium` / `ksk-press-weak`（`src/styles/press.css`）を className に付ける。
+`active:scale-95` のような直書きはしない（lint の P056）。
+
+| クラス | トークン | 値 | 使う場所 |
+|---|---|---|---|
+| `ksk-press-strong` | `--Motion-Press-Scale-Strong` | 0.94 | アイコンだけのボタン・小さな丸ボタン（約 48px 以下） |
+| `ksk-press-medium` | `--Motion-Press-Scale-Medium` | 0.97 | ボタン・チップ・タイル・ガラスのボタンなど、操作子の既定 |
+| `ksk-press-weak` | `--Motion-Press-Scale-Weak` | 0.98 | カード・バナー・統計カードなど面積の大きい押せる面 |
+
+- 沈む側は `--Motion-Duration-Press`（100ms）、戻る側は `--Motion-Duration-Fast`（150ms）、曲線は `--Motion-Easing-Press`。
+  行き過ぎる Bounce は押下には使わない（勢いの無い動きの行き過ぎになる）。
+- 縮み率は CSS の `scale` プロパティで当てる（`transform` を使わないので、利用側の `translate` / `rotate` と衝突しない）。
+- 動きを減らす設定（`prefers-reduced-motion`）では `--Motion-Press-Scale-*` が 1 になり縮まない。色の変化だけ残る。
+- 押下クラスは `transition-property` に色・不透明度・明るさ（filter）・scale を持つ（box-shadow は入れない。フォーカスリングが遅れて出るため）。同じ要素に Tailwind の `transition-*`（`transition-colors` は scale が即時になり、`transition-all` / `duration-*` は沈む時間と曲線が既定値に変わる）を
+  重ねると上書きされて scale が即時になるので付けない。
+- Card のように「押せる面（`card-overlay`）の子孫だけを押下の対象にしたい」ときは `ksk-press-overlay` を併記する
+  （`:active` は子孫を押しても親に伝わり、CardAction を押してもカード全体が沈むため）。
+- React Native では `scales.motion.pressScale.{strong,medium,weak}` に同じ値が出る。native の Button（raised 以外）・IconButton・
+  Card・MediaActionCluster は `usePressScale` で当てる（OS の「視差効果を減らす」では 1）。Pressable の `pressed` は即時なので、
+  沈む側は押した瞬間・戻る側もアニメ無しで戻る。
+- 押した所から開く: Popover / Select / DropdownMenu / Tooltip / HoverCard の開く拡大（`zoom-in-95`）の起点は、中心ではなく
+  Radix が渡す `--radix-*-content-transform-origin`（`origin-(--radix-popover-content-transform-origin)` など）にする。
+  下に開けば上辺、上に開けば下辺、トリガーに近い側から出る。新しく Radix のオーバーレイ部品を足すときも同じ。
+  Dialog / Sheet / AlertDialog は画面中央・端から出る面なので対象外。
+- 考え方の出典: emilkowalski/skills の apple-design（MIT。Apple の WWDC のデザイン講演の原則）。コードは写していない。
 
 ## Layering（z-index）
 

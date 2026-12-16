@@ -61,6 +61,20 @@ const TOUCH_TARGET_VARIANTS = [
 ] as const
 
 /**
+ * 押下の反応（ksk-press-*。実体は src/styles/press.css）。押した瞬間に沈み、離すと戻る。
+ * 縮み率は大きさで選ぶ: アイコンだけのボタンは strong（0.94）、それ以外は medium（0.97）。
+ * link は文字そのものなので縮めない（色の変化だけ。base から外した transition-colors を link が持つ）。
+ * 色・明るさの transition は押下クラスが持つので、variant 側に transition-* を書かないこと
+ *（Tailwind の transition-* は押下クラスより強く、scale の transition を消してしまう）。
+ */
+const PRESS_VARIANTS = [
+  ...TOUCH_TARGET_VARIANTS.filter((v) => v !== "link"),
+  "glass",
+  "glass-inverse",
+  "glass-accent",
+] as const
+
+/**
  * 塗りつぶし variant（default / destructive / info / warning / success / accent）は、
  * フォーカスリングを面から離す 2px のすき間（focus-visible:ring-offset-2、Surface-Primary 色）を各 variant に持つ。
  * クラス名は完全な文字列で書く必要があるため定数にまとめず、各行へ直書きしている。
@@ -80,7 +94,7 @@ const TOUCH_TARGET_VARIANTS = [
  *   （--glass-focus-ring。写真・ブラー面の上でも溶けない白 + 濃色）が担う。
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-[var(--Control-Gap)] whitespace-nowrap typo-label-md transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer",
+  "inline-flex items-center justify-center gap-[var(--Control-Gap)] whitespace-nowrap typo-label-md focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer",
   {
     variants: {
       variant: {
@@ -107,15 +121,16 @@ const buttonVariants = cva(
         info: "bg-[var(--Info-Base)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Info-Button)] active:bg-[var(--Active-Info-Button)] rounded-[var(--Control-Radius)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
         warning: "bg-[var(--Warning-Base)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Warning-Button)] active:bg-[var(--Active-Warning-Button)] rounded-[var(--Control-Radius)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
         success: "bg-[var(--Success-Base)] text-[var(--Text-on-Inverse)] hover:bg-[var(--Hover-Success-Button)] active:bg-[var(--Active-Success-Button)] rounded-[var(--Control-Radius)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
-        link: "text-[var(--Text-Accent-Primary)] underline-offset-4 hover:underline",
+        link: "text-[var(--Text-Accent-Primary)] underline-offset-4 transition-colors hover:underline",
         // glass の押下は不透明度を落とさず「わずかに縮んで増光」させる
         // （iOS の Liquid Glass はタップでガラスがハイライトする挙動）。
-        // リリース時はオーバーシュートする bezier で液体的に弾ませる。
-        glass: "glass glass-specular text-[var(--Text-High-Emphasis)] transition-all duration-[var(--Motion-Duration-Slow)] ease-[var(--Motion-Easing-Bounce)] hover:brightness-[1.06] active:scale-[0.96] active:brightness-110 rounded-[var(--Control-Radius)]",
-        "glass-inverse": "glass glass-specular glass-inverse text-[var(--glass-button-text)] transition-all duration-[var(--Motion-Duration-Slow)] ease-[var(--Motion-Easing-Bounce)] hover:brightness-[1.06] active:scale-[0.96] active:brightness-110 rounded-[var(--Control-Radius)]",
+        // 沈み・戻りの時間と縮み率は他のボタンと同じ押下クラス（ksk-press-*）に任せる。
+        // 以前は Slow＋Bounce で、押した瞬間に反応せず戻りで行き過ぎていた。
+        glass: "glass glass-specular text-[var(--Text-High-Emphasis)] hover:brightness-[1.06] active:brightness-110 rounded-[var(--Control-Radius)]",
+        "glass-inverse": "glass glass-specular glass-inverse text-[var(--glass-button-text)] hover:brightness-[1.06] active:brightness-110 rounded-[var(--Control-Radius)]",
         // glass-accent — ブランドカラーをティントした glass。FAB（円形アイコンボタン）等の
         // 主要アクションを、中立色の glass より一段強い存在感で目立たせたい時に使う。
-        "glass-accent": "glass glass-specular glass-accent text-[var(--Text-on-Inverse)] transition-all duration-[var(--Motion-Duration-Slow)] ease-[var(--Motion-Easing-Bounce)] hover:brightness-[1.06] active:scale-[0.96] active:brightness-110 rounded-[var(--Control-Radius)]",
+        "glass-accent": "glass glass-specular glass-accent text-[var(--Text-on-Inverse)] hover:brightness-[1.06] active:brightness-110 rounded-[var(--Control-Radius)]",
         accent: "bg-gradient-to-r from-[var(--Brand-Primary)] to-[var(--Brand-Action)] text-[var(--Text-on-Inverse)] border border-transparent hover:opacity-90 rounded-[var(--Control-Radius)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--Surface-Primary)]",
         // inverse — 暗背景・ヒーローセクション上に乗せる primary CTA。
         // 白背景 + アクセント文字（Brand-Primary）。
@@ -157,6 +172,16 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
+      {
+        variant: [...PRESS_VARIANTS],
+        size: ["icon", "icon-sm", "icon-lg", "icon-xl"],
+        className: "ksk-press-strong",
+      },
+      {
+        variant: [...PRESS_VARIANTS],
+        size: ["xs", "sm", "default", "lg", "xl", "hero", "icon-fab", "match"],
+        className: "ksk-press-medium",
+      },
       {
         variant: [...TOUCH_TARGET_VARIANTS],
         size: ["xs", "sm", "icon-sm"],
