@@ -51,6 +51,8 @@ export const CONTRACT_DEFINITIONS: readonly ContractDefinition[] = [
   json("screen-patterns", "contracts/screen-patterns.json", "画面実装前にシェル/パターンを選ぶ decisionTree"),
   json("design-context", "contracts/design-context.json", "DESIGN.md と正本ファイルの関係・AI 向け検査方針"),
   json("deprecations", "contracts/deprecations.json", "非推奨 API の台帳（移行先・削除予定）"),
+  json("a11y-guarantees", "contracts/a11y-guarantees.json", "読みやすさ（アクセシビリティ）の保証の語彙と、部品ごとの保証・検証の対応"),
+  json("prop-vocabulary", "contracts/prop-vocabulary.json", "props の名前の正本（軸ごとの正しい名前・別名・既存の揺れの台帳）"),
   json("component-docs-guidance", "contracts/component-docs-guidance.json", "迷いやすい部品の使い分け"),
   json("native-device-verification", "contracts/native-device-verification.json", "ネイティブ実機検証の観点と記録方針"),
   json("a11y-guarantees", "contracts/a11y-guarantees.json", "部品ごとの読みやすさの保証（語彙・検証したテスト・未対応の部品）"),
