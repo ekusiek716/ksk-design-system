@@ -70,6 +70,16 @@ function systemColor(name: string, property: "backgroundColor" | "color" = "back
   return value
 }
 
+/** トークン（CSS 変数）が実際に描かれる rgb。 */
+function tokenColor(variable: string) {
+  const probe = document.createElement("div")
+  probe.style.backgroundColor = `var(${variable})`
+  document.body.appendChild(probe)
+  const value = getComputedStyle(probe).backgroundColor
+  probe.remove()
+  return value
+}
+
 const paint = (el: Element) => {
   const c = getComputedStyle(el as HTMLElement)
   return { background: c.backgroundColor, color: c.color, borderColor: c.borderTopColor, borderWidth: c.borderTopWidth }
@@ -115,10 +125,12 @@ describe("Switch", () => {
     expect(paint(c.querySelector('[data-slot="switch"]')!).background).toBe(systemColor("Highlight"))
   })
 
-  it("通常表示ではオンの溝を Highlight にしない（見た目を変えない）", () => {
+  it("通常表示は従来どおりのトークンの色（見た目を変えない）", () => {
     const { on, onThumb } = parts(render())
-    expect(paint(on).background).not.toBe(systemColor("Highlight"))
-    expect(paint(onThumb).background).not.toBe(systemColor("HighlightText"))
+    // 通常表示は従来どおり: オンの溝は Brand-Primary、つまみは Surface-Primary
+    // （システム色の HighlightText は環境によって白と同じ値になるので、システム色との比較ではなくトークンと比べる）
+    expect(paint(on).background).toBe(tokenColor("--Brand-Primary"))
+    expect(paint(onThumb).background).toBe(tokenColor("--Surface-Primary"))
   })
 })
 
@@ -209,9 +221,9 @@ describe("Pagination", () => {
     expect(paint(c.querySelector("button")!).background).toBe(systemColor("Highlight"))
   })
 
-  it("通常表示では Highlight にならない（見た目を変えない）", () => {
+  it("通常表示は従来どおりのトークンの色（見た目を変えない）", () => {
     const { current } = links(render())
-    expect(paint(current).background).not.toBe(systemColor("Highlight"))
+    expect(paint(current).background).toBe(tokenColor("--Brand-Primary"))
   })
 })
 
@@ -257,11 +269,12 @@ describe("ProgressSteps", () => {
     expect(paint(label(0)).color).not.toBe(paint(label(2)).color)
   })
 
-  it("通常表示では Highlight / GrayText にならない（見た目を変えない）", () => {
+  it("通常表示は従来どおりのトークンの色（見た目を変えない）", () => {
     const { circle, lines } = parts(render())
-    expect(paint(circle(0)).background).not.toBe(systemColor("Highlight"))
-    expect(paint(lines[0]).background).not.toBe(systemColor("Highlight"))
-    expect(paint(circle(2)).borderColor).not.toBe(systemColor("GrayText"))
+    expect(paint(circle(0)).background).toBe(tokenColor("--Brand-Primary"))
+    expect(paint(lines[0]).background).toBe(tokenColor("--Brand-Primary"))
+    expect(paint(circle(1)).borderColor).toBe(tokenColor("--Brand-Primary"))
+    expect(paint(circle(2)).borderColor).toBe(tokenColor("--Border-Medium-Emphasis"))
   })
 })
 
