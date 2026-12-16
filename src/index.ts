@@ -520,5 +520,36 @@ export {
 } from "./lib/categorical"
 export type { CategoricalIndex } from "./lib/categorical"
 
+// さわり心地の土台（ばね・指の速度・着地の予測・端の抵抗）。native/ui からも同じ関数を出す。
+// 原則と部品ごとの対応は docs/motion-feel.md
+export {
+  createSpringAnimator,
+  createVelocityTracker,
+  decelerationRates,
+  isSpringAtRest,
+  pickSnapPoint,
+  projectMomentum,
+  projectPosition,
+  RUBBER_BAND_CONSTANT,
+  rubberBand,
+  rubberBandClamp,
+  springPresets,
+  springToPhysics,
+  stepSpring,
+} from "./lib/motion"
+export type {
+  SnapChoice,
+  SpringAnimator,
+  SpringAnimatorOptions,
+  SpringConfig,
+  SpringFrame,
+  SpringPhysics,
+  SpringPresetName,
+  SpringRestOptions,
+  SpringState,
+  VelocityTracker,
+  VelocityTrackerOptions,
+} from "./lib/motion"
+
 export { SemanticIcon, SEMANTIC_ICONS } from "./components/ui/semantic-icon"
 export type { SemanticIconProps, SemanticIconName } from "./components/ui/semantic-icon"

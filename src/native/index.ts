@@ -40,4 +40,6 @@ export {
   type ScrimAlignmentStyle,
   type ScrimContentStyle,
 } from "./scrim-layout"
+// さわり心地の土台（Web の ksk-design-system と同じ純粋な関数）。docs/motion-feel.md
+export * from "../lib/motion"
 export * from "./components"
