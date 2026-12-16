@@ -295,6 +295,57 @@ describe("FileUpload imageDimensions — 中断と URL の解放", () => {
     expect(listed()).toEqual(["b.png", "slow.png"])
   })
 
+  it("検査している間に受け付ける条件が変わったら、検査を取り消して古い条件の結果を反映しない（maxFiles・規則）", async () => {
+    registerImage("slow.png", "hang")
+    const onUpload = vi.fn()
+    const render = (props: Partial<FileUploadProps>) =>
+      act(() => root.render(<FileUpload accept="image/*" multiple onUpload={onUpload} {...props} />))
+    render({ maxFiles: 3, imageDimensions: { minWidth: 1000 } })
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    pick(input, [file("slow.png")])
+    // 検査中に上限を下げる → 取り消され、書き込まれない
+    render({ maxFiles: 0, imageDimensions: { minWidth: 1000 } })
+    await act(async () => {
+      finishHung("slow.png", 2000, 2000)
+      await tick()
+    })
+    expect(onUpload).not.toHaveBeenCalled()
+    expect(listed()).toEqual([])
+    expect(revoked).toEqual(created)
+    expect(container.querySelector('[data-slot="file-upload"] [role="button"]')!.hasAttribute("aria-busy")).toBe(false)
+
+    // 規則（縦横比）を変えたときも同じ。新しい規則で選び直せば反映される
+    registerImage("slow2.png", "hang")
+    render({ maxFiles: 3, imageDimensions: { aspectRatio: "16:9" } })
+    pick(input, [file("slow2.png")])
+    render({ maxFiles: 3, imageDimensions: { aspectRatio: "1:1" } })
+    await act(async () => {
+      finishHung("slow2.png", 1600, 900)
+      await tick()
+    })
+    expect(onUpload).not.toHaveBeenCalled()
+    registerImage("sq.png", 500, 500)
+    pick(input, [file("sq.png")])
+    await settle()
+    expect(listed()).toEqual(["sq.png"])
+  })
+
+  it("規則の中身が同じなら（毎回新しい object でも）検査は取り消されない。最新の onUpload が呼ばれる", async () => {
+    registerImage("slow.png", "hang")
+    const first = vi.fn()
+    const second = vi.fn()
+    act(() => root.render(<FileUpload accept="image/*" imageDimensions={{ minWidth: 10 }} onUpload={first} />))
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    pick(input, [file("slow.png")])
+    act(() => root.render(<FileUpload accept="image/*" imageDimensions={{ minWidth: 10 }} onUpload={second} />))
+    await act(async () => {
+      finishHung("slow.png", 100, 100)
+      await tick()
+    })
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
   it("検査中だけ、読み上げ用の status に「画像を確認しています」が出る。規則が無ければ領域を足さない", async () => {
     registerImage("slow.png", "hang")
     const { input } = mount({ imageDimensions: { minWidth: 1 } })

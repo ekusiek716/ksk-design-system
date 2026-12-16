@@ -92,8 +92,16 @@ function FileUpload({
   const filesRef = useLatestRef(files)
   const dimensionsRef = useLatestRef({ imageDimensionsLabel, labels: defaultLabels })
   const checkAbort = React.useRef<AbortController | null>(null)
+  const onUploadRef = useLatestRef(onUpload)
   // アンマウントで検査を中断する（読み込み中の画像と URL を残さない）
   React.useEffect(() => () => checkAbort.current?.abort(), [])
+  // 検査している間に受け付ける条件（上限・複数選択・寸法の規則・無効）が変わったら、古い条件で検査した
+  // 結果を反映しないよう検査を取り消す（選び直してもらう）
+  const { minWidth, minHeight, aspectRatio, aspectTolerance } = imageDimensions ?? {}
+  // （検査の後始末は検査自身の finally が行うので、ここでは中断するだけ）
+  React.useEffect(() => {
+    checkAbort.current?.abort()
+  }, [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance])
 
   const validate = (incoming: File[]): File[] | null => {
     setError(null)
@@ -115,7 +123,7 @@ function FileUpload({
   const commitFiles = (next: File[]) => {
     setFiles(next)
     filesRef.current = next
-    onUpload?.(next)
+    onUploadRef.current?.(next)
   }
 
   const dimensionMessage = (issue: ImageDimensionIssue): string => {
