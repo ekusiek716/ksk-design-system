@@ -60,6 +60,13 @@
    "ksk-design-system/tokens/shadow" を使う。 */
 @import "./shadow.css";
 
+/* 押せる範囲だけを 44px に広げる共通クラス（ksk-tap-target / ksk-tap-target-y）。
+   Button・Chip・pill 等が className に持つクラスの定義で、Tailwind のクラス走査では
+   生成されない通常の CSS。preset を使わず個別 subpath だけを import する消費側でも
+   44px の当たり判定が消えないよう、ここから読み込む。定義元は tap-target.css の1箇所。
+   preset-core はこの product-theme を読み込むので、preset 構成でもここ経由で入る。 */
+@import "./tap-target.css";
+
 :root {
   /* Settings rows: independent of button dimensions; 44px floor in the component. */
   --Settings-Row-Min-Height: 3.5rem;

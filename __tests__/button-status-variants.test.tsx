@@ -54,6 +54,6 @@ describe("Button の状態色 variant（#598）", () => {
   })
 
   it("小さいサイズでは当たり判定拡張（#601）も付く", () => {
-    expect(classesOf(buttonVariants({ variant: "warning", size: "sm" }))).toContain("before:min-h-11")
+    expect(classesOf(buttonVariants({ variant: "warning", size: "sm" }))).toContain("ksk-tap-target")
   })
 })
