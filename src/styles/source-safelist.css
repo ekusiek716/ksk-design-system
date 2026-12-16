@@ -274,6 +274,7 @@
 @source inline("bg-black/55");
 @source inline("bg-current");
 @source inline("bg-gradient-to-r");
+@source inline("bg-inherit");
 @source inline("bg-transparent");
 @source inline("block");
 @source inline("blur");
@@ -594,6 +595,7 @@
 @source inline("h-0");
 @source inline("h-0.5");
 @source inline("h-1.5");
+@source inline("h-1/2");
 @source inline("h-10");
 @source inline("h-11");
 @source inline("h-12");
@@ -1368,6 +1370,7 @@
 @source inline("top-[max(1rem,var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px)))]");
 @source inline("top-[max(var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px)),2rem)]");
 @source inline("top-[var(--Nav-Item-Label-Offset-Y,0px)]");
+@source inline("top-full");
 @source inline("touch-manipulation");
 @source inline("touch-none");
 @source inline("touch-pan-y");

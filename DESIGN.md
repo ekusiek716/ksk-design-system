@@ -242,8 +242,8 @@ KSK の必須正本・publish 依存にせず、KSK 固有の multi-theme / nati
 | `--Motion-Duration-Base` | 200ms | 標準。入場・退場・レイアウト変化の既定 |
 | `--Motion-Duration-Slow` | 300ms | 面積の大きい要素・押下バウンス・画像トランジション |
 | `--Motion-Duration-Slower` | 500ms | 進捗のような「じわっと追従」表示専用 |
-| `--Motion-Duration-Sheet-Enter` | 320ms | Sheet の表示・スナップ移動（Emphasized と対） |
-| `--Motion-Duration-Sheet-Settle` | 280ms | Sheet のドラッグ解放後の吸着・閉じ |
+| `--Motion-Duration-Sheet-Enter` | 320ms | シート風の自前の表示・スナップ移動（Emphasized と対）。DS の Web の Sheet はばね（下の spring）で動き、この尺は使わない |
+| `--Motion-Duration-Sheet-Settle` | 280ms | シート風の自前のドラッグ解放後の吸着・閉じ。DS の Web の Sheet は使わない |
 | `--Motion-Duration-Ring` | 400ms | ProgressRing のリング描画 |
 | `--Motion-Duration-Crossfade` | 150ms | 動きを減らす設定のとき、位置の動きの代わりに使うフェード（不透明度だけ。0.01ms に落とさない） |
 
@@ -414,6 +414,7 @@ React Native には `scales.zIndex`（`nav` / `modal` / `toast` など）とし�
 - **Dialog（中央モーダル）**= タスク面（フォーム/絞り込み）。`role="dialog"`、`{rounded.modal}`。
 - **AlertDialog / ConfirmDialog（割り込み確認）**= 削除等の"止める"操作。`role="alertdialog"`、背景タップで閉じない・中央表示。
 - **Sheet（端寄せ）**: `side="bottom"` でボトムシート。`swipeToClose` で全面下スワイプ閉じ（入力欄・Slider・`data-no-swipe` の中から始めたドラッグと、マウスで文字の上から始めたドラッグは子要素の操作として扱い閉じない。ハンドルは常に掴める）。`{rounded.sheet}`。
+  下シート（bottom / float 系・snap・swipeToClose のドロワー）は下（横）から出て下（横）へ帰り、動いている途中でも掴める・弾くと勢いのまま消える・段は勢いで選ぶ（docs/motion-feel.md）。
 - **Input**: 1px `{colors.border}` ＋ `{rounded.surface}` ＋ 高さ 48px。
 
 ## Voice & Tone

@@ -70,8 +70,9 @@ function focusLayerTarget(container: HTMLElement | null, target: LayerAutoFocusT
 // When `snapPoints` is provided to <Sheet>, descendant <SheetContent
 // side="bottom"> renders in "snap mode": the sheet height is fixed to the
 // largest snap, and translateY is computed from the active snap. Drag on the
-// indicator moves the sheet, release snaps to the nearest point. Dragging
-// below the smallest snap (with dismissible) closes the sheet.
+// indicator moves the sheet, release snaps to the point nearest to where the
+// momentum would carry it (a quick flick reaches the next snap). Dragging /
+// flicking below half the smallest snap (with dismissible) closes the sheet.
 //
 // Snap points are accepted as numbers (viewport ratio 0..1) for now; string
 // values like "450px" are accepted but treated as their parsed ratio against
@@ -365,6 +366,9 @@ const FLICK_VELOCITY_THRESHOLD = 0.5
  * Velocity of the drag (px/ms, positive = downward) over the trailing
  * {@link FLICK_VELOCITY_WINDOW_MS} ending at `releaseT`.
  *
+ * 現在のジェスチャはこの関数ではなく `createVelocityTracker`（src/lib/motion。直近 100ms の
+ * 当てはめ・止めてから離したら 0）で速度を測る。単体テストの互換のために残している。
+ *
  * Only samples within the window *before release* count, so a flick followed
  * by a pause-then-release reads ~0 (the finger was still at release) and does
  * not register as a flick. Returns 0 when there are fewer than two qualifying
@@ -456,6 +460,11 @@ interface SheetProps
   extends React.ComponentProps<typeof DialogPrimitive.Root> {
   snapPoints?: SnapPoint[]
   activeSnapPoint?: SnapPoint | null
+  /**
+   * 段が変わったときに呼ばれる。ハンドルのドラッグ中は途中の比率（snapPoints に無い値）も
+   * 届く（動画を縮める push-up 等の追従用。6px 以上動かしてから）。離したときは snapPoints の
+   * どれか（勢いのまま止まる位置に一番近い段）。非制御版で Sheet 自身の段が変わるのは離したとき。
+   */
   setActiveSnapPoint?: (s: SnapPoint | null) => void
   /** index in `snapPoints` from which the backdrop overlay starts to fade in */
   fadeFromIndex?: number
@@ -729,6 +738,61 @@ function writeOverlayOpacity(el: HTMLElement | null, value: number) {
   if (el) el.style.opacity = value >= 1 ? "" : String(value)
 }
 
+/**
+ * swipeToClose の下シート（side="bottom"）と横ドロワー（"left" / "right"）の動き。
+ * 出入り・ドラッグ後の着地をばねで動かし、transform と背景の暗さを直接書く（React は描き直さない）。
+ * offset は閉じる向きへのずれ（px）。開いた位置より開く向きへは行かない（画面の端に貼り付いた面
+ * なので、ずれると隙間が見える）。
+ */
+function useEdgeSheetMotion(
+  rootCtx: SheetRootContextValue | null,
+  sheetRef: React.RefObject<HTMLDivElement | null>,
+  edge: "bottom" | "left" | "right"
+) {
+  const overlayRef = React.useRef<HTMLDivElement>(null)
+  // この回のジェスチャで動き（開く途中・戻る途中）を掴んだか。掴んで動かさなかったら続きを動かす
+  const grabbedRef = React.useRef(false)
+  const closedRef = React.useRef(0)
+  const appliedRef = React.useRef(0)
+  /** 閉じた位置（画面の外）を測り直す。背景の暗さの割合にも使う */
+  const measure = React.useCallback(() => {
+    const el = sheetRef.current
+    const closed =
+      edge === "bottom" ? measureBottomClosed(el, appliedRef.current) : measureSideClosed(el, appliedRef.current, edge)
+    if (closed != null) closedRef.current = closed
+    return closed
+  }, [sheetRef, edge])
+  const sheet = useSheetMotion({
+    open: rootCtx ? rootCtx.open : null,
+    rest: 0,
+    minOffset: 0,
+    openedAtRef: rootCtx?.openedAtRef,
+    measureClosed: measure,
+    write: (offset, fade) => {
+      const el = sheetRef.current
+      if (!el) return
+      appliedRef.current = offset
+      el.style.transform =
+        edge === "bottom"
+          ? `translate3d(0, ${offset}px, 0)`
+          : `translate3d(${closeAxisTranslate(offset, edge)}px, 0, 0)`
+      el.style.opacity = fade == null ? "" : String(fade)
+      writeOverlayOpacity(overlayRef.current, overlayOpacityFor(offset, closedRef.current) * (fade ?? 1))
+    },
+  })
+  const { motion } = sheet
+  // 押した瞬間に、動いている途中（開く途中・戻る途中）ならその場で止めて指に渡す（掴む）。
+  // 止まっているときは、ドラッグと決まるまで掴まない（ボタンを押すだけの操作で状態を変えない）。
+  // 閉じる途中は取り消せない（開閉は親が決めたもの）ので false。
+  const grabOnPress = React.useCallback(() => {
+    grabbedRef.current = false
+    if (motion.phase === "exiting") return false
+    if (motion.phase !== "idle") grabbedRef.current = motion.grab()
+    return true
+  }, [motion])
+  return { ...sheet, overlayRef, grabbedRef, grabOnPress, measure }
+}
+
 /** ドラッグインジケーター（Apple HIG: 36×5pt, gray, centered） */
 function SheetDragIndicator() {
   return (
@@ -901,6 +965,10 @@ interface SheetContentProps
    *
    * Ignored when the parent <Sheet> uses `snapPoints` (snap mode handles its
    * own drag).
+   *
+   * 動き（docs/motion-feel.md）: 開く途中・ドラッグを離して戻る途中に押すと、その場で止まり
+   * 見えている位置から指に付いてくる。弾いて閉じると、その速度のままばねで消える。背景の暗さは
+   * シートの位置に連動する。閉じる動きの間（0.2〜0.4 秒）は掴めない。
    */
   swipeToClose?: boolean
   /**
@@ -1320,12 +1388,11 @@ function SheetContent({
 // ============================================================================
 // swipeToClose bottom sheet (non-snap)
 // ----------------------------------------------------------------------------
-// Content-sized sheet (height auto). On pointer-down over the drag indicator
-// we capture the pointer, translate the sheet downward while the pointer
-// moves down, and on release either dismiss (dragged > 30% of sheet height)
-// or spring back to translate 0. Mirrors snap-mode semantics: position-only
-// threshold, no velocity, no rubber-band, no reduced-motion branch. Upward
-// drags are clamped at 0 (same as snap mode clamping at maxSnap).
+// Content-sized sheet (height auto). 全面のどこからでも下へドラッグでき、指に 1:1 で付いてくる。
+// 離したら「高さの 30% 超」か「速い下方向の弾き」で閉じ、その速度のままばねで下へ消える。
+// 閉じなければ、同じ速度からばねで開いた位置へ戻る。開く途中・戻る途中に押すとその場で止まり、
+// 見えている位置から指に付いてくる（useSheetMotion）。開いた位置より上へは引けない（下端に
+// 貼り付いた面なので、上へずれると下に隙間が見える）。動きを減らす設定では出入りがフェード。
 // ============================================================================
 
 // Nearest vertically-scrollable ancestor (inclusive of `start`), bounded by
@@ -1571,15 +1638,10 @@ function SwipeToCloseBottomSheet({
   const decisionRef = React.useRef<null | "drag" | "scroll">(null)
   // ドラッグ中か（touchmove のリスナから同期で読む。state にすると指が動くたびに描き直す）
   const draggingRef = React.useRef(false)
-  // この回のジェスチャで動き（入場・戻る途中）を掴んだか。掴んで動かさなかったら続きを動かす
-  const grabbedRef = React.useRef(false)
   // 掴んだ瞬間の位置（offset）。指の移動量をここに足す（目標の位置から再開して跳ばない）
   const startOffsetRef = React.useRef(0)
   // 指の速度（離した瞬間の速度をばねの初速と閉じる判定に使う）
   const [tracker] = React.useState(createVelocityTracker)
-  const overlayRef = React.useRef<HTMLDivElement>(null)
-  const closedRef = React.useRef(0)
-  const appliedRef = React.useRef(0)
   const scrollerRef = React.useRef<HTMLElement | null>(null)
   const onHandleRef = React.useRef(false)
   // #787: この回のジェスチャがマウス由来か（文字選択の判定はマウスだけで行う）。
@@ -1633,36 +1695,8 @@ function SwipeToCloseBottomSheet({
     if (!closeOnEsc) event.preventDefault()
   }
 
-  // 出入り・ドラッグ後の着地をばねで動かす。transform と背景の暗さを直接書く（React は描き直さない）。
-  const { motion, present, exiting, settle, attach } = useSheetMotion({
-    open: rootCtx ? rootCtx.open : null,
-    rest: 0,
-    // 開いた位置より上へは行かない（下端に貼り付いた面なので、上へずれると下に隙間が見える）
-    minOffset: 0,
-    openedAtRef: rootCtx?.openedAtRef,
-    measureClosed: () => {
-      const closed = measureBottomClosed(sheetRef.current, appliedRef.current)
-      if (closed != null) closedRef.current = closed
-      return closed
-    },
-    write: (offset, fade) => {
-      const el = sheetRef.current
-      if (!el) return
-      appliedRef.current = offset
-      el.style.transform = `translate3d(0, ${offset}px, 0)`
-      el.style.opacity = fade == null ? "" : String(fade)
-      writeOverlayOpacity(overlayRef.current, overlayOpacityFor(offset, closedRef.current) * (fade ?? 1))
-    },
-  })
-
-  // 押した瞬間に、動いている途中（開く途中・戻る途中）ならその場で止めて指に渡す（掴む）。
-  // 止まっているときは、ドラッグと決まるまで掴まない（ボタンを押すだけの操作で状態を変えない）。
-  // 閉じる途中は false（掴めない）。
-  const grabMotion = React.useCallback(() => {
-    if (motion.phase === "exiting") return false
-    if (motion.phase !== "idle") grabbedRef.current = motion.grab()
-    return true
-  }, [motion])
+  const { motion, present, exiting, settle, attach, overlayRef, grabbedRef, grabOnPress, measure } =
+    useEdgeSheetMotion(rootCtx, sheetRef, "bottom")
 
   // ── Unified pointer/touch gesture ──────────────────────────────────────────
   // The close-drag must work anywhere on the sheet, not just the handle. On
@@ -1708,15 +1742,14 @@ function SwipeToCloseBottomSheet({
         return
       }
       // 閉じる途中は取り消せない（開閉は親が決めたもの）ので掴まない。
-      if (!grabMotion()) {
+      if (!grabOnPress()) {
         decisionRef.current = "scroll"
         return
       }
       startOffsetRef.current = motion.offset
-      const closed = measureBottomClosed(sheetRef.current, appliedRef.current)
-      if (closed != null) closedRef.current = closed
+      measure()
     },
-    [motion, tracker, grabMotion]
+    [motion, tracker, grabOnPress, measure, grabbedRef]
   )
 
   // Returns true once the gesture is claimed as a close-drag (caller should
@@ -1773,7 +1806,7 @@ function SwipeToCloseBottomSheet({
       }
       return false
     },
-    [motion, tracker]
+    [motion, tracker, grabbedRef]
   )
 
   const endGesture = React.useCallback((t: number) => {
@@ -1797,7 +1830,7 @@ function SwipeToCloseBottomSheet({
     // 速度のまま下へ出ていく。親が閉じなかったら（制御版で開いたまま）そのまま元の位置へ戻る。
     settle(0, velocity)
     if (dismiss) rootCtxRef.current?.close()
-  }, [motion, tracker, settle])
+  }, [motion, tracker, settle, grabbedRef])
 
   // Touch path: non-passive so `preventDefault()` actually suppresses native
   // scroll. Bound imperatively because React's synthetic touch listeners are
@@ -2053,13 +2086,9 @@ function SwipeToCloseSideDrawer({
   const startYRef = React.useRef(0)
   const decisionRef = React.useRef<null | "drag" | "scroll">(null)
   const draggingRef = React.useRef(false)
-  // 下シートと同じ: 掴んだか・掴んだ瞬間の位置・閉じる向きの指の速度
-  const grabbedRef = React.useRef(false)
+  // 下シートと同じ: 掴んだ瞬間の位置・閉じる向きの指の速度
   const startOffsetRef = React.useRef(0)
   const [tracker] = React.useState(createVelocityTracker)
-  const overlayRef = React.useRef<HTMLDivElement>(null)
-  const closedRef = React.useRef(0)
-  const appliedRef = React.useRef(0)
   // #787: この回のジェスチャがマウス由来か（文字選択の判定はマウスだけで行う）。
   const fromMouseRef = React.useRef(false)
   // #787: マウスで押した時点の選択範囲（前の操作の残りを文字選択と誤認しない）。
@@ -2102,34 +2131,9 @@ function SwipeToCloseSideDrawer({
     if (!closeOnEsc) event.preventDefault()
   }
 
-  // 出入り（横から出て横へ帰る）・ドラッグ後の着地をばねで動かす。offset は閉じる向きへのずれ（px）。
-  const { motion, present, exiting, settle, attach } = useSheetMotion({
-    open: rootCtx ? rootCtx.open : null,
-    rest: 0,
-    // 開いた位置より開く向きへは行かない（画面の端に貼り付いた面なので、隙間が見える）
-    minOffset: 0,
-    openedAtRef: rootCtx?.openedAtRef,
-    measureClosed: () => {
-      const closed = measureSideClosed(sheetRef.current, appliedRef.current, side)
-      if (closed != null) closedRef.current = closed
-      return closed
-    },
-    write: (offset, fade) => {
-      const el = sheetRef.current
-      if (!el) return
-      appliedRef.current = offset
-      el.style.transform = `translate3d(${closeAxisTranslate(offset, side)}px, 0, 0)`
-      el.style.opacity = fade == null ? "" : String(fade)
-      writeOverlayOpacity(overlayRef.current, overlayOpacityFor(offset, closedRef.current) * (fade ?? 1))
-    },
-  })
-
-  // 押した瞬間に、動いている途中ならその場で止めて指に渡す（下シートと同じ）
-  const grabMotion = React.useCallback(() => {
-    if (motion.phase === "exiting") return false
-    if (motion.phase !== "idle") grabbedRef.current = motion.grab()
-    return true
-  }, [motion])
+  // 出入り（横から出て横へ帰る）・ドラッグ後の着地をばねで動かす（下シートと共通）
+  const { motion, present, exiting, settle, attach, overlayRef, grabbedRef, grabOnPress, measure } =
+    useEdgeSheetMotion(rootCtx, sheetRef, side)
 
   const beginGesture = React.useCallback(
     (
@@ -2160,15 +2164,14 @@ function SwipeToCloseSideDrawer({
         return
       }
       // 閉じる途中は取り消せないので掴まない
-      if (!grabMotion()) {
+      if (!grabOnPress()) {
         decisionRef.current = "scroll"
         return
       }
       startOffsetRef.current = motion.offset
-      const closed = measureSideClosed(sheetRef.current, appliedRef.current, side)
-      if (closed != null) closedRef.current = closed
+      measure()
     },
-    [side, motion, tracker, grabMotion]
+    [side, motion, tracker, grabOnPress, measure, grabbedRef]
   )
 
   // Returns true once the gesture is claimed as a close-drag (caller should
@@ -2218,7 +2221,7 @@ function SwipeToCloseSideDrawer({
       }
       return false
     },
-    [side, motion, tracker]
+    [side, motion, tracker, grabbedRef]
   )
 
   const endGesture = React.useCallback((t: number) => {
@@ -2239,7 +2242,7 @@ function SwipeToCloseSideDrawer({
     // 下シートと同じく、戻し始めてから閉じる（親が閉じたら同じ速度のまま横へ出ていく）
     settle(0, velocity)
     if (dismiss) rootCtxRef.current?.close()
-  }, [motion, tracker, settle])
+  }, [motion, tracker, settle, grabbedRef])
 
   const detachTouchRef = React.useRef<(() => void) | null>(null)
   const attachTouchListeners = React.useCallback(
@@ -2376,9 +2379,12 @@ function SwipeToCloseSideDrawer({
 // Snap-mode bottom sheet
 // ----------------------------------------------------------------------------
 // - Height is fixed to `maxSnap * 100svh`
-// - translateY = (maxSnap - activeRatio) / maxSnap * 100%
-// - Drag on the indicator (and the top header row) moves the sheet
-// - On release, snap to nearest point; if past min*0.5 and dismissible, close
+// - translateY = offset / maxSnap * 100%（offset = maxSnap - 見えている比率。止まると
+//   (maxSnap - activeRatio) / maxSnap * 100%）
+// - Drag on the indicator row moves the sheet（指に 1:1。動いている途中でも掴める）
+// - 離したら「勢いのまま止まる位置」に一番近い段へ、指の速度を初速にしてばねで着地する。
+//   予測が一番下の段の半分より下で dismissible なら閉じる
+// - 一番上の段より上（閉じられないときは一番下の段より下）は端の抵抗で重くなる
 // ============================================================================
 
 /**

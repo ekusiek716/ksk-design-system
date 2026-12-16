@@ -81,7 +81,7 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 
 | 部品 | 掴む（1:1） | 投げる（速度→ばね） | 着地の予測 | 途中で掴み直す | 端で粘る | 動きを減らす設定 |
 |---|---|---|---|---|---|---|
-| Web `Sheet`（`swipeToClose`・`snapPoints`） | ○ | △ 速度は閉じる判定だけ（`computeFlickVelocity`） | × 位置が一番近い段 | × 戻る途中で掴むと目標の位置から再開して跳ぶ | × 端で止まる | △ 一括制御でフェードまで消える |
+| Web `Sheet`（`swipeToClose`・`snapPoints`・下シート） | ○ | ○ 弾いて閉じると、その速度のままばねで消える | ○ snap は勢いのまま止まる位置で段を選ぶ（減速 fast） | ○ 開く途中・戻る途中・段を移る途中に掴める（閉じる途中は掴めない） | ○ snap の一番上の段より上（閉じられないときは一番下の段より下）。swipeToClose の下シート・ドロワーは開いた位置で止める | ○ 出入りはフェード、着地は置くだけ |
 | Web `SwipeRow` | ○ | × 離すと transition で開/閉 | × | × | × | △ 一括制御 |
 | Web `Toast` | — スワイプで閉じる操作なし | — | — | — | — | △ 一括制御 |
 | Web `ImageGallery` のスワイプ | × 離した時の差分 40px だけで判定 | × | × | — | × | — |
@@ -90,8 +90,40 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 | native `SwipeRow` | ○ | △ `Animated.spring`（RN 既定値・初速なし） | × | × 開いた行を掴むと跳ぶ | × | × |
 | native `Slider` | ○ | — | — | — | — | — |
 
-この回（土台）で入ったのは関数とトークンだけで、上の部品の見た目・動きは変えていない。
+土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は次の回で対応した（下の節）。
 並び: Web のシート → SwipeRow・Toast・触覚 → native のシート。
+
+## Web の Sheet の動き（2026-12-17）
+
+`src/lib/sheet-motion.ts` の `createSheetMotion`（駆動部）と `useSheetMotion`（React とのつなぎ）が、
+下シート（`bottom` / `bottom-glass` / `float` / `float-glass`）・snap・swipeToClose の下シートとドロワーの
+出入り・ドラッグ後の着地・段の移動を 1 本のばねで動かす。上シート・swipeToClose でないドロワーは
+従来どおり CSS の keyframe。
+
+- **表示は自前で管理する（Radix の Presence に任せない）**。Radix は閉じるとき CSS の keyframe の
+  終わり（animationend）しか待たない。keyframe は 1 本の決まった曲線で、指の速度を初速にできず、
+  動いている途中の位置から始められない（途中で掴むと computed の行列を読み、inline の transform より
+  強い animation を外す細工が要る。横ドロワーは実際に「離すと 0 へ跳ね戻ってから keyframe で消える」
+  不具合を持っていた）。そこで Portal に `forceMount` を渡し、閉じたあとも「出ていく動きが終わるまで」
+  Content を描き、終わったら外す。位置と速度を 1 か所で持つので、開く途中で閉じる・閉じる途中で
+  開き直す・掴む・投げるが、どれも今の位置と速度から続く。
+- **指が動いても React は描き直さない**。transform・背景の暗さ・（snap の）中のスクロール領域の高さは
+  要素に直接書く。snap の途中の比率は consumer の `setActiveSnapPoint` にだけ従来どおり知らせ、
+  Sheet 自身の段（`data-snap-active`）は離したときに決まる。
+- **閉じる判定**: swipeToClose は従来どおり「高さ（幅）の 30% を超えた」か「0.5px/ms を超える速さで弾いた」。
+  速度は `createVelocityTracker`（止めてから離したら 0）。snap は「勢いのまま止まる位置」が一番下の段の
+  半分より下なら閉じる。
+- **ばねの使い分け**: 開く・戻る・段を外から変える・閉じるは standard。snap を投げて段へ着地するときだけ
+  momentum（指を止めてから離したときは standard）。閉じるときは閉じた位置の 1 割先を目標にして、
+  画面の外へ出た所で終える（ばねの漸近する尾を待たない）。rAF が止まる環境でも 1.2 秒で閉じきる。
+- **開いた位置より先**: 下端・横の端に貼り付いた面（swipeToClose の下シート・ドロワー・下シート）は、
+  開いた位置より開く向きへは行かない（隙間が見えるため。ばねが行き過ぎてもそこで止める）。
+  snap は下に同じ地の「裾」を伸ばしてあるので、一番上の段より上へ引ける（端の抵抗は 120px で頭打ち）。
+- **レイアウトの無い環境**（jsdom・`display:none` の中）では動かさずに置き、閉じたら同じ描画のうちに外す
+  （テストは従来どおり閉じた直後に Content が無い）。
+- **確認**: `__tests__/browser/sheet-interruptible.test.tsx`（実ブラウザで掴み直し・投げ・端の抵抗・
+  背景の暗さ・描き直し無し・動きを減らす設定）、`__tests__/sheet-motion.test.ts`（駆動部）、
+  `__tests__/sheet-snap-momentum.test.tsx`（段の選び方）。
 
 ## 確認のしかた（実装する回で）
 
