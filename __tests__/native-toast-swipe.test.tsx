@@ -10,8 +10,8 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { mount, type Mounted } from "./helpers"
 
 vi.mock("react-native", async () => {
   const ReactModule = await import("react")
@@ -45,15 +45,14 @@ import { scales } from "../src/tokens/native"
 type SpringCall = { toValue: number; velocity?: number; stiffness: number; damping: number }
 type TimingCall = { toValue: number; duration: number }
 
+let view: Mounted
 let host: HTMLDivElement
-let root: Root
 let configs: PanResponderCallbacks[]
 let springs: SpringCall[]
 let timings: TimingCall[]
 let setValues: number[]
 
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   configs = []
   springs = []
   timings = []
@@ -82,14 +81,11 @@ beforeEach(() => {
   }
   vi.spyOn(Animated, "spring").mockImplementation(fake(springs) as typeof Animated.spring)
   vi.spyOn(Animated, "timing").mockImplementation(fake(timings) as typeof Animated.timing)
-  host = document.createElement("div")
-  document.body.appendChild(host)
-  root = createRoot(host)
+  view = mount()
+  host = view.host
 })
 
 afterEach(() => {
-  act(() => root.unmount())
-  host.remove()
   vi.restoreAllMocks()
 })
 
@@ -97,7 +93,7 @@ const HEIGHT = 60
 
 function render(onHaptic?: (kind: HapticKind) => void, { outlet = false } = {}) {
   act(() =>
-    root.render(
+    view.root.render(
       <ThemeProvider>
         <HapticsProvider onHaptic={onHaptic}>
           <ToastProvider>

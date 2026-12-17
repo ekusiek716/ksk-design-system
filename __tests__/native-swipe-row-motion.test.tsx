@@ -9,8 +9,8 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { mount, type Mounted } from "./helpers"
 
 vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 
@@ -26,14 +26,12 @@ import { HapticsProvider, type HapticKind } from "../src/native/components/Hapti
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import { scales } from "../src/tokens/native"
 
-let host: HTMLDivElement
-let root: Root
+let view: Mounted
 let configs: PanResponderCallbacks[]
 let setValues: number[]
 let springs: Array<{ toValue: number; velocity: number; stiffness: number; damping: number }>
 
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   configs = []
   setValues = []
   springs = []
@@ -60,14 +58,10 @@ beforeEach(() => {
       reset: () => {},
     } as unknown as Animated.CompositeAnimation
   })
-  host = document.createElement("div")
-  document.body.appendChild(host)
-  root = createRoot(host)
+  view = mount()
 })
 
 afterEach(() => {
-  act(() => root.unmount())
-  host.remove()
   vi.restoreAllMocks()
 })
 
@@ -75,7 +69,7 @@ const deleteAction: SwipeAction = { label: "削除", onPress: () => {} }
 
 function render(onHaptic?: (kind: HapticKind) => void) {
   act(() =>
-    root.render(
+    view.root.render(
       <ThemeProvider>
         <HapticsProvider onHaptic={onHaptic}>
           <SwipeRow rightActions={[deleteAction]}>

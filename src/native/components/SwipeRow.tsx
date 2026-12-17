@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import {
   Animated,
   PanResponder,
@@ -180,6 +180,17 @@ export function SwipeRow({
     translateX.setValue(0)
   }, [openedWidth, translateX])
 
+  // 開く側の端を越えている間だけ 1（隙間を埋める帯の濃さ）。描画ごとに Animated のノードを作り直さない
+  const overshootOpacity = useMemo(
+    () =>
+      translateX.interpolate({
+        inputRange: [-openedWidth - 1, -openedWidth],
+        outputRange: [1, 0],
+        extrapolate: "clamp",
+      }),
+    [translateX, openedWidth],
+  )
+
   const runAction = (a: SwipeAction) => {
     settle(false)
     a.onPress()
@@ -200,18 +211,20 @@ export function SwipeRow({
 
   return (
     <View style={{ position: "relative", overflow: "hidden" }}>
-      {rightActions.length > 0 && (
+      {openedWidth > 0 && (
         // 開く側へ引きすぎたとき（端の抵抗）、行とアクションの間に見える隙間を一番左のアクションの色で埋める。
-        // 右半分だけに敷くので、閉じる側へ引いたときの左の隙間には出ない
-        <View
+        // 越えた量は rubberBand で開く幅を超えないので、右端から開く幅の 2 倍を覆えば足りる。
+        // 開く側の端を越えている間だけ見せる（閉じる側へ引いたときの左の隙間・行が狭いときにも出さない）
+        <Animated.View
           pointerEvents="none"
           style={{
             position: "absolute",
             top: 0,
             right: 0,
             bottom: 0,
-            left: "50%",
+            width: openedWidth * 2,
             backgroundColor: rightActions[0].color ?? theme.caution.base,
+            opacity: overshootOpacity,
           }}
         />
       )}

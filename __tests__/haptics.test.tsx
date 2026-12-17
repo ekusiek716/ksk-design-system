@@ -6,8 +6,8 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { mount, type Mounted } from "./helpers"
 
 import { Button } from "../src/components/ui/button"
 import {
@@ -20,23 +20,18 @@ import {
 } from "../src/lib/haptics"
 import * as publicApi from "../src/index"
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
+let view: Mounted
 let host: HTMLDivElement
-let root: Root
 let vibrate: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   vibrate = vi.fn()
   Object.defineProperty(navigator, "vibrate", { configurable: true, writable: true, value: vibrate })
-  host = document.createElement("div")
-  document.body.appendChild(host)
-  root = createRoot(host)
+  view = mount()
+  host = view.host
 })
 
 afterEach(() => {
-  act(() => root.unmount())
-  host.remove()
   configureHaptics({ onHaptic: undefined })
 })
 
@@ -51,7 +46,7 @@ function Probe() {
 const fire: HapticHandler = (kind) => probe.fire(kind)
 
 function render(ui: React.ReactNode) {
-  act(() => root.render(ui))
+  view.render(ui)
 }
 
 describe("触覚の差し込み口（Web）", () => {
