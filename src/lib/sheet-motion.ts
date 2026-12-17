@@ -68,7 +68,6 @@ const EXIT_OVERSHOOT = 0.1
 /** rAF が止まる環境（裏のタブ等）でも閉じきるための保険 */
 const EXIT_SAFETY_MS = 1200
 
-
 /** `--Motion-Duration-Crossfade`（ms）。読めなければ既定の 150ms */
 function crossfadeMs(): number {
   if (typeof document === "undefined") return 150
