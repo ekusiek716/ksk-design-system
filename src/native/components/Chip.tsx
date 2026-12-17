@@ -2,6 +2,7 @@ import React from "react"
 import { Pressable, View, Text as RNText, type PressableProps } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { capPillRadius } from "../pill-radius"
 import { webAriaFromState } from "../web-aria"
 
 export type ChipVariant = "filled" | "accent" | "outline"
@@ -112,6 +113,11 @@ export function Chip({
         }
       : { bg: theme.brand.primary, fg: theme.text["on-inverse"], border: theme.brand.primary }
 
+  // ピルの角丸。wrap のときだけ上限を付ける（1 行のときの高さの半分）。折り返して背が高くなっても
+  // 両端が大きな半円にならず、チップ全体が円・楕円に見えて文字がはみ出すのを防ぐ。wrap でなければ従来どおり。
+  // 1 行のときは react-native が角丸を高さの半分に丸めるので、上限と同じ値になり見た目は変わらない。
+  const pillRadius = wrap ? capPillRadius(scales.borderRadius.full, heightMap[size]) : scales.borderRadius.full
+
   const bg = selected ? selectedPalette.bg : palette.bg
   const fg = selected ? selectedPalette.fg : disabled ? theme.text.disable : palette.fg
   const border = selected ? selectedPalette.border : palette.border
@@ -138,7 +144,7 @@ export function Chip({
             alignItems: "center",
             justifyContent: "center",
             gap: scales.spacing.scale[1],
-            borderRadius: shape === "pill" ? scales.borderRadius.full : scales.borderRadius.sm,
+            borderRadius: shape === "pill" ? pillRadius : scales.borderRadius.sm,
             borderWidth: variant === "outline" || selected ? 1 : 0,
             borderColor: border,
             backgroundColor: pressed && !disabled ? theme.active["secondary-button"] : bg,
@@ -187,8 +193,8 @@ export function Chip({
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: pressed ? theme.active["tertiary-button"] : bg,
-            borderTopRightRadius: shape === "pill" ? scales.borderRadius.full : scales.borderRadius.sm,
-            borderBottomRightRadius: shape === "pill" ? scales.borderRadius.full : scales.borderRadius.sm,
+            borderTopRightRadius: shape === "pill" ? pillRadius : scales.borderRadius.sm,
+            borderBottomRightRadius: shape === "pill" ? pillRadius : scales.borderRadius.sm,
             borderWidth: variant === "outline" || selected ? 1 : 0,
             borderLeftWidth: 0,
             borderColor: border,

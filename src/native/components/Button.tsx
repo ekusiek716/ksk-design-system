@@ -15,6 +15,7 @@ import { resolveTypo } from "../typography"
 import { resolveRaisedElevationStyle } from "../button-elevation"
 import { GlassView } from "./GlassView"
 import { usePressScale } from "./use-press-scale"
+import { capPillRadius } from "../pill-radius"
 import { glassInnerNeedsGrow, resolveGlassHitSlop, splitGlassContainerStyle } from "../button-glass-style"
 
 /**
@@ -176,8 +177,12 @@ export function Button({
       // height だけ渡された（例: 40×40 の丸）ときに既定 minHeight 44 が height を押し上げないよう、
       // minHeight は consumer が minHeight か height を指定したときだけ既定を外す
       const minHeight = outer.minHeight ?? (outer.height === undefined ? minTarget : undefined)
-      const radius = typeof outer.borderRadius === "number" ? outer.borderRadius : scales.borderRadius.full
-      return { outer, inner, minHeight, radius }
+      // 既定の角丸はピル。文字が複数行になって背が伸びても、両端が大きな半円になって 2 行目の文字が
+      // 丸い縁の外へはみ出さないよう、1 行のときの高さ（height か minHeight）の半分を上限にする。
+      // 1 行のときは react-native が高さの半分に丸めるので見た目は変わらない。consumer が数値の borderRadius を渡したらそれを使う。
+      const pill = capPillRadius(scales.borderRadius.full, outer.height ?? minHeight)
+      const radius = typeof outer.borderRadius === "number" ? outer.borderRadius : pill
+      return { outer, inner, minHeight, radius, pill }
     }
     const resting = resolveGlassStyles(false)
     const hitSlop = resolveGlassHitSlop({ ...resting.outer, minHeight: resting.minHeight }, minTarget)
@@ -193,7 +198,7 @@ export function Button({
         style={({ pressed }) => {
           const r = resolveGlassStyles(pressed)
           return {
-            borderRadius: scales.borderRadius.full,
+            borderRadius: r.pill,
             overflow: "hidden",
             opacity: effectiveDisabled ? 0.56 : 1,
             ...r.outer,
