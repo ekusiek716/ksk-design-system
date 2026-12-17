@@ -1,5 +1,5 @@
 import React from "react"
-import { View, Platform, type ViewProps, type ViewStyle } from "react-native"
+import { View, Platform, StyleSheet, type ViewProps, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { useReduceTransparency } from "./use-reduce-transparency"
 import { formatRgba, parseHexColor } from "../glass-accent-fill"
@@ -113,15 +113,20 @@ export function GlassView({
 
   // ── 透明度を下げる: 不透明な面（どの tier よりも優先） ──
   if (reduceTransparency) {
+    // 利用側が style で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass は
+    // "transparent" を渡す）、ぼかしを外した以上は透けさせない。利用側が不透明な色を明示していればそれを使う。
+    const consumerBackground = StyleSheet.flatten(style)?.backgroundColor
+    const opaqueBackground =
+      typeof consumerBackground === "string" && !isTranslucentColor(consumerBackground)
+        ? consumerBackground
+        : resolveOpaqueGlassFill(resolvedTint, mode, theme.surface, { tintColor, backgroundFill })
     return (
       <View
         style={[
           baseStyle,
-          {
-            backgroundColor: resolveOpaqueGlassFill(resolvedTint, mode, theme.surface, { tintColor, backgroundFill }),
-            borderColor: theme.border["low-emphasis"],
-          },
+          { borderColor: theme.border["low-emphasis"] },
           style,
+          { backgroundColor: opaqueBackground },
         ]}
         {...rest}
       >
@@ -211,6 +216,23 @@ export function resolveOpaqueGlassFill(
   if (accent) return toOpaqueColor(accent)
   const modeTint = mode === "dark" ? "dark" : "light"
   return tint === modeTint ? surface.primary : surface.inverse
+}
+
+/** 透明・半透明の色か（`transparent`、`rgba()` / `hsla()` の 4 つ目が 1 未満、`#RGBA` / `#RRGGBBAA` の透明度が 1 未満） */
+export function isTranslucentColor(color: string): boolean {
+  const value = color.trim()
+  if (value.toLowerCase() === "transparent") return true
+  const fn = /^(rgba?|hsla?)\(\s*[^,)]+,\s*[^,)]+,\s*[^,)]+,\s*([^)]+)\)$/i.exec(value)
+  if (fn) {
+    const alpha = fn[2].trim()
+    const n = alpha.endsWith("%") ? Number.parseFloat(alpha) / 100 : Number.parseFloat(alpha)
+    return Number.isFinite(n) && n < 1
+  }
+  if (value.startsWith("#")) {
+    const parsed = parseHexColor(value)
+    return parsed !== null && parsed.a < 1
+  }
+  return false
 }
 
 /** 色の透明度を外す（`rgba()` / `hsla()` の 4 つ目と、`#RGBA` / `#RRGGBBAA` の末尾）。解釈できなければそのまま */

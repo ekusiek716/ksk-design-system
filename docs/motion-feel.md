@@ -84,6 +84,8 @@ iOS の「透明度を下げる」が有効なときは、native の `GlassView`
 ガラスの明暗（tint）と同じ明暗の不透明な面（`surface.primary` / `surface.inverse`）で描く。
 色付きのガラス（`tintColor` / `backgroundFill` を渡したもの。ブランド色のガラスの FAB 等）は、その色を不透明にして使う
 （上の白い文字・アイコンを白い面に乗せない）。
+利用側が `style` で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass）不透明な面で上書きし、
+不透明な色を明示していればその色を使う。
 Web の `glass.css` の `prefers-reduced-transparency` と同じ考え方。設定の購読は
 `src/native/components/use-reduce-transparency.ts`（全体で 1 つ）。Android・react-native-web には同じ設定が無いので従来どおり。
 

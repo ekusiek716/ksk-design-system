@@ -15,7 +15,7 @@ import { mount } from "./helpers"
 vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 
 import { AccessibilityInfo, Text } from "react-native"
-import { GlassView, resolveOpaqueGlassFill, toOpaqueColor } from "../src/native/components/GlassView"
+import { GlassView, isTranslucentColor, resolveOpaqueGlassFill, toOpaqueColor } from "../src/native/components/GlassView"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import { themes } from "../src/tokens/native"
 
@@ -105,6 +105,39 @@ describe("native GlassView と「透明度を下げる」", () => {
     const surface = { primary: "P", inverse: "I" }
     expect(resolveOpaqueGlassFill("light", "light", surface, { backgroundFill: "rgba(1, 2, 3, 0.5)" })).toBe("rgb(1, 2, 3)")
     expect(resolveOpaqueGlassFill("light", "light", surface, { tintColor: "#112233", backgroundFill: "rgba(1, 2, 3, 0.5)" })).toBe("#112233")
+  })
+
+  it("利用側が style で背景を透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass）、不透明な面にする", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    await render(
+      <GlassView style={{ backgroundColor: "transparent", padding: 4 }}>
+        <Text>シートの面</Text>
+      </GlassView>,
+    )
+    const surface = surfaceOf("シートの面")
+    expect(surface.style.backgroundColor).toBe(rgb(themes.default.light.surface.primary))
+    // 背景以外の style（配置・余白）は残す
+    expect(surface.style.padding).toBe("4px")
+  })
+
+  it("利用側が style で不透明な色を明示していれば、その色を使う", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    await render(
+      <GlassView style={{ backgroundColor: "#123456" }}>
+        <Text>明示の色</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("明示の色").style.backgroundColor).toBe("rgb(18, 52, 86)")
+  })
+
+  it("isTranslucentColor: transparent・透明度 1 未満を見分ける", () => {
+    expect(isTranslucentColor("transparent")).toBe(true)
+    expect(isTranslucentColor("rgba(1, 2, 3, 0.5)")).toBe(true)
+    expect(isTranslucentColor("rgba(1, 2, 3, 1)")).toBe(false)
+    expect(isTranslucentColor("hsla(1, 2%, 3%, 50%)")).toBe(true)
+    expect(isTranslucentColor("#11223380")).toBe(true)
+    expect(isTranslucentColor("#112233")).toBe(false)
+    expect(isTranslucentColor("red")).toBe(false)
   })
 
   it("toOpaqueColor: rgba / hsla / #RRGGBBAA の透明度を外し、解釈できない色はそのまま", () => {
