@@ -14,15 +14,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createSheetMotion, type SheetMotionWrite } from "../src/lib/sheet-motion"
+import { fixTime, stubDisplayPreferences, type DisplayPreferencesStub } from "./helpers"
 
+// rAF は手で 1 フレームずつ進める（共通の道具には無いので、ここで差し替える）。
 let clock = 0
 let queue: Array<FrameRequestCallback> = []
-let reduced = false
+let prefs: DisplayPreferencesStub
 
 beforeEach(() => {
   clock = 0
   queue = []
-  reduced = false
+  prefs = stubDisplayPreferences({ reducedMotion: false })
   vi.spyOn(performance, "now").mockImplementation(() => clock)
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     queue.push(cb)
@@ -31,16 +33,11 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", () => {
     queue = []
   })
-  vi.stubGlobal(
-    "matchMedia",
-    (query: string) => ({ matches: reduced && query.includes("reduce"), media: query }) as MediaQueryList
-  )
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  vi.useRealTimers()
 })
 
 /** 1 フレーム（既定 16ms）進める */
@@ -195,7 +192,7 @@ describe("出ていく", () => {
   })
 
   it("rAF が止まっていても、保険の時間がたてば閉じきる", () => {
-    vi.useFakeTimers()
+    fixTime()
     const { motion } = setup(0)
     motion.jump(0)
     const onDone = vi.fn()
@@ -207,7 +204,7 @@ describe("出ていく", () => {
 
 describe("動きを減らす設定", () => {
   it("入場は位置を動かさずフェード、着地は置くだけ、退場はフェード", () => {
-    reduced = true
+    prefs.set({ reducedMotion: true })
     const { motion, last } = setup(0)
     motion.enter(500, 0)
     expect(last()).toEqual({ offset: 0, fade: 0, moving: true })

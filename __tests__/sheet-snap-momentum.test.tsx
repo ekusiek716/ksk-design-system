@@ -10,31 +10,11 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Sheet, SheetContent, SheetTitle, unRubberBandClamp, type SnapPoint } from "../src/components/ui/sheet"
 import { rubberBandClamp } from "../src/lib/motion"
-
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-let container: HTMLDivElement | null = null
-let root: Root | null = null
-
-afterEach(() => {
-  if (root) act(() => root!.unmount())
-  root = null
-  container?.remove()
-  container = null
-  document.body.innerHTML = ""
-})
-
-function mount(ui: React.ReactElement) {
-  container = document.createElement("div")
-  document.body.appendChild(container)
-  root = createRoot(container)
-  act(() => root!.render(ui))
-}
+import { mount } from "./helpers"
 
 const content = () => document.querySelector<HTMLElement>('[data-slot="sheet-content"]')
 
