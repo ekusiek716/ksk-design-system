@@ -7,7 +7,9 @@ import { setSheetReleaseDebug, type SheetReleaseDebugInfo } from '../../src/nati
 
 /**
  * 起動引数 -debugSheet 1 のときだけ、シートを離したときの判断を画面の右上に小さく出す（受付の確認用）。
- * 出すもの: 離したときの速さ（どちらの時計で測ったか）・予測した位置・選んだ段（または閉じる）。
+ * 出すもの: 離したときの速さ（どちらの時計で測ったか）・予測した位置・選んだ段（または閉じる）と、
+ * 指の動きの診断（掴みの回数・断られた回数・move の回数・g.dy と pageY の差・最後の move の
+ * previousPageY / currentPageY・掴んだ時と離した時の起点）。正しい値は README の -debugSheet の節。
  * 指を通すので（pointerEvents="none"）、表示があってもシートの操作は変わらない。
  */
 let last: SheetReleaseDebugInfo | null = null
@@ -19,6 +21,7 @@ const subscribe = (fn: () => void) => {
 const read = () => last
 
 const fmt = (n: number) => (Number.isFinite(n) ? Math.round(n).toString() : String(n))
+const fmt1 = (n: number | null) => (n === null ? '未着' : Number.isFinite(n) ? n.toFixed(1) : '—')
 const snapLabel = (snap: number) => snap.toFixed(2).replace(/0$/, '')
 
 function SheetReleaseDebugPanel() {
@@ -34,6 +37,14 @@ function SheetReleaseDebugPanel() {
         `予測 段 ${info.projectedSnap.toFixed(2)}（上端 約 ${fmt((1 - info.projectedSnap) * height)}pt）`,
         `弾き ${info.flick ? 'あり' : 'なし'}`,
         `結果 ${snapLabel(info.fromSnap)} → ${info.action.kind === 'close' ? '閉じる' : snapLabel(info.action.snap)}`,
+        ...(info.gesture
+          ? [
+              `掴み ${info.gesture.grants}回・断られ ${info.gesture.rejects}回・move ${info.gesture.moves}回`,
+              `g.dy ${fmt1(info.gesture.releaseDy)}・pageY差 ${fmt1(info.gesture.pageDy)}`,
+              `最後の move prev ${fmt1(info.gesture.lastPreviousPageY)} → cur ${fmt1(info.gesture.lastCurrentPageY)}`,
+              `起点 掴んだ時 ${fmt1(info.gesture.startAtGrant)}・離した時 ${fmt1(info.gesture.startAtRelease)}`,
+            ]
+          : []),
       ]
     : ['シートを動かして離すと、ここに判断が出ます']
   return <View

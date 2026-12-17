@@ -180,6 +180,13 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   届くまでは動かさない（止めた位置のまま）。遊び幅の分は指の移動から引き、掴んだ瞬間に跳ばない。
   動かさずに離したら続きをする。入場の途中で掴んだときは入場を「完了」として扱い、#248 の保険で
   最終位置へ跳ばさない。閉じる途中は掴めない（閉じ通知の後で開き直す経路を作らない）。
+- **ハンドルは本文の中**: ハンドルの PanResponder は本文の Animated.View の中にあり、ハンドルを動かすたびに RN は
+  祖先の本文にも onMoveShouldSetResponder を聞く。本文が true を返すと、ハンドルに手放すかを聞く「前に」本文の
+  grant が実行される（ResponderEventPlugin）。共有の grant が掴みを作り直すと、起点が今の位置へ進み、シートが
+  「各点での掴んだ所からの指の移動量」の合計だけ動く（2026-12-17 に受付がシミュレーターで実測）。Sheet の
+  PanResponder が指を持っている間（掴んだ位置が届かず保険で戻した後も含む）は本文で掴み直さない。grant の後に
+  断られた（onPanResponderReject）掴みは取り消し、その指の間は本文で掴もうとしない。`__tests__/native-sheet-nested-responder.test.tsx`
+  が RN と同じ順番の responder で固定する。
 - **投げる・着地の予測**: 速度は `createVelocityTracker`（`nativeEvent.timestamp`、px/秒）。行き先は
   `pickSnapPoint`（減速 fast・`flickVelocity` 400px/秒）。予測が一番下の段の半分を下回ったか、一番下の段より
   下で下へ弾いたら閉じる（dismissible のときだけ）。タッチの時刻が受け取った時刻と食い違うときは受け取った時刻の
