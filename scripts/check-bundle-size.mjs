@@ -33,7 +33,9 @@
 //   node scripts/check-bundle-size.mjs --dump DIR    # tree-shaking ケースの出力を DIR に書く（何が残ったか調べる用）
 //
 // --update はローカル専用。CI では使わない（CI で予算を自動更新すると、超過を検出する
-// ゲートが毎回通ってしまう）。意図したサイズ増なら --update で予算を更新し、PR に理由を書く。
+// ゲートが毎回通ってしまう）。リリースのたびに（版を上げる PR で）--update で全項目を
+// 実測から置き直し（上がる項目も下がる項目も）、前後の数字の表を PR に書く。
+// リリースの間の PR で超えたときは、意図したサイズ増ならその項目だけ同じ計算で上げ、PR に理由を書く。
 // 予算を実測の +10%（100 バイト単位で切り上げ）に決める根拠は
 // contracts/bundle-size-budget.json の meta を参照。
 // =============================================================
@@ -199,7 +201,7 @@ if (over.length) {
   for (const row of over) {
     console.error(`  - ${row.section}:${row.item.id} gzip ${row.measured.gzip} B > 予算 ${row.item.budgetBytes} B（+${row.verdict.diff} B）  ${row.item.description}`)
   }
-  console.error("  意図したサイズ増なら、`npm run build:lib && node scripts/check-bundle-size.mjs --update` で予算を更新し、PR に理由を書いてください（CI では --update を使わない）。")
+  console.error("  意図したサイズ増なら、その項目の予算を同じ計算（実測 +10% を 100 バイト単位で切り上げ）で上げ、PR に理由を書いてください。全項目の置き直しはリリースの PR で `npm run build:lib && node scripts/check-bundle-size.mjs --update`（CI では --update を使わない）。")
   console.error("  意図しない増加なら、tree-shaking ケースの超過は dist のトップレベルの副作用（cva() / createContext 等の消せない文）や同梱依存の増加を疑ってください（--dump DIR で残ったコードを確認できます）。")
   process.exit(1)
 }
