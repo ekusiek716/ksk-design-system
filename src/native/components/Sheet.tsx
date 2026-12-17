@@ -39,6 +39,7 @@ import {
   SCROLL_TOP_EPSILON,
   shouldCaptureDrag,
   shouldStartHandleDrag,
+  smoothBouncePull,
   snapToTranslateY,
   type ReleaseClock,
   type SheetMotionPhase,
@@ -474,6 +475,20 @@ function singleTouchDelta(e: ResponderEventShape | undefined): { dx: number; dy:
   return { dx, dy: currentPageY - startPageY }
 }
 
+/** 中身のネイティブのドラッグでシートを動かす状態（nativePullRef）の初期値 */
+function createNativePullState() {
+  return {
+    dragging: false,
+    eligible: false,
+    pulling: false,
+    usesTouch: false,
+    touchBaseY: 0,
+    estimateOffset: 0,
+    lastEstimate: 0,
+    lastFinger: 0,
+  }
+}
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
 }
@@ -622,12 +637,15 @@ function SnapBottomSheet({
   // -debugSheet の診断（本文に届いたタッチと、中身のネイティブのドラッグ。どこで指が切れたか）
   const [bodyTracer] = useState(() => createSheetBodyTouchTracer())
   // 本文に届いている指（onTouch*。responder の有無に関係なく届く分）。iOS ではネイティブのスクロールが始まると
-  // touchCancel で切れる（受付の実測 2026-12-17）。切れていなければ、バウンスの代わりにこの位置でシートを動かす
+  // JS に指が届かなくなる（受付の実測 2026-12-17 で確かめたのは「本文に grant も reject も来ない」まで。touchCancel で
+  // 切れるのは仮説で、-debugSheet の「中身の指」の行で確かめる）。届いていれば、バウンスの代わりにこの位置でシートを動かす
   const bodyTouchRef = useRef({ alive: false, startPageY: 0, lastPageY: 0 })
   // 中身のネイティブのドラッグ（onScrollBeginDrag〜onScrollEndDrag）でシートを動かす状態。
   // eligible: このドラッグは中身が一番上から始まった（canStartBouncePull）。pulling: バウンスでシートを動かしている。
-  // usesTouch: JS に指が届いているので、その位置で動かす。estimateOffset: 途中で指が切れたときに続きから推定するための差
-  const nativePullRef = useRef({ dragging: false, eligible: false, pulling: false, usesTouch: false, estimateOffset: 0, lastFinger: 0 })
+  // usesTouch: JS に指が届いているので、その位置で動かす。touchBaseY: ネイティブのドラッグが始まった時点の指の位置
+  // （指の量の起点。スクロールの遊び幅の分は数えない）。estimateOffset: 途中で指が切れたときに続きから推定するための差。
+  // lastEstimate: 最後の推定（または指の位置）の量。lastFinger: 最後にシートへ渡した量（推定はならしてから渡す）
+  const nativePullRef = useRef(createNativePullState())
   // 中身の contentOffset.y（native driver で受け取る）と、バウンスを打ち消す係数（0/1）。バウンスでシートを動かす
   // ドラッグの間だけ 1 にして、中身を負の contentOffset.y の分だけ上へ戻す（中身はシートに付いて動き、シートの中で
   // 下へずれて見えない）。native driver なので、JS の遅れで中身が揺れない
@@ -819,7 +837,7 @@ function SnapBottomSheet({
     dragRef.current = null
     heldByRef.current = null
     bodyRejectedRef.current = false
-    nativePullRef.current = { dragging: false, eligible: false, pulling: false, usesTouch: false, estimateOffset: 0, lastFinger: 0 }
+    nativePullRef.current = createNativePullState()
     setBounceGate(false)
     setTranslateY(configRef.current.panelH)
     // 視差効果を減らす設定なら、入場フェードの始まり（透明）にしておく
@@ -1163,9 +1181,9 @@ function SnapBottomSheet({
     }
 
     // ── 中身のネイティブのドラッグでシートを動かす（iOS） ──
-    // iOS では、中身のネイティブのスクロール（一番上ならバウンス）が始まると、JS のタッチが touchCancel で切れる
-    // （受付の実測 2026-12-17: 本文に grant も reject も一度も来なかった。確かめは docs/motion-feel.md）。
-    // 切れた後は responder の仕組みでは指を追えないので、ScrollView 自身のネイティブのイベント（onScrollBeginDrag・
+    // iOS では、中身のネイティブのスクロール（一番上ならバウンス）が始まると、JS に指が届かなくなる（受付の実測
+    // 2026-12-17: 本文に grant も reject も一度も来なかった。touchCancel で切れるのは仮説。docs/motion-feel.md）。
+    // 届かなくなった後は responder の仕組みでは指を追えないので、ScrollView 自身のネイティブのイベント（onScrollBeginDrag・
     // onScroll・onScrollEndDrag）で動かす。一番上から始まったドラッグで中身が下へ引かれた（contentOffset.y が負＝
     // バウンス）ら、その量から指の量を推定してシートを動かし、中身のバウンスは打ち消す（contentCounterY）。
     // 離したときの段の決め方は、つまみと同じ（共有の grant / move / release を合成のイベントで呼ぶ）。
@@ -1176,11 +1194,12 @@ function SnapBottomSheet({
       const p = nativePullRef.current
       const bounce = Math.max(0, -offsetY)
       const touch = bodyTouchRef.current
-      if (p.usesTouch && touch.alive) return { finger: touch.lastPageY - touch.startPageY, bounce, source: "touch" as const }
+      if (p.usesTouch && touch.alive) return { finger: touch.lastPageY - p.touchBaseY, bounce, source: "touch" as const }
       if (p.usesTouch) {
         // 途中で指が切れた: 最後の指の量から、バウンスの推定で続ける（跳ばない）
         p.usesTouch = false
         p.estimateOffset = p.lastFinger - estimateFingerFromBounce(bounce, scrollViewportHRef.current)
+        p.lastEstimate = p.lastFinger
       }
       return {
         finger: p.estimateOffset + estimateFingerFromBounce(bounce, scrollViewportHRef.current),
@@ -1188,12 +1207,15 @@ function SnapBottomSheet({
         source: "bounce" as const,
       }
     }
+    // 推定の量は、前にシートへ渡した量とならしてから渡す（smoothBouncePull）。ScrollView がシートと一緒に動く自分の
+    // 位置から指の量を測っている場合、シートを動かすとバウンスが減るので、そのまま渡すと毎フレーム行ったり来たりする
     const updatePull = (offsetY: number) => {
       const p = nativePullRef.current
       const { finger, bounce, source } = pullFinger(offsetY)
-      p.lastFinger = finger
+      p.lastEstimate = finger
+      p.lastFinger = source === "touch" ? finger : smoothBouncePull(p.lastFinger, finger)
       bodyTracer.pull(source, bounce, finger)
-      handlers.onPanResponderMove?.(synthEvent(receivedTime()), synthGesture(finger))
+      handlers.onPanResponderMove?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
     }
     const bounce = {
       beginDrag(offsetY: number) {
@@ -1201,6 +1223,7 @@ function SnapBottomSheet({
         const p = nativePullRef.current
         p.dragging = true
         p.pulling = false
+        p.touchBaseY = bodyTouchRef.current.lastPageY
         p.eligible = canStartBouncePull({
           offsetY,
           phase: phaseRef.current,
@@ -1229,6 +1252,7 @@ function SnapBottomSheet({
           p.pulling = true
           p.usesTouch = bodyTouchRef.current.alive
           p.estimateOffset = 0
+          p.lastEstimate = 0
           p.lastFinger = 0
           heldByRef.current = "scroll"
           handlers.onPanResponderGrant?.(synthEvent(receivedTime()), synthGesture(0))
@@ -1255,6 +1279,12 @@ function SnapBottomSheet({
         if (offsetY > SCROLL_TOP_EPSILON) {
           tracker.reset()
           receivedTracker.reset()
+        }
+        // ならしの遅れを離す時点で取り戻す（止めてから離したとき、最後の推定は ScrollView の測り方によらず
+        // 落ち着き先と同じ。動かしたまま離したときは数 pt の差）
+        if (p.lastFinger !== p.lastEstimate) {
+          p.lastFinger = p.lastEstimate
+          handlers.onPanResponderMove?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
         }
         handlers.onPanResponderRelease?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
         if (offsetY >= -SCROLL_TOP_EPSILON) setBounceGate(false)

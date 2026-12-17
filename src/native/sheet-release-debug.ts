@@ -240,7 +240,7 @@ function emptyBodyTouchTrace(): SheetBodyTouchTrace {
 
 /**
  * 本文の指と中身のネイティブのドラッグの記録係（SheetBodyTouchTrace）。登録（onBodyTouch）が無ければ何もしない。
- * 1 回の指: 指も中身のドラッグも終わった後の、最初の touchStart か onScrollBeginDrag から始まる。
+ * 1 回の指: 指も中身のドラッグも終わった後の touchStart か、まだドラッグの無い記録が無いときの onScrollBeginDrag から始まる。
  * 指が終わったとき（touchEnd / touchCancel）・ドラッグの始まりと終わりで、その時点の記録を届ける。
  */
 export function createSheetBodyTouchTracer() {
@@ -248,8 +248,14 @@ export function createSheetBodyTouchTracer() {
   let touching = false
   let dragging = false
   let startPageY = NaN
-  const begin = () => {
+  // touchStart は新しい指なので、指も中身のドラッグも終わっていれば記録を作り直す。onScrollBeginDrag は、今の記録に
+  // まだドラッグが無ければ同じ指のもの（指が先に切れて、その後にドラッグの始まりが届く順番でも記録を消さない）
+  const beginTouch = () => {
     if (trace === null || (!touching && !dragging)) trace = emptyBodyTouchTrace()
+    return trace
+  }
+  const beginDragTrace = () => {
+    if (trace === null || dragging || trace.beginDrags > 0) trace = emptyBodyTouchTrace()
     return trace
   }
   const emit = () => {
@@ -258,7 +264,7 @@ export function createSheetBodyTouchTracer() {
   return {
     touchStart(pageY: number) {
       if (!bodyTouchListener) return
-      const t = begin()
+      const t = beginTouch()
       touching = true
       startPageY = pageY
       t.touchStarts += 1
@@ -278,7 +284,7 @@ export function createSheetBodyTouchTracer() {
     },
     beginDrag(offsetY: number) {
       if (!bodyTouchListener) return
-      const t = begin()
+      const t = beginDragTrace()
       dragging = true
       t.beginDrags += 1
       t.beginOffsetY = offsetY

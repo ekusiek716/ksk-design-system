@@ -334,9 +334,10 @@ class ResponderSim {
   }
 
   /**
-   * iOS で中身のネイティブのスクロール（バウンス）が始まった時点の、JS 側の出来事（受付の実測 2026-12-17 の順番）:
-   * 指は touchCancel で切れ（RN の ResponderEventPlugin は topTouchCancel で追跡中の指を減らし、responder がいれば
-   * terminate する）、この後の move も end も JS には届かない。
+   * iOS で中身のネイティブのスクロール（バウンス）が始まった時点の、JS 側の出来事。受付の実測（2026-12-17）で確かめたのは
+   * 「本文に grant も reject も一度も来ない＝6pt 以上の move が JS に届いていない」まで。touchCancel で切れる形は仮説
+   * （RN の ResponderEventPlugin は topTouchCancel で追跡中の指を減らし、responder がいれば terminate する）。
+   * この後の move も end も JS には届かない。
    */
   cancel() {
     const r = this.touchBank[1]
@@ -884,9 +885,13 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
   it("一番上から下へ引くと、バウンスの量から推定した指の量でシートが動き、中身のバウンスは打ち消す。止めて離すと近い段へ", async () => {
     await openAtFull()
     touchContentThenNativeDrag()
+    let previous = 0
     for (const finger of [10, 20, 30, 40, 50, 60, 67]) {
       nativeScroll(-bounceFor(finger))
-      expect(y()).toBeCloseTo(finger, 1)
+      // 推定はならしてから渡すので、指より少し遅れて付いていく（指を越えない・戻らない）
+      expect(y()).toBeGreaterThan(previous)
+      expect(y()).toBeLessThanOrEqual(finger + 0.01)
+      previous = y()
       // 中身は負の contentOffset.y の分だけ上へ戻す（シートの中で下へずれない）
       expect(contentCounter()).toBeCloseTo(-bounceFor(finger), 1)
     }
@@ -928,9 +933,10 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     await openAt(0.5)
     touchContentThenNativeDrag(600)
     for (const finger of [20, 40, 60]) nativeScroll(-bounceFor(finger))
-    expect(y()).toBeCloseTo(HALF_TY + 60, 1)
+    expect(y()).toBeGreaterThan(HALF_TY + 30)
     endNativeDrag(-bounceFor(60), 600)
     expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(HALF_TY + 60, 1)
     expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
   })
 
@@ -980,7 +986,7 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     expect(releases[0].action).toEqual({ kind: "snap", snap: 0.5 })
   })
 
-  it("JS に指が届き続けているとき（入力欄が指を持っていて本文が断られた等）は、指の位置どおりに動く", async () => {
+  it("JS に指が届き続けているとき（入力欄が指を持っていて本文が断られた等）は、ドラッグが始まった所からの指の位置どおりに動く", async () => {
     await openAtFull()
     const sim = new ResponderSim()
     sim.target = "content"
@@ -994,10 +1000,11 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
       sim.move(400 + d, 16)
       nativeScroll(-bounceFor(d) / 2)
     }
-    expect(y()).toBeCloseTo(67, 1)
+    // ネイティブのドラッグが始まった所（403）から 64pt。スクロールの遊び幅の 3pt は数えない（跳ばない）
+    expect(y()).toBeCloseTo(64, 1)
     endNativeDrag(-bounceFor(67) / 2, 600)
     expect(releases).toHaveLength(1)
-    expect(releases[0].releasedTY).toBeCloseTo(67, 1)
+    expect(releases[0].releasedTY).toBeCloseTo(64, 1)
     sim.end(0)
   })
 
@@ -1024,6 +1031,43 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     expect(last.minOffsetY).toBeCloseTo(-bounceFor(67), 1)
     expect(last.pullMaxBounce).toBeCloseTo(bounceFor(67), 1)
     expect(last.pullFinger).toBeCloseTo(67, 1)
+  })
+})
+
+describe("native Sheet: バウンスで動かすときの診断と、ScrollView の測り方が違う場合", () => {
+  it("指が先に切れて（touchCancel）から中身のドラッグが始まる順番でも、-debugSheet の記録は消えない", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(403, 16)
+    sim.cancel()
+    beginNativeDrag(0)
+    for (const finger of [20, 40]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(40), 600)
+    expect(traces[traces.length - 1]).toMatchObject({ touchStarts: 1, touchMoves: 1, touchCancels: 1, beginDrags: 1, endDrags: 1, pull: "bounce" })
+    expect(releases[0].releasedTY).toBeCloseTo(40, 1)
+  })
+
+  it("ScrollView がシートと一緒に動く自分の位置から指の量を測っていても、シートは行ったり来たりしない（指の約半分で落ち着く）", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    // バウンス = 抵抗の式（指 − 今のシートの位置）。シートを動かすとバウンスが減る
+    const positions: number[] = []
+    for (let frame = 0; frame < 12; frame++) {
+      nativeScroll(-bounceFor(Math.max(0, 80 - y())))
+      positions.push(y())
+    }
+    const steps = positions.slice(1).map((v, i) => v - positions[i])
+    // 一度も戻らない（揺れない）
+    for (const step of steps) expect(step).toBeGreaterThanOrEqual(-0.01)
+    expect(positions[positions.length - 1]).toBeGreaterThan(30)
+    expect(positions[positions.length - 1]).toBeLessThanOrEqual(80)
+    endNativeDrag(-bounceFor(Math.max(0, 80 - y())), 600)
+    expect(releases).toHaveLength(1)
   })
 })
 

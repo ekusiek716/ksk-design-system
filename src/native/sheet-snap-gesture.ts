@@ -155,6 +155,20 @@ export function estimateFingerFromBounce(bounce: number, dimension: number): num
   return (b * dimension) / (IOS_SCROLL_RUBBER_BAND_COEFFICIENT * (dimension - b))
 }
 
+/** バウンスから推定した指の量を、前にシートへ渡した量とならす割合（smoothBouncePull） */
+export const BOUNCE_PULL_SMOOTHING = 0.5
+
+/**
+ * バウンスから推定した指の量を、前にシートへ渡した量 previous とならす（previous + 割合 × (estimate − previous)）。
+ * ScrollView がバウンスを何に対する指の量で決めているかは確かめていない（仮説）ので、どちらでも暴れない形にする:
+ * - 画面に対する指の量で決めている場合: 推定 = 指の量なので、数フレームで指に追いつく（1:1）。
+ * - シートと一緒に動く自分の位置からの指の量で決めている場合: 推定 = 指 − シートの量。ならさずに渡すと
+ *   毎フレーム「指」と「0」を行き来する。割合 0.5 なら、指の半分の位置ですぐ落ち着く（揺れない）。
+ */
+export function smoothBouncePull(previous: number, estimate: number): number {
+  return previous + BOUNCE_PULL_SMOOTHING * (estimate - previous)
+}
+
 /**
  * 中身のネイティブのドラッグ（onScrollBeginDrag）が始まった時点で、そのドラッグのバウンスでシートを動かしてよいか。
  * 中身が一番上（isScrollAtTop）から始まったドラッグだけ。閉じる途中・キーボードで作業領域が縮んでいる間・
