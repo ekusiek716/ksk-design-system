@@ -102,7 +102,7 @@ export const RequiredNoClear: Story = {
  * `label` を持たないアイコン先頭の行では、グループ名が無くなるので `ariaLabel` を必ず渡す。
  */
 export const CollapsedDisclosure: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [selected, setSelected] = React.useState<Category | "">("work")
     return (
@@ -245,7 +245,7 @@ export const EscapeInsideDialog: Story = {
  * 展開中の選択肢のまとまりは見える見出しと aria-labelledby で結ばれる。
  */
 export const AlignedWithFormFieldRows: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [selected, setSelected] = React.useState<Category | "">("")
     return (

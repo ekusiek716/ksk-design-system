@@ -62,13 +62,5 @@
       "reviewBy": "2027-03-31"
     }
   ],
-  "stories": [
-    {
-      "target": "@/components/ui/error-boundary",
-      "rule": "no-story",
-      "reason": "ErrorBoundary は子が例外を投げた後にだけ表示が出る。見本には例外を投げる子と、dev の console.error を考えた置き方が要り、まだ書いていない。story が無いので axe・interaction の検査から外れている。",
-      "issue": "#968",
-      "reviewBy": "2027-03-31"
-    }
-  ]
+  "stories": []
 }

@@ -136,7 +136,7 @@ export const Dismissible: Story = {
  * 画面を開いたときから出ている静的な説明は live="off"（role なし）。
  */
 export const LiveRegions: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="flex w-full max-w-md flex-col gap-3">
       <Banner data-testid="info" variant="info" density="compact" description="サンプルデータを表示しています" />

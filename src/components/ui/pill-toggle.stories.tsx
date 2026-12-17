@@ -69,7 +69,7 @@ export const Small: Story = {
  * 既定（false）はラベル幅のままなので、既存の呼び出しは影響を受けない。
  */
 export const FullWidthThree: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState("all")
     return (
@@ -152,7 +152,7 @@ export const FullWidthFour: Story = {
  * 矢印キーで選択が移り、Tab キーでは選択中の 1 つにだけ止まる（tabs と同じ操作）。
  */
 export const RadioInFormField: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState("cm")
     return (
@@ -195,7 +195,7 @@ export const RadioInFormField: Story = {
 
 /** aria-label（issue #741）: 見える見出しが無い表示の切り替えにも名前を付ける（既定の tabs のまま）。 */
 export const Named: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState("week")
     return (

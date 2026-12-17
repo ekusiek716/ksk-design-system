@@ -120,7 +120,7 @@ export const SeparatorWithLabel: Story = {
  * gap を指定すると legend の下にも同じ間隔が付く（legend は flex の並びに入らないため gap だけでは 0px）。
  */
 export const CompactFilterGroups: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="flex w-80 flex-col gap-4">
       {[

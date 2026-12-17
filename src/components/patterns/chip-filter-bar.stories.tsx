@@ -55,7 +55,7 @@ export const CustomResultCountLabel: Story = {
  * v2.22.0 までは子のチップ行に sticky が付いていて、件数行ぶん（約 24px）だけ貼り付いて流れていた。
  */
 export const Sticky: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div data-testid="scroller" className="max-w-md h-64 overflow-y-auto border border-[var(--Border-Low-Emphasis)]">
       <div className="h-24 bg-[var(--Surface-Secondary)] flex items-center justify-center typo-label-sm text-[var(--Text-Medium-Emphasis)]">
@@ -113,7 +113,7 @@ export const StickyWithoutResultCount: Story = {
  * （例: `px-[var(--page-px)]`）で渡す。外側の `className` に `px-*` を付けると背景まで狭まるので使わない。
  */
 export const StickyWithGutter: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-72 h-64 overflow-y-auto border border-[var(--Border-Low-Emphasis)]">
       <ChipFilterBar sticky gutter="tight" resultCount={12}>
@@ -149,7 +149,7 @@ export const StickyWithGutter: Story = {
  * 幅 390px では 16px（clamp の下限）、本文の Container と左端がそろう。
  */
 export const FluidGutterAlignsWithContainer: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-[390px] border border-[var(--Border-Low-Emphasis)]">
       <ChipFilterBar gutter="fluid" resultCount={4}>
