@@ -2,6 +2,28 @@
 
 `ksk-design-system` のリリーススケジュール・運用ルール。
 
+## v2.24.0（2026-12-17）
+
+2.23.1以降に、native の ThemeProvider へブランド色の 10 段を渡す口と、Web / native の読み上げ・キーボード操作・見た目の不具合修正（約 100 件）をまとめたminorリリース。次の点は既定の挙動・見た目・読み上げ・型が変わります。
+
+- Toast の文言を、通知より先に置いた画面に出ない読み上げ領域から読み上げます。カードの `role="alert"` と入れ物の `aria-live` はなくなりました。アプリのテストで `getByRole("alert")` で caution の Toast を探す箇所は外れ、`getByText("保存しました")` は 2 件見つかって失敗します（#967）。
+- ResponsiveDialog は開いている間、形（Dialog / Sheet）を変えず、閉じている間だけ画面幅に追従します（Web・native、#945 / #967）。
+- QuantitySelector の最大・最小、SimplePagination の先頭・末尾のボタンは native `disabled` でなく `aria-disabled="true"` になり、フォーカスが落ちません。`button:disabled` で装飾していた箇所は `[aria-disabled="true"]` も対象にしてください（#963）。
+- Alert の成功・お知らせが `role="status"` になり、読み上げを割り込ませません（`live` で変更可、#954）。PresenceIndicator がオンライン / オフラインを読み上げます（#944）。FormField / RhfFormField の `required`、CheckboxField の説明、DateRangePicker の期間、TimePicker の選択中、AppHeader の現在地などが読み上げに伝わります（#909 / #925 / #914 / #886 / #887 / #936）。
+- ダークの状態色（情報・成功・警告・エラー）の地を半透明にし、ダークの `Text-Caution` を一段明るくしました。ライトは変わりません（#951）。入力欄はブラウザの自動入力で背景色が変わらず、スマホ幅では文字が 16px 未満になりません（#952）。CheckboxGroup / RadioGroup のエラーで未選択の枠が赤くなり、Alert のアイコンの縦位置を 1 行目にそろえました（#953）。
+- DataTable に端の影のための外枠が入りました。親の中での配置のクラスは `className` でなく新しい `frameClassName` に書きます（#958）。CountdownTimer / CountdownHero の最初の描画は「--」で、マウント後に残り時間を出します（#958）。
+- SearchPanel の入力欄の Enter で `onSearch` を呼びます（`submitOnEnter={false}` で外せる）。MultiSelect の絞り込みが表記ゆれに当たります（#952）。Chip を × で消した後、フォーカスが次の Chip へ移ります（#954）。メニューから開いたダイアログを閉じた後・FilterPill のクリア後・画像の削除後のフォーカスの落ち先、フォームの中のボタンがフォームを送信する不具合（SocialLoginButton・ChartControls・ErrorState・Toast）なども直しました（#905 / #913 / #915 / #923 / #924 / #930）。
+- 押したときの反応をそろえました。ボタン・チップ・カードなどが押した瞬間（100ms）に大きさに応じて 0.94 / 0.97 / 0.98 に沈み、離すと戻ります（共通クラス `ksk-press-strong` / `-medium` / `-weak`）。ガラスのボタンの行き過ぎて戻る動きはやめました。Popover・Select・DropdownMenu・Tooltip・HoverCard は押した側（トリガーに近い側）から開きます。native の Button・IconButton・Card・MediaActionCluster も同じ縮み率です。`active:scale-*` の直書きは新しい lint P056（warning）が指摘します（#970）。
+- 押せる範囲を 44px に広げる書き方を共通クラス `ksk-tap-target` / `ksk-tap-target-y` に集約しました。見た目と押せる範囲は変わりません（#959）。
+- 配布する型（`.d.ts`）の相対 import に拡張子を付け、`moduleResolution` が `node16` / `nodenext` の利用者でも型が解決されます。これまで `any` だった箇所に型が付くため、型エラーが新しく出ることがあります（#868）。
+- 日付部品の hydration: サーバーとブラウザで時刻帯が違うと、DatePicker / DateTimePicker に絶対時刻の Date オブジェクトを渡す使い方と、Calendar・MonthCalendar・AgendaList で `today` を渡さない使い方は食い違います。既知の例外として検査に期限付きで登録しました（#956 / #958）。
+- native: `ThemeProvider` に `brandRamp`（50〜900）・`brandRampDark`・`customTheme` と `createBrandTheme` を追加しました。渡さない既存の呼び出しは変わりません（#866 / #867）。動きの時間・イージングと重なり順のトークン（`scales.motion` / `scales.zIndex`）を追加し、直書きを置き換えました。値は変わりません（#964）。Dialog・Sheet・Popover の中身に iOS の読み上げが届かない不具合、Toast の表示が読み上げに伝わらない不具合のほか、多くの部品のボタンの役割・状態・読み上げ名を直しました（#873 / #890 / #892 / #896 / #940 ほか）。
+- 型と文字: Chip / ChipSelector / FilterChip に選択中の見た目 `selectedAppearance`（`"primary"` 既定 / `"subtle"`、#869）、`typo-*` をブラウザの文字サイズ設定に連動させる公開変数 `--Product-Type-Unit`（既定 `1px` で見た目は変わらない、#871）を追加しました。
+- 追加: `useBfcacheRestore`・`useUnsavedChangesGuard`・`useDragScroll` と DataTable の `dragScroll`（#963）、`useDynamicListFocus`・Accordion の `invalid`・MenuDrawer の `closeAbove`・FileUpload の `imageDimensions`（#957）、DocumentPage の `landmark`（#943）、ばね・指の速度・着地の予測・端の抵抗の関数とばねのトークン（#969）、`npx ksk-ds doctor` と lint P055（#961）。lint P053・P032・P008・P029・P012 の誤検知を直しました（#946〜#950）。
+- DS 側の検査: props の名前の揺れの検査（#960）、契約の props 欄と型の照合（`lint:contract-props`。既定は警告のみ、`--strict` で失敗、#966）、読みやすさの保証の台帳（#961）、story の無い部品の検査と検証用 story の Storybook のサイドバーからの非表示（#971）、配布物サイズの予算をリリースのたびに全項目実測から置き直す決まり（このリリースから）。
+
+導入時は [2.24.0の注意](./MIGRATION.md#v2240-の導入注意) を確認してください。npm公開・タグ・GitHub Releaseはversion変更のmainマージ後に `publish.yml` が実行します。
+
 ## v2.23.0（2026-11-01）
 
 2.22.0以降に、カード型のラジオ選択行の追加と、Web / native の操作・読み上げ・見た目の不具合修正をまとめたminorリリース。次の点は既定の挙動・見た目が変わります。
