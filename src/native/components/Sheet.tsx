@@ -33,6 +33,7 @@ import {
   resolveGrabStartTranslateY,
   resolveRejectedClose,
   SCROLL_CAPTURE_MIN_DY,
+  SCROLL_TOP_EPSILON,
   shouldCaptureDrag,
   shouldStartHandleDrag,
   snapToTranslateY,
@@ -519,6 +520,9 @@ function SnapBottomSheet({
   // 指を置いた時点の中身のスクロール位置。本文で掴むかはこの値で決める（指が動いてからのスクロール・バウンスで
   // 揺れない。iOS 標準のシートと同じく、スクロールの途中から始めた指は中身のもの）
   const touchStartScrollTopRef = useRef(0)
+  // この指の間に中身が上へスクロールした（一番上より先へ動いた）。中身のスクロールが始まった指は、一番上へ戻って
+  // バウンスしても中身のもの（本文は掴もうとしない。掴んでも、スクロールを見た ScrollView に断られるだけ）
+  const scrolledThisTouchRef = useRef(false)
   // 中身の高さと、中身が見えている高さ。中身が収まっていてスクロールしないかを決める（contentFitsViewport）
   const scrollContentHRef = useRef(0)
   const scrollViewportHRef = useRef(0)
@@ -902,7 +906,10 @@ function SnapBottomSheet({
     // 本文で掴もうとしてよいか: 指を持っている（本文・ハンドル）間、この指で断られた後、キーボードで作業領域が
     // 縮んでいる間は掴まない
     const canTryBodyGrab = () =>
-      heldByRef.current === null && !bodyRejectedRef.current && !keyboardReducedViewportRef.current
+      heldByRef.current === null &&
+      !bodyRejectedRef.current &&
+      !scrolledThisTouchRef.current &&
+      !keyboardReducedViewportRef.current
     // 本文で掴むかの判定の材料。スクロール位置は指を置いた時点の値
     const bodyCaptureState = (dx: number) => ({
       active: activeRef.current,
@@ -919,6 +926,7 @@ function SnapBottomSheet({
       onStartShouldSetPanResponderCapture: (e) => {
         if ((e.nativeEvent?.touches?.length ?? 1) <= 1) {
           bodyRejectedRef.current = false
+          scrolledThisTouchRef.current = false
           touchStartScrollTopRef.current = scrollTopRef.current
         }
         return false
@@ -1258,7 +1266,11 @@ function SnapBottomSheet({
                 paddingBottom: footer ? footerH + FOOTER_GAP : scales.spacing.scale[4],
               }}
               onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                scrollTopRef.current = e.nativeEvent.contentOffset.y
+                const y = e.nativeEvent.contentOffset.y
+                scrollTopRef.current = y
+                // 指を置いた位置より先へ上にスクロールした（一番上のバウンス＝負の値は数えない）。
+                // 指を離した後の慣性のスクロールでも立つが、次の指を置いたときに消える
+                if (y > Math.max(touchStartScrollTopRef.current, 0) + SCROLL_TOP_EPSILON) scrolledThisTouchRef.current = true
               }}
               scrollEventThrottle={16}
               keyboardShouldPersistTaps="handled"

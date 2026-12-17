@@ -276,6 +276,10 @@ class ResponderSim {
       const wants = this.ask(path, "Scroll", e)
       if (wants && wants !== this.responder) this.transfer(wants, e)
       ;(sv as Record<string, unknown> & { onScroll?: () => void }).onScroll?.()
+      // Sheet が中身の ScrollView に渡した onScroll にも同じ位置を届ける（react-native-web の ScrollView 経由）
+      const el = contentScroller()
+      Object.defineProperty(el, "scrollTop", { configurable: true, get: () => offsetY })
+      el.dispatchEvent(new Event("scroll"))
     })
   }
 
@@ -681,6 +685,32 @@ describe("native Sheet: 中身から下へ引く（iOS 標準のシートと同�
     expect(sim.responder).toBe(sim.scrollView)
     sim.end(100)
     advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("一番上から始めても、その指で中身が上へスクロールした後は、一番上へ戻ってバウンスしても本文は掴もうとしない", async () => {
+    const abandoned: SheetGestureAbandonedInfo[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onAbandon: (info) => abandoned.push(info) })
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(397, 16)
+    sim.scroll(3)
+    sim.move(380, 16)
+    sim.scroll(20)
+    // 指を置いた所より下へ戻し、中身は一番上を越えてバウンスする
+    for (const d of [-10, 0, 10, 20, 30]) {
+      sim.move(400 + d, 16)
+      sim.scroll(-d)
+    }
+    expect(sim.responder).toBe(sim.scrollView)
+    sim.end(100)
+    advance(1000)
+    // 本文は掴もうともしない（grant → 断られる、が起きない）
+    expect(abandoned).toHaveLength(0)
     expect(releases).toHaveLength(0)
     expect(y()).toBeCloseTo(0, 1)
   })

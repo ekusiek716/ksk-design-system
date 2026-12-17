@@ -202,9 +202,12 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
     （`_shouldDisableScrollInteraction` は `touchesShouldCancelInContentView` にしか使われない。旧 Paper は pan を
     止めていた）。本文が掴んでいる間は `scrollEnabled={false}` にして、シートと中身が二重に動かないようにする
     （描き直しは掴んだ・離したときだけ）。
-  - 離したときの段の決め方（速さ・位置）はハンドルと同じ。中身のスクロールで掴んだときは、その時点（指が既に
-    少し動いた所）から指に 1:1 で付いてくる（跳ばない）。scroll の `nativeEvent.timestamp` は秒なので、掴んだ時刻は
+  - 離したときの段の決め方（速さ・位置）はハンドルと同じ。中身のスクロールで掴んだときは、その時点から指に 1:1 で
+    付いてくる。掴む前の指の移動（数 pt）はシートに反映しない（跳ばないため。move で掴むときの遊び幅 6pt と同じ扱い）。
+    掴んでから 6pt 未満で離したらタップ扱い（元の段のまま）。scroll の `nativeEvent.timestamp` は秒なので、掴んだ時刻は
     touchHistory のタッチの時刻を使う。
+  - 一番上から始めた指でも、その指の間に中身が上へスクロールしたら（一番上より先へ動いたら）、一番上へ戻って
+    バウンスしても本文は掴もうとしない（スクロールを見た ScrollView に断られるだけなので、掴む・止める・戻すを起こさない）。
   - **動かない場合**: 触れた時点で指を取り、手放さない部品の上から始めた指。iOS の TextInput は
     `rejectResponderTermination` の既定が true で、本文の掴みを断る。`-debugSheet 1` では「動かず（断られた）」と出る。
   - 確認は `__tests__/native-sheet-nested-responder.test.tsx`（RN と同じ順番の responder に、ScrollView のスクロールと
