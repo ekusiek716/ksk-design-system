@@ -164,8 +164,8 @@
           ]
         }
       ],
-      "baselineBytes": 9361,
-      "budgetBytes": 10300,
+      "baselineBytes": 10359,
+      "budgetBytes": 11400,
       "baselineRawBytes": 52912,
       "baselineBrotliBytes": 7725
     }

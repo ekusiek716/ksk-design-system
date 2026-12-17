@@ -15,13 +15,15 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { Button } from "../src/native/components/Button"
 import { Chip } from "../src/native/components/Chip"
-import { capPillRadius } from "../src/native/pill-radius"
+import { capPillRadius, singleLineHeightOf, verticalPaddingOf } from "../src/native/pill-radius"
+import { resolveTypo } from "../src/native/typography"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import { scales } from "../src/tokens/native/scales"
 
 type HostProps = Record<string, unknown> & { children?: unknown; style?: unknown }
 const hosts = vi.hoisted(() => ({
   pressed: false,
+  fontScale: 1,
   records: [] as { host: string; style: Record<string, unknown> }[],
 }))
 vi.mock("react-native", async () => {
@@ -37,13 +39,13 @@ vi.mock("react-native", async () => {
   return {
     View: host("View"), Text: host("Text"), Pressable: host("Pressable"), ActivityIndicator: host("ActivityIndicator"),
     useColorScheme: () => "light",
-    useWindowDimensions: () => ({ width: 402, height: 874, scale: 3, fontScale: 1 }),
+    useWindowDimensions: () => ({ width: 402, height: 874, scale: 3, fontScale: hosts.fontScale }),
     StyleSheet: { create: <T,>(s: T) => s, flatten: flat, hairlineWidth: 1 },
     Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
   }
 })
 
-beforeEach(() => { hosts.records = []; hosts.pressed = false })
+beforeEach(() => { hosts.records = []; hosts.pressed = false; hosts.fontScale = 1 })
 
 const FULL = scales.borderRadius.full
 const render = (node: React.ReactNode) => {
@@ -63,6 +65,24 @@ describe("capPillRadius", () => {
     expect(capPillRadius(FULL, undefined)).toBe(FULL)
     expect(capPillRadius(FULL, "100%")).toBe(FULL)
     expect(capPillRadius(FULL, 0)).toBe(FULL)
+  })
+})
+
+describe("singleLineHeightOf / verticalPaddingOf", () => {
+  it("最低の高さと、文字 1 行（fontScale 込み）+ 余白の大きい方", () => {
+    expect(singleLineHeightOf(44, 21, 1, 0)).toBe(44)
+    expect(singleLineHeightOf(44, 21, 3, 0)).toBe(63)
+    expect(singleLineHeightOf(28, 18, 1, 8)).toBe(28)
+    expect(singleLineHeightOf(28, 18, 2, 8)).toBe(44)
+    expect(singleLineHeightOf(44, undefined, 3, 0)).toBe(44)
+    expect(singleLineHeightOf(44, 21, Number.NaN, 0)).toBe(44)
+  })
+  it("縦余白は padding / paddingVertical / paddingTop + paddingBottom を数値だけ足す", () => {
+    expect(verticalPaddingOf({})).toBe(0)
+    expect(verticalPaddingOf({ padding: 6 })).toBe(12)
+    expect(verticalPaddingOf({ paddingVertical: 14 })).toBe(28)
+    expect(verticalPaddingOf({ padding: 6, paddingTop: 10 })).toBe(16)
+    expect(verticalPaddingOf({ paddingVertical: "10%" })).toBe(0)
   })
 })
 
@@ -86,6 +106,17 @@ describe("native Chip の角丸（wrap）", () => {
       // 寸法は従来の wrap と同じ（下限の高さ・縦余白・縮み）
       expect(body).toMatchObject({ minHeight: heights[size], paddingVertical: 4, flexShrink: 1 })
     }
+  })
+
+  it("文字を大きくする設定: 1 行の高さが伸びた分だけ上限も伸びる（1 行の wrap がピルのまま）", () => {
+    const lh = resolveTypo("label.sm").lineHeight as number
+    hosts.fontScale = 2
+    const [body] = pressables(<Chip size="sm" wrap>ラベル</Chip>)
+    expect(body.borderRadius).toBe(Math.max(28, lh * 2 + 8) / 2)
+    expect(body.borderRadius).toBeGreaterThan(14)
+    // 選択中は枠 1 + 1 ぶん高い
+    const [sel] = pressables(<Chip size="sm" wrap selected>ラベル</Chip>)
+    expect(sel.borderRadius).toBe(Math.max(28, lh * 2 + 10) / 2)
   })
 
   it("wrap + removable: × の右端の角丸も同じ上限（本体の右は 0 のまま）", () => {
@@ -119,6 +150,13 @@ describe("native Button variant=glass の角丸（複数行）", () => {
     expect(inner).toMatchObject({ minHeight: 44, paddingHorizontal: 20 })
   })
 
+  it("内側のぼかし面（GlassView）の角丸も外側と同じ値（外側のクリップとずれると縁が欠ける）", () => {
+    const [outer] = pressables(<Button variant="glass">始める</Button>)
+    const glass = hosts.records.filter((r) => r.host === "View" && r.style.borderRadius !== undefined).map((r) => r.style.borderRadius)
+    expect(glass.length).toBeGreaterThan(0)
+    expect(new Set(glass)).toEqual(new Set([outer.borderRadius]))
+  })
+
   it("consumer の minHeight / height が 1 行の高さとして上限を決める", () => {
     expect(pressables(<Button variant="glass" containerStyle={{ minHeight: 56 }}>A</Button>)[0].borderRadius).toBe(28)
     expect(pressables(<Button variant="glass" containerStyle={{ height: 48 }}>A</Button>)[0].borderRadius).toBe(24)
@@ -129,6 +167,19 @@ describe("native Button variant=glass の角丸（複数行）", () => {
       <Button variant="glass" containerStyle={{ width: 40, height: 40, paddingHorizontal: 0, borderRadius: 20 }}>A</Button>,
     )
     expect(outer.borderRadius).toBe(20)
+  })
+
+  it("文字を大きくする設定・縦余白・height と minHeight の併用でも、1 行の高さの半分で止まる", () => {
+    const lh = resolveTypo("label.md").lineHeight as number
+    hosts.fontScale = 3
+    expect(pressables(<Button variant="glass">A</Button>)[0].borderRadius).toBe(Math.max(44, lh * 3) / 2)
+    hosts.fontScale = 1
+    expect(
+      pressables(<Button variant="glass" containerStyle={{ paddingVertical: 14 }}>A</Button>)[0].borderRadius,
+    ).toBe(Math.max(44, lh + 28) / 2)
+    expect(
+      pressables(<Button variant="glass" containerStyle={{ height: 40, minHeight: 44 }}>A</Button>)[0].borderRadius,
+    ).toBe(22)
   })
 
   it("押下中の外側の角丸も full に戻らない", () => {

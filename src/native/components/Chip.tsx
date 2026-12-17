@@ -1,8 +1,8 @@
 import React from "react"
-import { Pressable, View, Text as RNText, type PressableProps } from "react-native"
+import { Pressable, View, Text as RNText, useWindowDimensions, type PressableProps } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
-import { capPillRadius } from "../pill-radius"
+import { capPillRadius, singleLineHeightOf } from "../pill-radius"
 import { webAriaFromState } from "../web-aria"
 
 export type ChipVariant = "filled" | "accent" | "outline"
@@ -70,6 +70,7 @@ export function Chip({
   ...rest
 }: ChipProps) {
   const { theme, scales, mode } = useTheme()
+  const { fontScale } = useWindowDimensions()
 
   const palette = {
     filled: { bg: theme.surface.secondary, fg: theme.text["high-emphasis"], border: "transparent" },
@@ -115,8 +116,15 @@ export function Chip({
 
   // ピルの角丸。wrap のときだけ上限を付ける（1 行のときの高さの半分）。折り返して背が高くなっても
   // 両端が大きな半円にならず、チップ全体が円・楕円に見えて文字がはみ出すのを防ぐ。wrap でなければ従来どおり。
-  // 1 行のときは react-native が角丸を高さの半分に丸めるので、上限と同じ値になり見た目は変わらない。
-  const pillRadius = wrap ? capPillRadius(scales.borderRadius.full, heightMap[size]) : scales.borderRadius.full
+  // 1 行の高さは、最低の高さと「文字 1 行（文字を大きくする設定 fontScale を含む）+ 縦余白 8 + 枠」の大きい方。
+  // 標準の文字サイズでは最低の高さ（28 / 32 / 36）に収まり、1 行のとき react-native が角丸を高さの半分に丸めるのと同じ値になる。
+  const borderWidth = variant === "outline" || selected ? 1 : 0
+  const pillRadius = wrap
+    ? capPillRadius(
+        scales.borderRadius.full,
+        singleLineHeightOf(heightMap[size], resolveTypo("label.sm").lineHeight, fontScale, 8 + borderWidth * 2),
+      )
+    : scales.borderRadius.full
 
   const bg = selected ? selectedPalette.bg : palette.bg
   const fg = selected ? selectedPalette.fg : disabled ? theme.text.disable : palette.fg
@@ -145,7 +153,7 @@ export function Chip({
             justifyContent: "center",
             gap: scales.spacing.scale[1],
             borderRadius: shape === "pill" ? pillRadius : scales.borderRadius.sm,
-            borderWidth: variant === "outline" || selected ? 1 : 0,
+            borderWidth,
             borderColor: border,
             backgroundColor: pressed && !disabled ? theme.active["secondary-button"] : bg,
             opacity: disabled ? 0.6 : 1,

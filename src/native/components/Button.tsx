@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   Text as RNText,
+  useWindowDimensions,
   View,
   type PressableProps,
   type StyleProp,
@@ -15,7 +16,7 @@ import { resolveTypo } from "../typography"
 import { resolveRaisedElevationStyle } from "../button-elevation"
 import { GlassView } from "./GlassView"
 import { usePressScale } from "./use-press-scale"
-import { capPillRadius } from "../pill-radius"
+import { capPillRadius, singleLineHeightOf, verticalPaddingOf } from "../pill-radius"
 import { glassInnerNeedsGrow, resolveGlassHitSlop, splitGlassContainerStyle } from "../button-glass-style"
 
 /**
@@ -99,6 +100,8 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const { theme, scales, mode } = useTheme()
+  const { fontScale } = useWindowDimensions()
+  const labelLineHeight = resolveTypo("label.md").lineHeight
   // 押下の縮み率（Web の ksk-press-medium と同じ値。視差効果を減らす設定では 1）
   const pressScale = usePressScale("medium")
   const effectiveDisabled = disabled || loading
@@ -178,9 +181,18 @@ export function Button({
       // minHeight は consumer が minHeight か height を指定したときだけ既定を外す
       const minHeight = outer.minHeight ?? (outer.height === undefined ? minTarget : undefined)
       // 既定の角丸はピル。文字が複数行になって背が伸びても、両端が大きな半円になって 2 行目の文字が
-      // 丸い縁の外へはみ出さないよう、1 行のときの高さ（height か minHeight）の半分を上限にする。
-      // 1 行のときは react-native が高さの半分に丸めるので見た目は変わらない。consumer が数値の borderRadius を渡したらそれを使う。
-      const pill = capPillRadius(scales.borderRadius.full, outer.height ?? minHeight)
+      // 丸い縁の外へはみ出さないよう、1 行のときの高さの半分を上限にする。1 行の高さは、height を渡したときはそれ、
+      // それ以外は minHeight と「文字 1 行（fontScale を含む）+ 内側の縦余白」の大きい方。
+      // 標準の文字サイズ・縦余白なしでは minHeight（既定 44）と同じで、react-native が高さの半分に丸めるのと同じ値になる。
+      // consumer が数値の borderRadius を渡したらそれを使う。
+      const minNumeric = typeof minHeight === "number" ? minHeight : undefined
+      const oneLine =
+        typeof outer.height === "number"
+          ? Math.max(outer.height, minNumeric ?? 0)
+          : outer.height === undefined && minNumeric !== undefined
+            ? singleLineHeightOf(minNumeric, labelLineHeight, fontScale, verticalPaddingOf(inner))
+            : undefined // height が % など数値で分からないときは上限を付けない
+      const pill = capPillRadius(scales.borderRadius.full, oneLine)
       const radius = typeof outer.borderRadius === "number" ? outer.borderRadius : pill
       return { outer, inner, minHeight, radius, pill }
     }
