@@ -208,7 +208,7 @@ export const Fullscreen: Story = {
  * `!important` で幅・高さを上書きしない。
  */
 export const FullscreenUntilMd: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <Dialog>
       <DialogTrigger asChild>
@@ -273,7 +273,7 @@ export const FullscreenUntilMd: Story = {
  * DialogClose + Button を trailing に自作しない。
  */
 export const HeaderBarOnClose: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [open, setOpen] = useState(false)
     return (

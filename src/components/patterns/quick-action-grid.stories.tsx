@@ -155,7 +155,7 @@ function SingleSelectionDemo() {
  * タイルが `role="radio"` + `aria-checked` になり、roving tabindex と矢印キー移動が有効になる。
  */
 export const SingleSelection: Story = {
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo"],
   render: () => <SingleSelectionDemo />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -266,7 +266,7 @@ export const LaunchersWithoutSelectionMode: Story = {
  * `<Button unstyled>` に色背景・枠・角丸・影を被せて自作しない（rules.json P040）。
  */
 export const Illustration: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const illustration = (hue: string) => (
       <div className={cn("size-full rounded-lg", hue)} />

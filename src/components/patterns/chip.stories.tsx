@@ -86,7 +86,7 @@ export const Selected: Story = {
  * `subtle` にして、目立つ塗りを主な操作 1 つに保つ（ctaHierarchy）。
  */
 export const SelectedSubtle: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [on, setOn] = React.useState(false)
     return (

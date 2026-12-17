@@ -243,7 +243,7 @@ export const WithSecondaryAction: Story = {
  * `[&>div:last-child]:max-w-*` のような子孫セレクタで DS 内部の DOM に依存しない。
  */
 export const RightSlotWidth: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-80 border border-[var(--Border-Low-Emphasis)] rounded-lg overflow-hidden">
       <ListItem

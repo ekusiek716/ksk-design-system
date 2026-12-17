@@ -135,7 +135,7 @@ export const WithCloseButton: Story = {
  * 閉じるボタンは onClose（issue #722）。
  */
 export const InSheetTitleIsSheetName: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [open, setOpen] = React.useState(false)
     return (
@@ -169,7 +169,7 @@ export const InSheetTitleIsSheetName: Story = {
  * leading を渡さない見出しは左の列を作らない（issue #729）。題名の左端がヘッダーの左の余白（20px）にそろう。
  */
 export const WithoutLeading: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="max-w-md rounded-2xl border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)]">
       <DetailSheetScaffold header={<DetailSheetHeader title="ゲスト詳細" onClose={() => {}} />}>

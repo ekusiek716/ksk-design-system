@@ -93,7 +93,7 @@ export const DesktopSidebarHandoff: Story = {
  * 広告バナー等の常設要素は `bottomPaddingExtra` に高さの変数を渡す。page 側に padding の計算式を書かない。
  */
 export const FixedViewportApp: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <MobileAppShell
       viewport="fixed"

@@ -202,7 +202,7 @@ export const MobileDrawer: Story = {
  * safe-area と背景を書かない。ここでは --Safe-Area-Inset-Top を 24px に固定して確認する。
  */
 export const SafeAreaTopOverlay: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="h-[480px]" style={{ "--Safe-Area-Inset-Top": "24px" } as React.CSSProperties}>
       <AdminShell
@@ -231,7 +231,7 @@ export const SafeAreaTopOverlay: Story = {
  * className で書かない。ここでは transform した枠（fixed の基準になる）の中で確認する。
  */
 export const Overlay: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="relative h-[480px]" style={{ transform: "translateZ(0)", "--Safe-Area-Inset-Top": "24px" } as React.CSSProperties}>
       <AdminShell

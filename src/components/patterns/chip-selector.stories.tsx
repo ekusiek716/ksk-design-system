@@ -65,7 +65,7 @@ export const SingleSelect: Story = {
  * 矢印キーで移動・選択できる。
  */
 export const SelectionModeSingle: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState<string[]>(["work"])
     return (
@@ -168,7 +168,7 @@ export const SelectionModeUnspecified: Story = {
  * スクリーンリーダーは「種別、ラジオグループ」と読む。未指定の単一選択は開発ビルドで警告が出る。
  */
 export const LabelledByHeading: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [kind, setKind] = React.useState<string | null>("memo")
     return (
@@ -204,7 +204,7 @@ export const LabelledByHeading: Story = {
  * **9 択の単一選択は折り返せるこちらを使う**（`flex-wrap` で自動的に複数行になる）。
  */
 export const SingleSelectScalar: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [v, setV] = React.useState<string | null>("food")
     return (
@@ -321,7 +321,7 @@ export const WrappedRowsDoNotOverlap: Story = {
  * 既定の `primary` は Brand 色の塗りのまま（既存の画面は変わらない）。
  */
 export const SubtleSelection: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => {
     const [kinds, setKinds] = React.useState<string[]>(["video", "short"])
     const [group, setGroup] = React.useState<string | null>("all")

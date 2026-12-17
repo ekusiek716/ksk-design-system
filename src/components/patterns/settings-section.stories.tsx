@@ -127,7 +127,7 @@ function LinkedControlDemo() {
  * Switch に title と同じ aria-label を重ねて書かない。
  */
 export const LinkedControl: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => <LinkedControlDemo />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -207,7 +207,7 @@ function LinkedRadioGroupDemo() {
  * `controlLayout="stacked"` で title の下に置く。行の disabled は `control.disabled` で部品も止める。
  */
 export const LinkedRadioGroup: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => <LinkedRadioGroupDemo />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
