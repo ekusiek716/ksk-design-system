@@ -84,14 +84,50 @@ export function validateContract(contract, { partial = false } = {}) {
   return { requests, errors };
 }
 
+/** gitHead is optional: since 2.23.0 publish.yml publishes a packed tarball (issue #801),
+ * and npm only records gitHead when publishing from a git checkout. When present it must
+ * still be a full SHA; the run() caller then resolves the commit from the git tag instead.
+ */
 export function validateRelease(value) {
   if (!value || typeof value.version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value.version)
-    || typeof value.gitHead !== 'string' || !SHA.test(value.gitHead)
+    || (Object.hasOwn(value, 'gitHead') && (typeof value.gitHead !== 'string' || !SHA.test(value.gitHead)))
     || typeof value.dist?.integrity !== 'string'
     || !/^(sha256|sha384|sha512)-[A-Za-z0-9+/]+={0,2}$/.test(value.dist.integrity)) fail('npm公開metadataが不正です');
-  return { version: value.version, gitHead: value.gitHead, integrity: value.dist.integrity };
+  const attestationsUrl = value.dist.attestations === undefined ? null : value.dist.attestations?.url;
+  if (attestationsUrl !== null && typeof attestationsUrl !== 'string') fail('npm公開metadataが不正です');
+  return { version: value.version, gitHead: value.gitHead ?? null, integrity: value.dist.integrity, attestationsUrl };
 }
 
+const SLSA_PROVENANCE = 'https://slsa.dev/provenance/v1';
+/** Extract the source commit from npm's SLSA provenance and check it describes this
+ * package version, this tarball (sha512 digest), and the DS repository.
+ * This cross-checks registry-reported data; it does not verify the Sigstore signature.
+ */
+export function provenanceCommit(data, release) {
+  const slsa = Array.isArray(data?.attestations) ? data.attestations.filter((item) => item?.predicateType === SLSA_PROVENANCE) : [];
+  if (slsa.length !== 1) fail('npm provenanceを特定できません');
+  let statement;
+  try {
+    const payload = slsa[0].bundle?.dsseEnvelope?.payload;
+    if (typeof payload !== 'string') fail('invalid payload');
+    statement = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+  } catch { fail('npm provenanceを解析できません'); }
+  const [algorithm, base64] = release.integrity.split('-');
+  const subject = Array.isArray(statement?.subject) ? statement.subject : [];
+  if (statement?.predicateType !== SLSA_PROVENANCE
+    || !subject.some((item) => item?.name === `pkg:npm/ksk-design-system@${release.version}`
+      && item.digest?.[algorithm] === Buffer.from(base64, 'base64').toString('hex'))) fail('npm provenanceの対象が公開版と一致しません');
+  const build = statement.predicate?.buildDefinition;
+  const workflow = build?.externalParameters?.workflow;
+  if (workflow?.repository !== `https://github.com/${DS_REPO}` || workflow.path !== '.github/workflows/publish.yml') fail('npm provenanceの公開元repo・workflowが不正です');
+  const sources = (Array.isArray(build.resolvedDependencies) ? build.resolvedDependencies : [])
+    .filter((item) => typeof item?.uri === 'string' && item.uri.startsWith(`git+https://github.com/${DS_REPO}@`));
+  if (sources.length !== 1 || typeof sources[0].digest?.gitCommit !== 'string' || !SHA.test(sources[0].digest.gitCommit)) fail('npm provenanceのcommitが不正です');
+  return sources[0].digest.gitCommit.toLowerCase();
+}
+
+const publishedLine = (release) => (release.gitHead ? `- 公開gitHead: ${release.gitHead}`
+  : `- 公開commit: ${release.commit}（npm metadataにgitHeadが無いため、タグv${release.version}とnpm provenanceで照合）`);
 export const noticeMarker = (dsIssue, consumerIssue) => `<!-- ksk-ds-release-notice:${dsIssue}:${consumerIssue} -->`;
 export function noticeBody(entry, number, release, commit, bumpPr) {
   return `${noticeMarker(entry.dsIssue, number)}\nDS側の修正がv${release.version}で公開済み。アプリ取り込み・動作確認待ちです。\n\n`
@@ -99,7 +135,7 @@ export function noticeBody(entry, number, release, commit, bumpPr) {
     + `- 修正PR: https://github.com/${DS_REPO}/pull/${entry.fixPr}\n`
     + `- アプリ取り込みPR: ${bumpPr}\n`
     + `- npm: [ksk-design-system@${release.version}](https://www.npmjs.com/package/ksk-design-system/v/${release.version})\n`
-    + `- 修正commit: ${commit}\n- 公開gitHead: ${release.gitHead}\n- dist.integrity: ${release.integrity}\n\n`
+    + `- 修正commit: ${commit}\n${publishedLine(release)}\n- dist.integrity: ${release.integrity}\n\n`
     + 'アプリへの取り込みと動作確認が終わったら、この依頼issueで結果を確認してください。';
 }
 
@@ -123,12 +159,13 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
     if (!env.GH_TOKEN) fail('GH_TOKENが必要です');
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) fail('timeoutMsが不正です');
     const own = `/repos/${repo}`;
+    // registry: true = this version's packument; a string = that exact registry URL (no GitHub token sent).
     async function request(path, { method = 'GET', body, allow404 = false, allow422 = false, registry = false } = {}) {
       if (method !== 'GET' && (!apply || !(path === `${own}/labels` || path.startsWith(`${own}/issues/`)))) fail('書込対象が許可されていません');
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const response = await fetchImpl(registry ? `${REGISTRY}${version}` : `${API}${path}`, {
+        const response = await fetchImpl(registry === true ? `${REGISTRY}${version}` : registry || `${API}${path}`, {
           method, redirect: 'error', signal: controller.signal,
           headers: registry ? { Accept: 'application/json' } : {
             Accept: 'application/vnd.github+json', Authorization: `Bearer ${env.GH_TOKEN}`,
@@ -156,11 +193,28 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
     }
     const release = validateRelease((await request('', { registry: true })).data);
     if (release.version !== version) fail('npm公開versionが指定versionと一致しません');
-    const manifest = await request(`/repos/${DS_REPO}/contents/contracts/consumer-requests.json?ref=${release.gitHead}`, { allow404: true });
+    // Without gitHead, the published commit is the tag publish.yml created at the publishing
+    // commit (gh release create --target $GITHUB_SHA). A tag can be moved by anyone with push
+    // access, so npm's provenance (Trusted Publishing always emits it) must also agree.
+    if (release.gitHead) Object.assign(release, { commit: release.gitHead, commitSource: 'gitHead' });
+    else {
+      const tag = `v${version}`;
+      const ref = await request(`/repos/${DS_REPO}/git/ref/tags/${tag}`, { allow404: true });
+      if (ref.status === 404) fail(`公開commitを特定できません（gitHeadもタグ${tag}も無い）`);
+      if (ref.data?.ref !== `refs/tags/${tag}`) fail('公開タグの形式が不正です');
+      let object = ref.data.object;
+      if (object?.type === 'tag' && typeof object.sha === 'string' && SHA.test(object.sha)) object = (await request(`/repos/${DS_REPO}/git/tags/${object.sha}`)).data?.object;
+      if (object?.type !== 'commit' || typeof object.sha !== 'string' || !SHA.test(object.sha)) fail('公開タグのcommitが不正です');
+      if (release.attestationsUrl !== `https://registry.npmjs.org/-/npm/v1/attestations/ksk-design-system@${version}`) fail('gitHeadの無い公開版にはnpm provenanceが必要です');
+      const commit = object.sha.toLowerCase();
+      if (provenanceCommit((await request('', { registry: release.attestationsUrl })).data, release) !== commit) fail('公開タグとnpm provenanceのcommitが一致しません');
+      Object.assign(release, { commit, commitSource: 'tag+provenance' });
+    }
+    const manifest = await request(`/repos/${DS_REPO}/contents/contracts/consumer-requests.json?ref=${release.commit}`, { allow404: true });
     if (manifest.status === 404) {
       // Contents 404 can also hide an unknown commit or an inaccessible repository.
-      const commit = (await request(`/repos/${DS_REPO}/commits/${release.gitHead}`)).data;
-      if (typeof commit?.sha !== 'string' || commit.sha.toLowerCase() !== release.gitHead.toLowerCase()) fail('公開gitHeadの存在を確認できません');
+      const commit = (await request(`/repos/${DS_REPO}/commits/${release.commit}`)).data;
+      if (typeof commit?.sha !== 'string' || commit.sha.toLowerCase() !== release.commit.toLowerCase()) fail('公開commitの存在を確認できません');
       return { exitCode: 0, results: [{ status: 'legacy-release' }], errors };
     }
     let contract;
@@ -225,7 +279,7 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
         const pr = (await request(`/repos/${DS_REPO}/pulls/${entry.fixPr}`)).data;
         if (pr?.merged !== true) { results.push({ ...result, status: 'unmerged' }); continue; }
         if (typeof pr.merge_commit_sha !== 'string' || !SHA.test(pr.merge_commit_sha)) fail('修正PRのcommit SHAが不正です');
-        const comparison = (await request(`/repos/${DS_REPO}/compare/${pr.merge_commit_sha}...${release.gitHead}`)).data;
+        const comparison = (await request(`/repos/${DS_REPO}/compare/${pr.merge_commit_sha}...${release.commit}`)).data;
         if (!['ahead', 'identical', 'behind', 'diverged'].includes(comparison?.status)) fail('commit比較結果が不正です');
         if (!['ahead', 'identical'].includes(comparison.status)) { results.push({ ...result, status: 'unreleased' }); continue; }
         const issuePath = `${own}/issues/${target.number}`;
