@@ -40,12 +40,12 @@ Web は `ksk-design-system`、native は `ksk-design-system/native/ui` から同
 - 段の間が広いシートでは、予測だけだと短い弾き（36px を 0.07 秒、約 500px/秒 → 予測は約 50px 先）で
   次の段に届かない。`pickSnapPoint(..., { flickVelocity })` を渡すと、その速さ以上で離したときは
   少なくとも速度の向きの次の段へ進む。Sheet（Web・native）は `SNAP_FLICK_VELOCITY`（400px/秒）を使い、
-  一番下の段より下で下へ弾いたら閉じる。
+  一番下の段より 16px 以上下で下へ弾いたら閉じる。
 - `createVelocityTracker` は直近 100ms の点に直線を当てはめて速度を出す。最後の点から 40ms 以上たって
   離した（止めてから離した）ときは 0 を返す。縦と横は別々に記録する。
 - 時刻は同じ時計で揃える（Web は `PointerEvent.timeStamp`、native は `nativeEvent.timestamp`）。
 - native の Sheet は、JS が受け取った時刻（`performance.now()`）でも同時に測る。タッチの時刻の進みが
-  受け取った時刻と 2 倍以上（短いドラッグは 4 倍以上）ずれたら、タッチの時刻を信用せず受け取った時刻の
+  受け取った時刻と 10 倍以上ずれたら（JS の詰まりによる数倍の揺れでは切り替えない）、タッチの時刻を信用せず受け取った時刻の
   速度を使う（`chooseReleaseVelocity`）。iOS シミュレーターへ外から送ったタッチで、タッチの時刻が実際の
   約 1/40 で進み、止めてから離しても速く投げたように扱われた（2026-12-17 の受付の実測）。
 

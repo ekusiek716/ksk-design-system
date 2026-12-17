@@ -54,7 +54,7 @@ export interface PickSnapPointOptions {
    * この速さ（絶対値）以上で離したら「弾いた」とみなし、予測位置が今の位置より速度の向きに
    * 進んでいなくても、今の位置より速度の向きにある一番近い段を選ぶ（その向きに段が無ければ予測どおり）。
    * 減速の予測だけでは、短く弾いたときの予測距離が小さく（fast で 500px/秒なら約 50px）、
-   * 段の間が広いと元の段に戻ってしまうため。省略すると弾きの扱いをしない（予測だけで選ぶ）。
+   * 段の間が広いと元の段に戻ってしまうため。省略・0 以下なら弾きの扱いをしない（予測だけで選ぶ）。
    */
   flickVelocity?: number
 }
@@ -91,7 +91,7 @@ export function pickSnapPoint(
     }
   }
   const { flickVelocity } = options
-  if (flickVelocity !== undefined && Number.isFinite(velocity) && Math.abs(velocity) >= flickVelocity && velocity !== 0) {
+  if (flickVelocity !== undefined && flickVelocity > 0 && Number.isFinite(velocity) && Math.abs(velocity) >= flickVelocity) {
     const direction = Math.sign(velocity)
     // 予測がすでに速度の向きへ進んだ段を選んでいれば、そのまま（弾きで遠くへ行けるのを止めない）
     if ((snapPoints[index] - position) * direction <= 0) {

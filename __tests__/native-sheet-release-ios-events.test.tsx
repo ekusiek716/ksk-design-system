@@ -250,6 +250,12 @@ describe("iOS の形のイベントで、表の 6 行（受付のシミュレー
     expect(settledTo()).toBe("close")
   })
 
+  it("0.9 から速く降ろして、0.5 をわずかに越えた所で離しても閉じない（0.5 に止まる）", async () => {
+    await openAt(0.9)
+    iosDrag("real", [[300, 356]], 2)
+    expect(settledTo()).toBeCloseTo(HALF_TY)
+  })
+
   it("0.5 から上へ素早く弾くと 0.9 へ行く", async () => {
     await openAt(0.5)
     iosDrag("real", [[70, -36]], 2, 8)

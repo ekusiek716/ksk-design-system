@@ -14,9 +14,9 @@ import {
   pickSnapPoint,
   projectPosition,
   rubberBandClamp,
-  SNAP_FLICK_VELOCITY,
   springPresets,
 } from "@/lib/motion"
+import { SNAP_FLICK_VELOCITY } from "@/lib/motion/projection"
 import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
 import { useHaptic } from "@/lib/haptics"
 import { useSheetMotion } from "@/lib/sheet-motion"
@@ -2752,8 +2752,8 @@ function SnapBottomSheetContent({
     // シートは遠くへ飛ばしたくないので減速は fast（0.99）。
     // 速く弾いた（SNAP_FLICK_VELOCITY px/秒以上）なら、予測が届かなくても速度の向きの次の段へ進む。
     // 予測だけだと 30〜40px の素早い弾き（約 500px/秒 → 予測は約 50px 先）では段の間を越えず、元の段に戻っていた。
-    // 一番下の段より下で下へ弾いたら閉じる（native の Sheet と同じ決まり）。
-    const flickDown = offsetVelocity * vh >= SNAP_FLICK_VELOCITY && visible < minSnap
+    // 一番下の段より 16px 以上下で下へ弾いたら閉じる（native の Sheet と同じ決まり。わずかに越えただけでは閉じない）。
+    const flickDown = offsetVelocity * vh >= SNAP_FLICK_VELOCITY && visible <= minSnap - 16 / vh
     if (
       dismissible &&
       (projectPosition(visible, -offsetVelocity, decelerationRates.fast) < minSnap * 0.5 || flickDown)

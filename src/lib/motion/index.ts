@@ -21,7 +21,6 @@ export type {
 } from "./spring"
 export { createVelocityTracker } from "./velocity"
 export type { VelocityTracker, VelocityTrackerOptions } from "./velocity"
-export { decelerationRates, pickSnapPoint, projectMomentum, projectPosition, SNAP_FLICK_VELOCITY } from "./projection"
-export type { PickSnapPointOptions } from "./projection"
+export { decelerationRates, pickSnapPoint, projectMomentum, projectPosition } from "./projection"
 export type { SnapChoice } from "./projection"
 export { RUBBER_BAND_CONSTANT, rubberBand, rubberBandClamp } from "./rubber-band"

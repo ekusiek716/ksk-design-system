@@ -229,9 +229,15 @@ describe("isEventClockTrusted / chooseReleaseVelocity（タッチの時計の食
     expect(isEventClockTrusted(72 * (3 / 125), 72)).toBe(false)
     expect(chooseReleaseVelocity({ velocity: 2400, span: 34 }, { velocity: 0, span: 1400 })).toEqual({ velocity: 0, clock: "received" })
   })
-  it("長いドラッグで 2 倍を超えてずれたら（速すぎても遅すぎても）信用しない", () => {
-    expect(isEventClockTrusted(600, 1400)).toBe(false)
-    expect(isEventClockTrusted(3000, 1400)).toBe(false)
+  it("JS が詰まって受け取った時計だけが数倍に伸びても、タッチの時計を使う（受け取りがまとまった速度を使わない）", () => {
+    // 60ms の弾きの途中で JS が 190ms 止まり、move がまとめて届いた
+    expect(isEventClockTrusted(60, 250)).toBe(true)
+    expect(isEventClockTrusted(400, 1400)).toBe(true)
+    expect(chooseReleaseVelocity({ velocity: 600, span: 60 }, { velocity: 10000, span: 250 })).toEqual({ velocity: 600, clock: "event" })
+  })
+  it("10 倍以上ずれたら（遅すぎても速すぎても）信用しない", () => {
+    expect(isEventClockTrusted(140, 1400)).toBe(false)
+    expect(isEventClockTrusted(14000, 1400)).toBe(false)
     expect(isEventClockTrusted(Number.NaN, 1400)).toBe(false)
   })
 })

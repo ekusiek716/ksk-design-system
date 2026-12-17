@@ -16,7 +16,8 @@
  *
  * 位置はすべて translateY（px）。0 = 一番上の段（maxSnap）、panelH = 完全に閉じた位置。
  */
-import { decelerationRates, pickSnapPoint, projectPosition, rubberBandClamp, SNAP_FLICK_VELOCITY } from "../lib/motion"
+import { decelerationRates, pickSnapPoint, projectPosition, rubberBandClamp } from "../lib/motion"
+import { SNAP_FLICK_VELOCITY } from "../lib/motion/projection"
 import { rubberBandClampInverse } from "../lib/motion/rubber-band"
 
 /** この量未満の縦移動では responder を奪わない（横スクロール等を邪魔しない）。タップとドラッグの境目でもある */
@@ -33,6 +34,11 @@ export const CLOSE_PROJECTION_RATIO = 0.5
  * 閉じた位置に届いた所で終える（ばねの漸近する尾を待たない。Web の Sheet と同じ考え方）。
  */
 export const CLOSE_OVERSHOOT_RATIO = 0.1
+/**
+ * 下へ弾いて閉じるのは、一番下の段よりこの px 以上下で離したときだけ。
+ * 上の段から速く降ろして一番下の段をわずかに越えた所で離しただけで閉じないようにする。
+ */
+export const FLICK_CLOSE_MARGIN = 16
 
 export interface SnapGestureConfig {
   /** 昇順の snap 比率 */
@@ -132,8 +138,8 @@ export function decideRelease(
   const { points, minSnap, maxSnap, H, dismissible } = config
   const projectedTY = projectPosition(releasedTY, velocity, decelerationRates.fast)
   const flick = Math.abs(velocity) >= SNAP_FLICK_VELOCITY
-  // 閉じる: 予測が一番下の段の半分より下か、一番下の段より下で下へ弾いたとき
-  const belowLowest = releasedTY > snapToTranslateY(minSnap, config)
+  // 閉じる: 予測が一番下の段の半分より下か、一番下の段より（FLICK_CLOSE_MARGIN 以上）下で下へ弾いたとき
+  const belowLowest = releasedTY >= snapToTranslateY(minSnap, config) + FLICK_CLOSE_MARGIN
   if (
     dismissible &&
     (maxSnap - projectedTY / H < minSnap * CLOSE_PROJECTION_RATIO || (flick && velocity > 0 && belowLowest))
@@ -174,10 +180,14 @@ export interface ClockReading {
   span: number
 }
 
-/** これより短いドラッグ（受け取った時計で ms）は、時計の食い違いを判断しない（JS がイベントをまとめて受け取る揺れのほうが大きい） */
+/** これより短いドラッグ（受け取った時計で ms）は、時計の食い違いを判断しない */
 export const CLOCK_CHECK_MIN_SPAN_MS = 30
-/** これ以上のドラッグ（ms）では、2 つの時計の長さが 2 倍以上ずれたら event の時計を信用しない */
-export const CLOCK_CHECK_LONG_SPAN_MS = 150
+/**
+ * 2 つの時計の長さがこの倍率以上ずれたら event の時計を信用しない。
+ * JS が数十〜数百 ms 詰まると受け取った時計の長さは数倍まで揺れる（そのときは event の時計のほうが正しい）ので、
+ * 揺れでは届かない 10 倍にする。受付のシミュレーターでのずれは約 41 倍。
+ */
+export const CLOCK_MISMATCH_RATIO = 10
 
 /**
  * event の時計を信用してよいか。
@@ -185,14 +195,13 @@ export const CLOCK_CHECK_LONG_SPAN_MS = 150
  * ところが、時刻の付け方が違う入力（シミュレーターへ外から送ったタッチなど）では、event の時計の進みが
  * 実際の何分の一にもなることがある。そうなると、同じ指の動きが何十倍の速さに見え、止めてから離しても
  * 「止まっていた」と分からない（指を止めていた 300ms が数 ms に縮む）。
- * JS の遅れで受け取った時計は揺れるので、長いドラッグは 0.5〜2 倍、短いドラッグは 0.25 倍以上を許す。
+ * JS の遅れで受け取った時計は揺れるので、ずれが CLOCK_MISMATCH_RATIO 倍未満なら event の時計を使う。
  */
 export function isEventClockTrusted(eventSpan: number, receivedSpan: number): boolean {
   if (!(receivedSpan >= CLOCK_CHECK_MIN_SPAN_MS)) return true
   if (!Number.isFinite(eventSpan)) return false
   const ratio = eventSpan / receivedSpan
-  if (receivedSpan < CLOCK_CHECK_LONG_SPAN_MS) return ratio >= 0.25
-  return ratio >= 0.5 && ratio <= 2
+  return ratio > 1 / CLOCK_MISMATCH_RATIO && ratio < CLOCK_MISMATCH_RATIO
 }
 
 /** 離した瞬間の速度をどちらの時計で測ったものにするか。ふだんは event、event の時計が食い違っていたら received */
