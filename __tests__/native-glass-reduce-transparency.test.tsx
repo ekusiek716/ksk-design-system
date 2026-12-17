@@ -37,13 +37,24 @@ async function render(node: React.ReactNode) {
   return view
 }
 
-/** 文字の親で、inline の背景色を持つ最も近い要素（GlassView の面） */
-function surfaceOf(text: string): HTMLElement {
+/** 文字の親で、inline の背景色を持つ最も近い要素（GlassView の外側） */
+function hostOf(text: string): HTMLElement {
   const el = [...document.querySelectorAll("div")].find((d) => d.textContent === text && d.children.length === 0)
   let cur = el?.parentElement ?? null
   while (cur && !cur.style.backgroundColor) cur = cur.parentElement
   if (!cur) throw new Error("面が見つからない")
   return cur
+}
+
+/** 見えている面。透明度を下げる設定では、外側の 1 枚目の子に敷いた不透明な層 */
+function surfaceOf(text: string): HTMLElement {
+  const host = hostOf(text)
+  const first = host.firstElementChild as HTMLElement | null
+  // 上辺の光（高さ 1px）ではなく、外側いっぱいに敷いた層（bottom: 0）
+  const isLayer =
+    first && first.style.position === "absolute" && first.style.bottom === "0px" && first.style.backgroundColor && first.textContent === ""
+  if (first && isLayer) return first
+  return host
 }
 
 const rgb = (hex: string) => {
@@ -116,8 +127,8 @@ describe("native GlassView と「透明度を下げる」", () => {
     )
     const surface = surfaceOf("シートの面")
     expect(surface.style.backgroundColor).toBe(rgb(themes.default.light.surface.primary))
-    // 背景以外の style（配置・余白）は残す
-    expect(surface.style.padding).toBe("4px")
+    // 背景以外の style（配置・余白）は外側に残る
+    expect(hostOf("シートの面").style.padding).toBe("4px")
   })
 
   it("利用側が style で不透明な色を明示していれば、その色を使う", async () => {
@@ -138,6 +149,40 @@ describe("native GlassView と「透明度を下げる」", () => {
     expect(isTranslucentColor("#11223380")).toBe(true)
     expect(isTranslucentColor("#112233")).toBe(false)
     expect(isTranslucentColor("red")).toBe(false)
+  })
+
+  it("設定を切り替えても、外側の部品を入れ替えず中身を作り直さない（入力中の値・スクロール位置を失わない）", async () => {
+    let changed: ((enabled: boolean) => void) | undefined
+    const add = AccessibilityInfo.addEventListener.bind(AccessibilityInfo)
+    vi.spyOn(AccessibilityInfo, "addEventListener").mockImplementation(((name: string, handler: (enabled: boolean) => void) => {
+      if (name === "reduceTransparencyChanged") {
+        changed = handler
+        return { remove: () => {} }
+      }
+      return add(name as never, handler as never)
+    }) as never)
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(false)
+    let mounts = 0
+    function Child() {
+      React.useEffect(() => {
+        mounts += 1
+      }, [])
+      return <Text>中身</Text>
+    }
+    await render(
+      <GlassView>
+        <Child />
+      </GlassView>,
+    )
+    const before = [...document.querySelectorAll("div")].find((d) => d.textContent === "中身" && d.children.length === 0)
+    expect(mounts).toBe(1)
+    await act(async () => changed?.(true))
+    expect(surfaceOf("中身").style.backgroundColor).toBe(rgb(themes.default.light.surface.primary))
+    await act(async () => changed?.(false))
+    const after = [...document.querySelectorAll("div")].find((d) => d.textContent === "中身" && d.children.length === 0)
+    expect(mounts).toBe(1)
+    expect(after).toBe(before)
+    vi.restoreAllMocks()
   })
 
   it("toOpaqueColor: rgba / hsla / #RRGGBBAA の透明度を外し、解釈できない色はそのまま", () => {

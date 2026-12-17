@@ -60,8 +60,8 @@ const glassEffectStyleMap: Record<GlassIntensity, GlassEffectStyle> = {
  *   3. Web (RNW) → CSS の backdrop-filter で擬似
  *   4. それ以外 (Android / optional peer 未導入) → 半透明 surface
  *
- * OS の「透明度を下げる」（iOS）が有効なときは、どの tier よりも先に不透明な面で描く
- * （ぼかし・半透明・上辺の光をやめ、縁は低強調の線）。Web の glass.css の
+ * OS の「透明度を下げる」（iOS）が有効なときは、どの tier でも中身の後ろに不透明な面を敷く
+ * （ぼかし・半透明を隠し、上辺の光をやめ、縁は低強調の線。外側の部品は入れ替えないので中身は作り直されない）。Web の glass.css の
  * `prefers-reduced-transparency` と同じ考え方で、面の明暗は tint に合わせる
  * （明るいガラス → 明るい面、暗いガラス → 暗い面。文字のコントラストを保つ）。
  *
@@ -102,36 +102,37 @@ export function GlassView({
   const resolvedHighlightColor = highlightColor ??
     (resolvedTint === "light" ? "rgba(255, 255, 255, 0.72)" : "rgba(255, 255, 255, 0.22)")
 
+  // 透明度を下げる設定では縁を低強調の線にする（ガラスの光る縁をやめる）
+  const rimColorNow = reduceTransparency ? theme.border["low-emphasis"] : resolvedRimColor
+  const showHighlightNow = showHighlight && !reduceTransparency
+
   const baseStyle: ViewStyle = {
     ...(absoluteFill ? StyleAbsoluteFill : {}),
     borderRadius: radius,
     overflow: "hidden",
     backgroundColor: resolvedBackgroundFill,
     borderWidth: showRim ? 1 : 0,
-    borderColor: resolvedRimColor,
+    borderColor: rimColorNow,
   }
 
-  // ── 透明度を下げる: 不透明な面（どの tier よりも優先） ──
+  // ── 透明度を下げる: 中身の後ろに不透明な面を敷く ──
+  // 外側の部品（Liquid Glass / BlurView / View）は設定で入れ替えない。入れ替えると中身が作り直され、
+  // 入力中の値・スクロール位置・フォーカスが失われる（BottomSheetFrame の glass は本文ごと中に入る）。
+  // 面はどの tier でも 1 枚目の子の位置に置き（無いときは null）、中身の位置を変えない。
+  // 利用側が style で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass は
+  // "transparent" を渡す）この面で隠す。利用側が不透明な色を明示していればその色で敷く。
+  let opaqueLayer: React.ReactNode = null
   if (reduceTransparency) {
-    // 利用側が style で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass は
-    // "transparent" を渡す）、ぼかしを外した以上は透けさせない。利用側が不透明な色を明示していればそれを使う。
     const consumerBackground = StyleSheet.flatten(style)?.backgroundColor
     const opaqueBackground =
       typeof consumerBackground === "string" && !isTranslucentColor(consumerBackground)
         ? consumerBackground
         : resolveOpaqueGlassFill(resolvedTint, mode, theme.surface, { tintColor, backgroundFill })
-    return (
+    opaqueLayer = (
       <View
-        style={[
-          baseStyle,
-          { borderColor: theme.border["low-emphasis"] },
-          style,
-          { backgroundColor: opaqueBackground },
-        ]}
-        {...rest}
-      >
-        {children}
-      </View>
+        pointerEvents="none"
+        style={{ ...StyleAbsoluteFill, borderRadius: radius, backgroundColor: opaqueBackground }}
+      />
     )
   }
 
@@ -146,8 +147,9 @@ export function GlassView({
         style={[baseStyle, { backgroundColor: "transparent" }, style]}
         {...rest}
       >
-        {showRim && <GlassRim borderRadius={radius} borderColor={resolvedRimColor} />}
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showRim && <GlassRim borderRadius={radius} borderColor={rimColorNow} />}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </LoadedGlassEffectView>
     )
@@ -166,8 +168,9 @@ export function GlassView({
         style={[baseStyle, { backgroundColor: "transparent" }, style]}
         {...rest}
       >
-        {showRim && <GlassRim borderRadius={radius} borderColor={resolvedRimColor} />}
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showRim && <GlassRim borderRadius={radius} borderColor={rimColorNow} />}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </LoadedBlurView>
     )
@@ -183,7 +186,8 @@ export function GlassView({
     }
     return (
       <View style={[webStyle as ViewStyle, style]} {...rest}>
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </View>
     )
@@ -192,7 +196,8 @@ export function GlassView({
   // ── Tier 3: Android / expo-blur 未導入 ──
   return (
     <View style={[baseStyle, style]} {...rest}>
-      {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+      {opaqueLayer}
+      {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
       {children}
     </View>
   )
