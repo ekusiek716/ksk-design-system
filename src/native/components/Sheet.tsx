@@ -976,7 +976,6 @@ function SnapBottomSheet({
       onPanResponderReject: () => {
         const drag = dragRef.current
         dragRef.current = null
-        bodyRejectedRef.current = true
         tracer.reject()
         tracker.reset()
         receivedTracker.reset()
@@ -1021,6 +1020,7 @@ function SnapBottomSheet({
         },
         onPanResponderReject: (e, g) => {
           release()
+          if (owner === "body") bodyRejectedRef.current = true
           handlers.onPanResponderReject?.(e, g)
         },
       }

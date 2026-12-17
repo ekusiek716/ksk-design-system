@@ -400,6 +400,10 @@ describe("native Sheet: 本文から引く（ハンドル以外）", () => {
     // 下の段へ移る途中にする
     dragHandle([60, 120, 180, 240, 300])
     advance(60)
+    // 前提: まだ下の段へ移る途中
+    expect(y()).toBeGreaterThan(5)
+    expect(y()).toBeLessThan(HALF_TY - 5)
+    const beforeGrab = springs.length
     // native driver の値が届かない（stopAnimation のコールバックが呼ばれない）環境にする
     const stop = Animated.Value.prototype.stopAnimation
     vi.spyOn(Animated.Value.prototype, "stopAnimation").mockImplementation(function (this: Animated.Value) {
@@ -411,11 +415,36 @@ describe("native Sheet: 本文から引く（ハンドル以外）", () => {
     // 保険（300ms）で掴んだ時点の段へ戻し始める
     advance(400)
     const afterFallback = springs.length
+    // 前提: 保険が働いて、掴んだ時点の段へ戻し始めた
+    expect(afterFallback).toBe(beforeGrab + 1)
     for (const d of [10, 20, 30, 40]) sim.move(GRAB_Y + 200 + d, 8)
     // 指はハンドルが持ったまま: 本文が grant → 断られる → 戻し直す、を繰り返さない
     expect(springs.length).toBe(afterFallback)
     sim.end(8)
     advance(1500)
     expect(y()).toBeCloseTo(HALF_TY, 0)
+  })
+
+  it("中身に断られた指の後、新しい指で本文から引くと、また本文が掴んで指どおりに動く", async () => {
+    await openAtFull()
+    const first = new ResponderSim()
+    first.target = "content"
+    first.inner = scrollingContent()
+    first.start(400)
+    first.move(403)
+    first.innerTakesOver()
+    for (const d of [10, 20, 30]) first.move(400 + d)
+    first.end(100)
+    advance(1000)
+    expect(y()).toBeCloseTo(0, 1)
+
+    const second = new ResponderSim()
+    second.target = "content"
+    second.start(400)
+    for (const d of sixPointSeven) second.move(400 + d)
+    second.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(67 - 6.7, 1)
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0 })
   })
 })
