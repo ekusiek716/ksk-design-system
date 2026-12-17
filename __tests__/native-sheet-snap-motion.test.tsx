@@ -343,6 +343,19 @@ describe("native Sheet（snap）: 掴んだ位置が遅れて届く（native dri
     expect(lastSpring().velocity).toBeGreaterThan(1000)
   })
 
+  it("届く前に離して、さらに届く前にもう一度掴んでも、見えている位置から付いてくる（目標の位置へ跳ばない）", async () => {
+    await open()
+    advance(60)
+    const moving = y()
+    drag(handle(), [[0, 0], [8, 15], [16, 30]], 17)
+    // 1 度目の値は届かないまま 2 度目を掴む
+    pending = []
+    drag(handle(), [[50, 0]], null)
+    deliver()
+    act(() => handle().onPanResponderMove?.(ev(60), g(10)))
+    expect(y()).toBeCloseTo(moving + 10, 0)
+  })
+
   it("値が届かなければ、掴んだ時点の段へ戻す（止まったまま残らない）", async () => {
     await open()
     advance(60)

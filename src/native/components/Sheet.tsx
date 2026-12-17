@@ -784,12 +784,15 @@ function SnapBottomSheet({
         }),
       onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
+        // 前の掴みの位置がまだ届いていない（native driver）なら、translateYRef は見えている位置ではない。
+        // 動いている途中と同じく stopAnimation で位置を受け取り直す
+        const awaitingValue = pendingGrabRef.current !== null
         cancelPendingGrab()
         const drag: SheetDrag = {
           start: null,
           grantDy: g.dy,
           startActive: activeRef.current,
-          wasMoving: phaseRef.current === "moving",
+          wasMoving: phaseRef.current === "moving" || awaitingValue,
           // 本文は遊び幅を越えてから掴む（その時点でドラッグ）。ハンドルは触れた時点で掴む（まだタップ）
           moved: Math.abs(g.dy) >= DRAG_THRESHOLD,
           lastDy: g.dy,
