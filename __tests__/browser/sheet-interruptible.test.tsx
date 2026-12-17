@@ -493,6 +493,33 @@ describe("snap（2 段）", () => {
     await settled(el)
   })
 
+  it("上へ引いて離し、戻る途中（まだ一番上の段より上）で掴んでも、端の方へ跳ばない", async () => {
+    await mount(<SnapSheet initial={0.9} />)
+    await until(() => content() != null, "シートが出る")
+    const el = content()!
+    await settled(el)
+    const handle = handleOf(el)
+    pointer(handle, "pointerdown", 100, 300)
+    const at = await moveBy(handle, [100, 300], 0, -200, 6)
+    const pulled = offsetOf(el)
+    expect(pulled).toBeLessThan(-30)
+    await wait(120)
+    pointer(handle, "pointerup", at[0], at[1], 0)
+    await until(() => offsetOf(el) > pulled * 0.6, "戻る途中")
+    const caught = offsetOf(el)
+    expect(caught).toBeLessThan(-5)
+    pointer(handle, "pointerdown", 100, 300)
+    expect(offsetOf(el)).toBeCloseTo(caught, 1)
+    await frame()
+    pointer(handle, "pointermove", 100, 298)
+    // 上へ 2px 引いた: 見えている位置から少しだけ上へ（0 の方へ跳ばない）
+    expect(offsetOf(el)).toBeLessThanOrEqual(caught + 0.05)
+    expect(offsetOf(el)).toBeGreaterThan(caught - 2)
+    await wait(120)
+    pointer(handle, "pointerup", 100, 298, 0)
+    await settled(el)
+  })
+
   it("下の段から短く速く上へ弾くと上の段へ、ゆっくり離すと元の段へ戻る（着地の予測）", async () => {
     const onSnap = vi.fn()
     await mount(<SnapSheet onSnap={onSnap} initial={0.4} />)

@@ -14,6 +14,7 @@ import {
   pickSnapPoint,
   projectPosition,
   rubberBandClamp,
+  RUBBER_BAND_CONSTANT,
   springPresets,
 } from "@/lib/motion"
 import { useSheetMotion } from "@/lib/sheet-motion"
@@ -2448,6 +2449,22 @@ function SwipeToCloseSideDrawer({
  * （文字入力のカーソル移動・radio / range の値の変更・select の選択）。
  * checkbox やボタン型の input はボタンと同じく段の切り替えを受け取る。
  */
+/**
+ * rubberBandClamp の逆。端の外で見えている位置（抵抗で縮んだ値）から、指で引いた生の位置へ戻す。
+ * 端の外へ行き過ぎている途中（抵抗のある所・ばねの行き過ぎ）で掴んだとき、そこを起点にして
+ * もう一度抵抗をかけると、最初の動きで端の方へ跳ぶため。範囲の中はそのまま返す。
+ */
+function unRubberBandClamp(value: number, min: number, max: number, dimension: number): number {
+  const undo = (shown: number) => {
+    // rubberBand: y = x·d·c / (d + c|x|) → |x| = |y|·d / (c·(d − |y|))（|y| は d 未満に抑える）
+    const y = Math.min(Math.abs(shown), dimension * 0.99)
+    return (Math.sign(shown) * y * dimension) / (RUBBER_BAND_CONSTANT * (dimension - y))
+  }
+  if (value < min) return min + undo(value - min)
+  if (value > max) return max + undo(value - max)
+  return value
+}
+
 /** snap のハンドルを押して、これ未満しか動かさずに離したらタップとみなす（px） */
 const SNAP_TAP_SLOP_PX = 6
 /**
@@ -2651,7 +2668,14 @@ function SnapBottomSheetContent({
     draggingRef.current = true
     movedRef.current = false
     dragStartYRef.current = e.clientY
-    dragStartOffsetRef.current = motion.offset
+    // 端の外（一番上の段より上など）で掴んだら、抵抗をかける前の生の位置を起点にする（跳ばない）
+    const vh = viewportHeight()
+    dragStartOffsetRef.current = unRubberBandClamp(
+      motion.offset,
+      0,
+      dismissible ? maxSnap : maxSnap - minSnap,
+      SNAP_RUBBER_BAND_PX / vh
+    )
     tracker.reset()
     tracker.add(e.clientY, e.timeStamp)
     try {
@@ -2935,5 +2959,6 @@ export {
   closeAxisTranslate,
   isSwipeExcludedTarget,
   isSelectableTextTarget,
+  unRubberBandClamp,
 }
 export type { SheetProps, SheetContentProps, SheetTitleProps, SnapPoint, VisualViewportInset }
