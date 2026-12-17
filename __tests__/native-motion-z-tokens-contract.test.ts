@@ -152,9 +152,9 @@ describe("Web の z-index.css と scales.zIndex が同じ値", () => {
  */
 const RETAINED_LITERALS: Record<string, { literals: string[]; reason: string }> = {
   "src/native/components/Toast.tsx": {
-    literals: ["zIndex: 9999", "duration: 180", "duration: 180"],
+    literals: ["zIndex: 9999"],
     reason:
-      "9999 は Modal の外の兄弟 View 同士の前後を決める native 固有の値で、Web の Toast（1100）とは別物。180ms は Fast(150) / Base(200) のどちらでもない尺。寄せると既存の前後関係と体感が変わる",
+      "9999 は Modal の外の兄弟 View 同士の前後を決める native 固有の値で、Web の Toast（1100）とは別物（入場の 180ms は 0700 の回で scales.motion.duration.base とばね standard に置き換えた）",
   },
   "src/native/components/Skeleton.tsx": {
     literals: ["duration: 800", "duration: 800"],

@@ -1,6 +1,7 @@
 import * as React from "react"
 import { createSpringAnimator, springPresets, type SpringAnimator, type SpringConfig } from "./motion"
 import { useLatestRef } from "./use-latest-ref"
+import { prefersReducedMotion } from "./use-spring-driver"
 
 /**
  * Web の Sheet（下シート・snap・swipeToClose のドロワー）の動きを 1 本のばねで動かす駆動部。
@@ -67,9 +68,6 @@ const EXIT_OVERSHOOT = 0.1
 /** rAF が止まる環境（裏のタブ等）でも閉じきるための保険 */
 const EXIT_SAFETY_MS = 1200
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
-}
 
 /** `--Motion-Duration-Crossfade`（ms）。読めなければ既定の 150ms */
 function crossfadeMs(): number {
@@ -123,6 +121,12 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
 
   const frame = (t: number) => {
     raf = 0
+    // 時計は最初のフレームから数える（開いた直後に重い描画で 1 フレーム目が遅れても、
+    // 始まりの位置を飛ばして途中から見せない）。
+    if (last < 0) {
+      last = t
+      if (fade) fade.start = t
+    }
     const dt = Math.max(0, (t - last) / 1000)
     last = t
     let ended = true
@@ -148,7 +152,7 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
 
   const start = (next: SheetMotionPhase) => {
     phase = next
-    last = now()
+    last = -1
     if (!raf) raf = requestAnimationFrame(frame)
   }
 
@@ -169,7 +173,7 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
     spring = null
     velocity = 0
     fadeValue = from
-    fade = { from, to, start: now(), ms: crossfadeMs() }
+    fade = { from, to, start: -1, ms: crossfadeMs() }
     write(offset, from, true)
     start(next)
   }

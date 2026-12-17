@@ -4,9 +4,15 @@ import { createPortal } from "react-dom"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { useKskLabels } from "./ksk-labels"
+import { useHaptic } from "@/lib/haptics"
+import { createVelocityTracker, decelerationRates, projectPosition, rubberBand, springPresets } from "@/lib/motion"
+import { rubberBandInverse } from "@/lib/motion/rubber-band"
+import { prefersReducedMotion, useSpringDriver } from "@/lib/use-spring-driver"
+import { useLatestRef } from "@/lib/use-latest-ref"
+import { usePresenceList } from "@/lib/use-presence-list"
 
 const toastVariants = cva(
-  "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border border-[var(--Border-Low-Emphasis)] p-4 shadow-[var(--shadow-lg)] transition-all animate-fade-in-up",
+  "relative flex w-full items-center gap-3 overflow-hidden rounded-lg border border-[var(--Border-Low-Emphasis)] p-4 shadow-[var(--shadow-lg)] touch-pan-x animate-fade-in-up motion-reduce:animate-[fade-in_var(--Motion-Duration-Crossfade)_var(--Motion-Easing-Standard)]",
   {
     variants: {
       // 状態色の地（ダークは半透明）は Surface-Primary の上に重ねて敷く。Toast はページの上に
@@ -71,8 +77,8 @@ interface ToastOptions {
 //   は自分で何も描画しない（mountedToasterCount が 0 より大きいかで切り替え）。
 // =============================================================
 
-/** 自動消去を止めている理由（issue #798）。両方が外れるまで再開しない */
-type ToastHoldReason = "hover" | "focus"
+/** 自動消去を止めている理由（issue #798）。すべて外れるまで再開しない。drag は指で払っている間 */
+type ToastHoldReason = "hover" | "focus" | "drag"
 
 /** 自動消去タイマーの状態（issue #798）。duration: 0 のトーストは登録しない */
 interface ToastTimer {
@@ -122,6 +128,16 @@ function startToastTimer(id: string, timer: ToastTimer) {
   timer.timeoutId = window.setTimeout(() => toastStore.dismiss(id), timer.remaining)
 }
 
+/**
+ * store の増減を知らせる。auto-root の有無を先に合わせてから購読者（viewport）へ知らせる。
+ * auto-root はモジュールの読み込み時に購読を登録せず、ここから直接呼ぶ（読み込み時の副作用があると、
+ * Toast を使わないアプリの tree-shaking でも通知の表示一式が残るため）。
+ */
+function notifyToastStore() {
+  syncAutoRoot()
+  toastStore.listeners.forEach((l) => l())
+}
+
 const toastStore: ToastStore = {
   toasts: [],
   listeners: new Set(),
@@ -130,7 +146,7 @@ const toastStore: ToastStore = {
     const id = nextToastId()
     const next: Toast = { id, ...props }
     toastStore.toasts = [...toastStore.toasts, next]
-    toastStore.listeners.forEach((l) => l())
+    notifyToastStore()
     const duration = props.duration ?? 5000
     if (duration > 0 && typeof window !== "undefined") {
       const timer: ToastTimer = { timeoutId: undefined, remaining: duration, startedAt: 0, holds: new Set() }
@@ -163,7 +179,9 @@ const toastStore: ToastStore = {
     const before = toastStore.toasts.length
     toastStore.toasts = toastStore.toasts.filter((t) => t.id !== id)
     if (toastStore.toasts.length !== before) {
-      toastStore.listeners.forEach((l) => l())
+      // 退場の動きの間は auto-root を残す（listeners より先に登録する。syncAutoRoot が同期で読む）
+      beginToastExit(id)
+      notifyToastStore()
     }
   },
   subscribe(listener) {
@@ -172,6 +190,32 @@ const toastStore: ToastStore = {
       toastStore.listeners.delete(listener)
     }
   },
+}
+
+/**
+ * 退場の動き（下へ帰りながら消える）の途中のトースト。auto-root（fire-and-forget の表示）は
+ * store が 0 件になっても、ここが空になるまで外さない（外すと最後の 1 件の退場が途中で切れる）。
+ * 表示側が退場を終えたら finishToastExit で外す。表示されていない（Toaster も auto-root も無い・
+ * 描かれる前に消えた）トーストでも残り続けないよう、時間でも外す。
+ */
+const exitingToastIds = new Map<string, number>()
+/** いずれかの表示（Toaster・auto-root）にカードが描かれているトースト。描かれていなければ退場を待たない */
+const renderedToastIds = new Map<string, number>()
+/** 退場の動きの上限。ばね（standard）が 1 枚ぶん動いて止まるのは約 0.4 秒 */
+const TOAST_EXIT_TIMEOUT_MS = 1000
+
+function beginToastExit(id: string) {
+  if (typeof window === "undefined" || !renderedToastIds.has(id)) return
+  window.clearTimeout(exitingToastIds.get(id))
+  exitingToastIds.set(id, window.setTimeout(() => finishToastExit(id), TOAST_EXIT_TIMEOUT_MS))
+}
+
+function finishToastExit(id: string) {
+  const timer = exitingToastIds.get(id)
+  if (timer === undefined) return
+  window.clearTimeout(timer)
+  exitingToastIds.delete(id)
+  syncAutoRoot()
 }
 
 /**
@@ -329,6 +373,7 @@ function ReleaseToastHoldsOnUnmount({ id }: { id: string }) {
     () => () => {
       toastStore.release(id, "hover")
       toastStore.release(id, "focus")
+      toastStore.release(id, "drag")
     },
     [id]
   )
@@ -375,15 +420,348 @@ function ToastAnnouncer({ toasts }: { toasts: readonly Toast[] }) {
   )
 }
 
+/** 払って消すと判定する、予測した着地の位置（カードの高さに対する比率） */
+const TOAST_DISMISS_RATIO = 0.5
+/** この距離（px）を超えて動いたら初めて払う操作とみなす */
+const TOAST_DRAG_THRESHOLD = 8
+
+/**
+ * 1 枚のトースト。
+ *
+ * 動き（docs/motion-feel.md）:
+ * - 入ってきた向き（下）へ払って消せる。掴んでいる間は指に 1:1、上へは端の抵抗で粘る。
+ *   離した瞬間の速度から勢いのまま止まる位置を予測し、カードの高さの半分を越えるなら消す
+ *   （短く速く払っても消える）。越えなければ、その速度を初速にしたばねで元の位置へ戻る。
+ * - 消える動き（払った・閉じるボタン・時間切れ・toast.dismiss）は、入ってきた向き（下）へ
+ *   帰りながら薄くなる。不透明度は位置に連動する（途中で止めても位置と濃さがずれない）。
+ * - 戻る途中で掴むと、見えている位置から指に付いてくる。
+ * - 払っている間は自動消去を止める（hold "drag"）。払って消したときに触覚（"light"）を出す。
+ * - 動きを減らす設定のときは、退場・戻りを位置の動きにせず、`--Motion-Duration-Crossfade` の
+ *   フェードで消す・その場へ置く。
+ *
+ * 読み上げは ToastAnnouncer が store の中身から行うので、退場中のカードは読み上げに関わらない
+ * （inert で操作・読み上げの対象から外す）。
+ */
+function ToastCard({
+  toast: t,
+  leaving,
+  onExited,
+  closeLabel,
+}: {
+  toast: Toast
+  leaving: boolean
+  onExited: (id: string) => void
+  closeLabel: string
+}) {
+  const haptic = useHaptic()
+  const driver = useSpringDriver()
+  const [tracker] = React.useState(() => createVelocityTracker())
+  const cardRef = React.useRef<HTMLDivElement>(null)
+  const positionRef = React.useRef(0)
+  const pendingPointerId = React.useRef<number | null>(null)
+  const draggingRef = React.useRef(false)
+  const startY = React.useRef(0)
+  const startX = React.useRef(0)
+  const startOffset = React.useRef(0)
+  /** 払って消した（退場の動きはもう始めている） */
+  const swipedOut = React.useRef(false)
+  const exitedRef = React.useRef(false)
+  const suppressClick = React.useRef(false)
+  const id = t.id
+
+  const exitDistance = () => cardRef.current?.offsetHeight || 64
+
+  /** 位置（下が正）を書く。下へずれた分だけ薄くする（消える位置で 0） */
+  const write = (y: number) => {
+    positionRef.current = y
+    const el = cardRef.current
+    if (!el) return
+    el.style.transform = y === 0 ? "" : `translateY(${y}px)`
+    el.style.opacity = y > 0 ? String(Math.max(0, 1 - y / exitDistance())) : ""
+  }
+
+  /** 退場の保険のタイマー。requestAnimationFrame は裏のタブで止まるので、時間でも退場を終える */
+  const exitTimer = React.useRef<number | undefined>(undefined)
+  const finishExit = React.useCallback(() => {
+    if (exitedRef.current) return
+    exitedRef.current = true
+    window.clearTimeout(exitTimer.current)
+    finishToastExit(id)
+    onExited(id)
+  }, [id, onExited])
+
+  /** 入場のアニメーション（CSS の keyframe）が残っていれば終点へ進める。残ると直接書いた transform が効かない */
+  const finishEnterAnimation = () => {
+    const el = cardRef.current
+    el?.getAnimations?.().forEach((a) => {
+      // CSS の keyframe（入場）だけ。transition は触らない
+      if ("animationName" in a) a.finish()
+    })
+  }
+
+  /** 動きを減らす設定のとき: 位置は動かさず、Crossfade のフェードで消す */
+  const fadeOut = () => {
+    const el = cardRef.current
+    if (!el) {
+      finishExit()
+      return
+    }
+    el.style.transition = "opacity var(--Motion-Duration-Crossfade) var(--Motion-Easing-Standard)"
+    el.style.opacity = "0"
+    const done = () => {
+      el.removeEventListener("transitionend", done)
+      finishExit()
+    }
+    el.addEventListener("transitionend", done)
+    // transitionend が来ない環境（transition 無効・非表示）でも外す
+    window.setTimeout(done, 400)
+  }
+
+  const exit = (velocity: number) => {
+    finishEnterAnimation()
+    // 箱を持たない（display:none の中・レイアウトの無い jsdom 等）なら、見せる動きが無いのですぐ外す
+    if (!cardRef.current || cardRef.current.offsetHeight === 0) {
+      driver.stop()
+      finishExit()
+      return
+    }
+    window.clearTimeout(exitTimer.current)
+    exitTimer.current = window.setTimeout(finishExit, TOAST_EXIT_TIMEOUT_MS)
+    if (prefersReducedMotion()) {
+      driver.stop()
+      fadeOut()
+      return
+    }
+    driver.start({
+      from: positionRef.current,
+      to: exitDistance(),
+      velocity,
+      config: springPresets.standard,
+      onFrame: write,
+      onRest: finishExit,
+    })
+  }
+
+  // store から消えた（閉じるボタン・時間切れ・toast.dismiss）: 入ってきた向きへ帰す。
+  // 払って消したときは、払った勢いの動きがもう続いているので何もしない
+  const exitRef = useLatestRef(exit)
+  React.useEffect(() => {
+    if (!leaving) return
+    // 退場の動きが store から消える前に終わっていたなら、ここで外す
+    if (exitedRef.current) {
+      onExited(id)
+      return
+    }
+    if (swipedOut.current) return
+    // 払っている最中に消えた（toast.dismiss 等）: 払う操作を打ち切り、その位置から帰す
+    // （離したときの戻りのばねで退場を上書きしない）
+    if (pendingPointerId.current !== null) {
+      pendingPointerId.current = null
+      draggingRef.current = false
+    }
+    exitRef.current(0)
+  }, [leaving, exitRef, id, onExited])
+
+  React.useEffect(() => () => window.clearTimeout(exitTimer.current), [])
+
+  // 描かれている間だけ「退場を待つ対象」にする。外れた（退場が終わった・Toaster ごと unmount 等）ら
+  // auto-root の待ちを解く
+  React.useEffect(() => {
+    renderedToastIds.set(id, (renderedToastIds.get(id) ?? 0) + 1)
+    return () => {
+      const count = (renderedToastIds.get(id) ?? 1) - 1
+      if (count > 0) renderedToastIds.set(id, count)
+      else renderedToastIds.delete(id)
+      finishToastExit(id)
+    }
+  }, [id])
+
+  const endDrag = () => {
+    pendingPointerId.current = null
+    if (draggingRef.current) toastStore.release(id, "drag")
+    draggingRef.current = false
+  }
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (leaving || (e.pointerType === "mouse" && e.button !== 0) || e.isPrimary === false || draggingRef.current) return
+    // 戻る途中なら、その場で止めて見えている位置から掴む
+    driver.stop()
+    pendingPointerId.current = e.pointerId
+    startX.current = e.clientX
+    startY.current = e.clientY
+    // 上へ粘っている位置で掴んだら、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばないように）
+    startOffset.current =
+      positionRef.current < 0 ? rubberBandInverse(positionRef.current, exitDistance()) : positionRef.current
+    tracker.reset()
+    tracker.add(e.clientY, e.timeStamp)
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pendingPointerId.current !== e.pointerId) return
+    if (!draggingRef.current) {
+      if (e.pointerType === "mouse" && (e.buttons & 1) === 0) {
+        settleBack(0)
+        pendingPointerId.current = null
+        return
+      }
+      tracker.add(e.clientY, e.timeStamp)
+      const dx = e.clientX - startX.current
+      const dy = e.clientY - startY.current
+      if (Math.abs(dx) <= TOAST_DRAG_THRESHOLD && Math.abs(dy) <= TOAST_DRAG_THRESHOLD) return
+      if (Math.abs(dy) <= Math.abs(dx)) {
+        // 横方向が優勢: 払う操作ではない
+        settleBack(0)
+        pendingPointerId.current = null
+        return
+      }
+      draggingRef.current = true
+      toastStore.hold(id, "drag")
+      // 入場の動き（CSS の keyframe）が残っていると直接書いた位置が効かないので、払い始めたら終点へ進める
+      finishEnterAnimation()
+      // マウスで払うとき、押した所から始まった文字の選択を残さない
+      window.getSelection?.()?.removeAllRanges()
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // 未対応環境・解放済みのポインタは無視
+      }
+    } else {
+      tracker.add(e.clientY, e.timeStamp)
+    }
+    const raw = startOffset.current + (e.clientY - startY.current)
+    // 下（入ってきた向き）は指に 1:1、上は端の抵抗で粘る
+    write(raw >= 0 ? raw : rubberBand(raw, exitDistance()))
+  }
+
+  /** 元の位置へ戻す（動きを減らす設定ならその場へ置く） */
+  const settleBack = (velocity: number) => {
+    if (positionRef.current === 0) return
+    if (prefersReducedMotion()) {
+      write(0)
+      return
+    }
+    driver.start({ from: positionRef.current, to: 0, velocity, config: springPresets.standard, onFrame: write })
+  }
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pendingPointerId.current !== e.pointerId) return
+    const wasDragging = draggingRef.current
+    endDrag()
+    if (!wasDragging) {
+      settleBack(0)
+      return
+    }
+    const cancelled = e.type !== "pointerup"
+    if (!cancelled) {
+      suppressClick.current = true
+      window.setTimeout(() => {
+        suppressClick.current = false
+      }, 0)
+    }
+    const velocity = cancelled ? 0 : tracker.velocity(e.timeStamp)
+    const projected = projectPosition(positionRef.current, velocity, decelerationRates.fast)
+    if (!cancelled && projected > exitDistance() * TOAST_DISMISS_RATIO) {
+      swipedOut.current = true
+      haptic("light")
+      exit(Math.max(0, velocity))
+      toastStore.dismiss(id)
+      return
+    }
+    settleBack(velocity)
+  }
+
+  return (
+    <div
+      ref={cardRef}
+      data-slot="toast"
+      data-variant={t.variant ?? "default"}
+      data-state={leaving ? "closed" : "open"}
+      // 退場中は押せない・読めない（読み上げは ToastAnnouncer が store から外している）
+      inert={leaving || undefined}
+      className={cn(toastVariants({ variant: t.variant }))}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      // 払った直後に届く click で、押し始めた所のボタン（action・閉じる）を押させない
+      onClickCapture={(e) => {
+        if (!suppressClick.current) return
+        suppressClick.current = false
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+      // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
+      // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
+      // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
+      // 触るまで来ないため、止めると押した後に消えなくなる。
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
+      }}
+      onPointerLeave={(e) => {
+        toastStore.release(t.id, "hover")
+        // 払う操作が決まる前（ポインタを握る前）に外へ出たら、外で離した pointerup は届かない。
+        // 掴んで止めた戻りの動きが途中で止まったままにならないよう、記録を捨てて戻す
+        if (pendingPointerId.current === e.pointerId && !draggingRef.current) {
+          pendingPointerId.current = null
+          settleBack(0)
+        }
+      }}
+      // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
+      // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
+      // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
+      onFocus={(e) => {
+        if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
+        else toastStore.release(t.id, "focus")
+      }}
+      onBlur={(e) => {
+        // トースト内の移動（action → 閉じるボタン等）では再開しない
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+        toastStore.release(t.id, "focus")
+      }}
+    >
+      <ReleaseToastHoldsOnUnmount id={t.id} />
+      <div className="flex-1 min-w-0">
+        <p className="typo-label-md">{t.title}</p>
+        {t.description && (
+          <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
+        )}
+      </div>
+      {t.action && (
+        <button
+          type="button"
+          data-slot="toast-action"
+          onClick={() => t.action!.onClick()}
+          className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
+        >
+          {t.action.label}
+        </button>
+      )}
+      <button
+        type="button"
+        data-slot="button"
+        onClick={() => toastStore.dismiss(t.id)}
+        className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
+        aria-label={closeLabel}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 function ToastViewport({ regionLabel, closeLabel, container, position, holdContent }: { regionLabel?: string; closeLabel?: string; container?: PortalContainer; position?: ToastViewportPosition; holdContent?: boolean } = {}) {
   const defaultLabels = useKskLabels()
   const resolvedPosition = position ?? toastLabels.position
   const portalContainer = usePortalContainer(container)
   const toasts = useToastStoreSnapshot()
   const hydrated = useIsHydrated()
+  const shown = holdContent ? EMPTY_TOASTS : toasts
+  // 消えたトーストは退場の動きが終わるまで描き続ける（holdContent の間は動かさずに外す）
+  const [present, removePresent] = usePresenceList(shown, !!holdContent)
   // 初回 render はサーバー出力（= 何も出さない）と一致させる。
   if (!hydrated || typeof document === "undefined") return null
-  const shown = holdContent ? [] : toasts
   return createPortal(
     <>
       <div
@@ -406,62 +784,14 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
             : "sm:left-auto sm:w-full sm:max-w-[var(--Toast-Viewport-Max-Width)]"
         )}
       >
-        {shown.map((t) => (
-          <div
-            key={t.id}
-            data-slot="toast"
-            data-variant={t.variant ?? "default"}
-            className={cn(toastVariants({ variant: t.variant }))}
-            // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
-            // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
-            // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
-            // 触るまで来ないため、止めると押した後に消えなくなる。
-            onPointerEnter={(e) => {
-              if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
-            }}
-            onPointerLeave={() => toastStore.release(t.id, "hover")}
-            // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
-            // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
-            // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
-            onFocus={(e) => {
-              if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
-              else toastStore.release(t.id, "focus")
-            }}
-            onBlur={(e) => {
-              // トースト内の移動（action → 閉じるボタン等）では再開しない
-              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-              toastStore.release(t.id, "focus")
-            }}
-          >
-            <ReleaseToastHoldsOnUnmount id={t.id} />
-            <div className="flex-1 min-w-0">
-              <p className="typo-label-md">{t.title}</p>
-              {t.description && (
-                <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
-              )}
-            </div>
-            {t.action && (
-              <button
-                type="button"
-                data-slot="toast-action"
-                onClick={() => t.action!.onClick()}
-                className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
-              >
-                {t.action.label}
-              </button>
-            )}
-            <button
-              type="button"
-              data-slot="button"
-              onClick={() => toastStore.dismiss(t.id)}
-              className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
-              aria-label={closeLabel ?? toastLabels.close ?? defaultLabels.close}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
+        {present.map((p) => (
+          <ToastCard
+            key={p.item.id}
+            toast={p.item}
+            leaving={p.leaving}
+            onExited={removePresent}
+            closeLabel={closeLabel ?? toastLabels.close ?? defaultLabels.close}
+          />
         ))}
       </div>
       <ToastAnnouncer toasts={shown} />
@@ -545,11 +875,10 @@ let autoRoot: AutoRoot | null = null
 let autoRootRetryScheduled = false
 
 /**
- * auto-root が要る状態か。`<Toaster>` が 1 つも無く、かつ表示中のトーストがあるときだけ。
- * 退場アニメーションは無く store から消えた時点で表示も消えるため、0 件判定は store の件数で足りる。
+ * auto-root が要る状態か。`<Toaster>` が 1 つも無く、かつ表示中か退場の動きの途中のトーストがあるときだけ。
  */
 function isAutoRootWanted(): boolean {
-  return mountedToasterCount === 0 && toastStore.toasts.length > 0
+  return mountedToasterCount === 0 && (toastStore.toasts.length > 0 || exitingToastIds.size > 0)
 }
 
 function mountAutoRoot(): void {
@@ -620,8 +949,6 @@ function syncAutoRoot(): void {
   else if (!wanted && autoRoot) unmountAutoRoot()
 }
 
-// store の増減で追従する。モジュール読み込み時の副作用は購読の登録だけ（DOM には触れない）。
-toastStore.subscribe(syncAutoRoot)
 
 // =============================================================
 // Fire-and-forget API
@@ -654,22 +981,27 @@ function showToast(title: string, options: ToastOptions = {}, variant?: ToastVar
   })
 }
 
-const toast = ((title: string, options?: ToastOptions) =>
-  showToast(title, options)) as ToastFn
-toast.success = (title, options) => showToast(title, options, "success")
-toast.error = (title, options) => showToast(title, options, "caution")
-toast.info = (title, options) => showToast(title, options, "info")
-toast.warning = (title, options) => showToast(title, options, "warning")
-toast.caution = (title, options) => showToast(title, options, "caution")
-toast.connectionRestored = (options) =>
-  showToast(toastLabels.messages.connectionRestored ?? "接続が復旧しました", options, "success")
-toast.saveComplete = (options) =>
-  showToast(toastLabels.messages.saveComplete ?? "保存しました", options, "success")
-toast.retryStarted = (options) =>
-  showToast(toastLabels.messages.retryStarted ?? "再試行を開始しました", options, "info")
-toast.retryFailed = (options) =>
-  showToast(toastLabels.messages.retryFailed ?? "再試行できませんでした", options, "caution")
-toast.dismiss = (id: string) => toastStore.dismiss(id)
+// 読み込み時に関数へプロパティを足す文（toast.success = ...）は消せない副作用として残り、Toast を使わない
+// アプリの tree-shaking でも通知の表示一式を残していた。PURE を付けた Object.assign 1 回で作る。
+const toast: ToastFn = /* @__PURE__ */ Object.assign(
+  (title: string, options?: ToastOptions) => showToast(title, options),
+  {
+    success: (title: string, options?: ToastOptions) => showToast(title, options, "success"),
+    error: (title: string, options?: ToastOptions) => showToast(title, options, "caution"),
+    info: (title: string, options?: ToastOptions) => showToast(title, options, "info"),
+    warning: (title: string, options?: ToastOptions) => showToast(title, options, "warning"),
+    caution: (title: string, options?: ToastOptions) => showToast(title, options, "caution"),
+    connectionRestored: (options?: ToastOptions) =>
+      showToast(toastLabels.messages.connectionRestored ?? "接続が復旧しました", options, "success"),
+    saveComplete: (options?: ToastOptions) =>
+      showToast(toastLabels.messages.saveComplete ?? "保存しました", options, "success"),
+    retryStarted: (options?: ToastOptions) =>
+      showToast(toastLabels.messages.retryStarted ?? "再試行を開始しました", options, "info"),
+    retryFailed: (options?: ToastOptions) =>
+      showToast(toastLabels.messages.retryFailed ?? "再試行できませんでした", options, "caution"),
+    dismiss: (id: string) => toastStore.dismiss(id),
+  },
+)
 
 export { Toaster, useToast, toast, toastVariants, configureToast }
 export type { ToastPresetMessages, Toast, ToastVariant, ToastOptions, ToastFn, ToastAction, ToastViewportPosition, ToasterProps }

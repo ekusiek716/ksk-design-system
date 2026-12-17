@@ -12,8 +12,7 @@ import * as React from "react"
 import { act } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-import { Sheet, SheetContent, SheetTitle, unRubberBandClamp, type SnapPoint } from "../src/components/ui/sheet"
-import { rubberBandClamp } from "../src/lib/motion"
+import { Sheet, SheetContent, SheetTitle, type SnapPoint } from "../src/components/ui/sheet"
 import { mount } from "./helpers"
 
 const content = () => document.querySelector<HTMLElement>('[data-slot="sheet-content"]')
@@ -125,28 +124,6 @@ describe("snap の端の抵抗（一番上の段より上へ引く）", () => {
     pointer(handle, "pointerup", 200, 1200)
     expect(percent()).toBe(0)
     expect(onSnap).toHaveBeenLastCalledWith(0.9)
-  })
-})
-
-describe("unRubberBandClamp — 端の外で掴んだ位置を、抵抗をかける前の位置へ戻す", () => {
-  it("rubberBandClamp の逆になっている（範囲の中はそのまま）", () => {
-    const d = 0.15
-    for (const raw of [-0.5, -0.2, -0.05, 0, 0.3, 0.9, 1.0, 1.3]) {
-      const shown = rubberBandClamp(raw, 0, 0.9, d)
-      expect(unRubberBandClamp(shown, 0, 0.9, d)).toBeCloseTo(raw, 9)
-    }
-  })
-
-  it("一番上の段より上で掴んで少し動かしても、端の方へ跳ばない", () => {
-    const d = 0.15
-    const grabbed = -0.05 // 見えている位置（抵抗で縮んだ値）
-    const start = unRubberBandClamp(grabbed, 0, 0.9, d)
-    // 指を上へ 1px（画面 800px）動かすと、もっと上へ少しだけ進む
-    const next = rubberBandClamp(start - 1 / 800, 0, 0.9, d)
-    expect(next).toBeLessThan(grabbed)
-    expect(grabbed - next).toBeLessThan(1 / 800)
-    // 逆変換しないで起点にすると、0 の方へ大きく戻ってしまう（直した不具合）
-    expect(rubberBandClamp(grabbed - 1 / 800, 0, 0.9, d)).toBeGreaterThan(grabbed + 0.02)
   })
 })
 

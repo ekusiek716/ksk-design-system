@@ -20,6 +20,7 @@ vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 import { Animated, PanResponder, type PanResponderCallbacks, type PanResponderGestureState } from "react-native"
 import { SwipeRow, type SwipeAction } from "../src/native/components/SwipeRow"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
+import { rubberBandClamp } from "../src/lib/motion"
 
 let host: HTMLDivElement
 let root: Root
@@ -68,20 +69,36 @@ function render(rightActions: SwipeAction[], actionWidth?: number) {
   )
 }
 
-/** 最後に作られたドラッグの処理で、左へ dx だけ動かしたときに行が置かれる位置。 */
-function dragTo(dx: number): number {
+/** 最後に作られたドラッグの処理で、行を掴む（今の位置から付いてくる）。 */
+function grab() {
+  const config = configs[configs.length - 1]
+  act(() => config.onPanResponderGrant?.({ nativeEvent: { timestamp: 0 } } as never, { dx: 0, dy: 0 } as PanResponderGestureState))
+}
+
+/** 掴んだまま、掴んだ所から左へ dx だけ動かしたときに行が置かれる位置。 */
+function moveTo(dx: number): number {
   const config = configs[configs.length - 1]
   setValues = []
   const gesture = { dx } as PanResponderGestureState
-  act(() => config.onPanResponderMove?.({} as never, gesture))
+  act(() => config.onPanResponderMove?.({ nativeEvent: { timestamp: 500 } } as never, gesture))
   return setValues[setValues.length - 1]
 }
+
+/** 閉じた行を掴んで dx まで動かす */
+function dragTo(dx: number): number {
+  grab()
+  return moveTo(dx)
+}
+
+/** 開く幅 width の行を raw まで引いたときの位置（開く側の端を越えた分は粘る） */
+const pulled = (raw: number, width: number) => rubberBandClamp(raw, -width, 0, width)
 
 describe("SwipeRow（native）: アクションの数・幅が後から変わっても開く幅が追従する", () => {
   it("最初はアクションが無く、あとから 1 つ付いた行は、スワイプで 80 まで開く", () => {
     render([])
     render([deleteAction])
-    expect(dragTo(-200)).toBe(-80)
+    expect(dragTo(-80)).toBe(-80)
+    expect(moveTo(-200)).toBeCloseTo(pulled(-200, 80))
   })
 
   it("アクションが無くなった行は、スワイプしても開かない", () => {
@@ -109,7 +126,8 @@ describe("SwipeRow（native）: アクションの数・幅が後から変わっ
   it("actionWidth を後から変えると、その幅まで開く", () => {
     render([deleteAction], 80)
     render([deleteAction], 120)
-    expect(dragTo(-200)).toBe(-120)
+    expect(dragTo(-120)).toBe(-120)
+    expect(moveTo(-200)).toBeCloseTo(pulled(-200, 120))
   })
 
   it("離したときの開閉の判定も、今の幅の半分で決める", () => {
@@ -118,16 +136,24 @@ describe("SwipeRow（native）: アクションの数・幅が後から変わっ
     const config = configs[configs.length - 1]
     const spring = vi.mocked(Animated.spring)
     spring.mockClear()
-    act(() => config.onPanResponderRelease?.({} as never, { dx: -100 } as PanResponderGestureState))
+    dragTo(-100)
+    // 止めてから離す（速度 0）: 位置 -100 は幅 160 の半分を越えているので開く
+    act(() => config.onPanResponderRelease?.({ nativeEvent: { timestamp: 2000 } } as never, { dx: -100 } as PanResponderGestureState))
     expect(spring).toHaveBeenCalledTimes(1)
     expect((spring.mock.calls[0][1] as { toValue: number }).toValue).toBe(-160)
   })
 
-  it("アクションが変わらない再描画では、従来どおり幅いっぱいまでで止まる", () => {
+  it("アクションが変わらない再描画では、幅を越えた分だけ粘る（壁で止めない）", () => {
     render([deleteAction])
     render([deleteAction])
     expect(dragTo(-30)).toBe(-30)
-    expect(dragTo(-200)).toBe(-80)
-    expect(dragTo(20) + 0).toBe(0)
+    const beyond = moveTo(-200)
+    expect(beyond).toBeCloseTo(pulled(-200, 80))
+    expect(beyond).toBeLessThan(-80)
+    expect(beyond).toBeGreaterThan(-160)
+    const back = moveTo(20)
+    expect(back).toBeCloseTo(pulled(20, 80))
+    expect(back).toBeGreaterThan(0)
+    expect(back).toBeLessThan(20)
   })
 })

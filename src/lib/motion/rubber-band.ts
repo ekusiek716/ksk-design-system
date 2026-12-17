@@ -46,3 +46,29 @@ export function rubberBandClamp(
   if (value > max) return max + rubberBand(value - max, dimension, constant)
   return value
 }
+
+/**
+ * rubberBand の逆。画面に出ている越えた量から、指で引いた越えた量を返す（符号は同じ）。
+ * 越えた位置で動いている面を掴み直したとき、指の起点を「抵抗を掛ける前」の位置へ戻すのに使う
+ * （戻さないと、掴んだ位置にもう一度抵抗が掛かり、指と逆向きに跳ぶ）。
+ * |displayed| が dimension 以上（rubberBand では届かない値）は有限の大きな値に丸める。
+ * 部品の内部用（公開 API には出していない）。
+ */
+export function rubberBandInverse(displayed: number, dimension: number, constant: number = RUBBER_BAND_CONSTANT): number {
+  if (!Number.isFinite(displayed) || displayed === 0) return 0
+  const magnitude = Math.min(Math.abs(displayed), dimension * 0.999)
+  return (Math.sign(displayed) * magnitude * dimension) / (constant * (dimension - magnitude))
+}
+
+/** rubberBandClamp の逆。範囲の中はそのまま、外は端からの越えた量に rubberBandInverse を掛けて返す（部品の内部用） */
+export function rubberBandClampInverse(
+  displayed: number,
+  min: number,
+  max: number,
+  dimension: number,
+  constant: number = RUBBER_BAND_CONSTANT,
+): number {
+  if (displayed < min) return min + rubberBandInverse(displayed - min, dimension, constant)
+  if (displayed > max) return max + rubberBandInverse(displayed - max, dimension, constant)
+  return displayed
+}

@@ -82,16 +82,26 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 | 部品 | 掴む（1:1） | 投げる（速度→ばね） | 着地の予測 | 途中で掴み直す | 端で粘る | 動きを減らす設定 |
 |---|---|---|---|---|---|---|
 | Web `Sheet`（`swipeToClose`・`snapPoints`・下シート） | ○ | ○ 弾いて閉じると、その速度のままばねで消える | ○ snap は勢いのまま止まる位置で段を選ぶ（減速 fast） | ○ 開く途中・戻る途中・段を移る途中に掴める（閉じる途中は掴めない） | ○ snap の一番上の段より上（閉じられないときは一番下の段より下）。swipeToClose の下シート・ドロワーは開いた位置で止める | ○ 出入りはフェード、着地は置くだけ |
-| Web `SwipeRow` | ○ | × 離すと transition で開/閉 | × | × | × | △ 一括制御 |
-| Web `Toast` | — スワイプで閉じる操作なし | — | — | — | — | △ 一括制御 |
+| Web `SwipeRow` | ○ | ○ 離した速度を初速に momentum のばね | ○ `pickSnapPoint`（fast） | ○ 動いている途中・開いた行を掴んでも跳ばない | ○ 両端で粘る（開く側はアクションの帯が伸びる） | ○ 離した後はばねを使わず行き先へ置く |
+| Web `Toast` | ○ 下（入ってきた向き）へ払う | ○ 戻りは初速つきのばね、消えるときは払った速度のまま下へ | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 戻る途中で掴める | ○ 上へは粘る | ○ 入場・退場を Crossfade のフェードに置き換える |
 | Web `ImageGallery` のスワイプ | × 離した時の差分 40px だけで判定 | × | × | — | × | — |
 | Web ドラッグ横送り（`useDragScroll`） | ○ | × 離すと止まる | × | — | — | — |
 | native `Sheet` | ○ | × `Animated.timing` | × ±20/40px の固定しきい値 | × アニメ中は掴めない | × `RUBBER_MAX`=4px で実質壁 | × |
-| native `SwipeRow` | ○ | △ `Animated.spring`（RN 既定値・初速なし） | × | × 開いた行を掴むと跳ぶ | × | × |
+| native `SwipeRow` | ○ | ○ `Animated.spring`（`scales.motion.spring`・初速 px/秒） | ○ `pickSnapPoint`（fast） | ○ 開いた行・動いている途中を掴んでも跳ばない | ○ 両端で粘る | ○ 離した後はばねを使わず行き先へ置く |
+| native `Toast` | ○ 上（入ってきた向き）へ払う | ○ 戻り・退場とも初速つきのばね | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 入場・戻る途中で掴める | ○ 下へは粘る | ○ 位置の動きを止め、Crossfade のフェードで出し入れ |
 | native `Slider` | ○ | — | — | — | — | — |
 
-土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は次の回で対応した（下の節）。
+土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は #972（下の節）、SwipeRow・Toast（Web・native）は #975 で埋めた。
 並び: Web のシート → SwipeRow・Toast・触覚 → native のシート。
+
+Web の SwipeRow・Toast は `src/lib/use-spring-driver.ts`（requestAnimationFrame で 1 本のばねを動かし、
+transform を要素へ直接書く）で動かす。消えた Toast を退場が終わるまで描き続けるのは `src/lib/use-presence-list.ts`。
+
+## 触覚
+
+動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した）。
+DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` / `configureHaptics` で関数を渡す。
+使い方と expo-haptics・Capacitor Haptics の接続例は [haptics.md](./haptics.md)。
 
 ## Web の Sheet の動き（2026-12-17）
 

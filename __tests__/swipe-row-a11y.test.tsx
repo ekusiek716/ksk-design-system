@@ -62,23 +62,36 @@ describe("SwipeRow の a11y 到達性（#342）", () => {
   })
 
   it("actions グループにフォーカスが入ると開き、外れると閉じる", () => {
-    mount(<SwipeRow actions={actions}>行の内容</SwipeRow>)
+    // 開閉はばね（requestAnimationFrame）で動くので、rAF の時計を進めて着地させる
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] })
+    try {
+      mount(<SwipeRow actions={actions}>行の内容</SwipeRow>)
 
-    const content = container!.querySelector<HTMLDivElement>(".touch-pan-y")
-    const firstButton = container!.querySelectorAll("button")[0]
+      const content = container!.querySelector<HTMLDivElement>(".touch-pan-y")!
+      const firstButton = container!.querySelectorAll("button")[0]
 
-    expect(content?.style.transform).toBe("translateX(0px)")
+      expect(content.style.transform).toBe("")
 
-    act(() => {
-      firstButton.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
-    })
-    expect(content?.style.transform).not.toBe("translateX(0px)")
+      act(() => {
+        firstButton.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      })
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
+      // 2 アクション × 72px 開く（side="right" は左へ）
+      expect(content.style.transform).toBe("translateX(-144px)")
 
-    act(() => {
-      const blurEvent = new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body })
-      firstButton.dispatchEvent(blurEvent)
-    })
-    expect(content?.style.transform).toBe("translateX(0px)")
+      act(() => {
+        const blurEvent = new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body })
+        firstButton.dispatchEvent(blurEvent)
+      })
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(content.style.transform).toBe("")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("group のラベルは actionsLabel で差し替えられる（i18n）", () => {

@@ -40,7 +40,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** 1 フレーム（既定 16ms）進める */
+/**
+ * 1 フレーム（既定 16ms）進める。動きの時計は最初のフレームから数えるので、
+ * 動き始めてから最初の tick は位置を変えない（2 回目から進む）。
+ */
 function tick(ms = 16) {
   clock += ms
   const run = queue
@@ -102,6 +105,7 @@ describe("途中で掴む", () => {
     motion.resume()
     expect(motion.phase).toBe("entering")
     tick()
+    tick()
     expect(motion.offset).toBeLessThan(held)
   })
 
@@ -116,15 +120,17 @@ describe("途中で掴む", () => {
 })
 
 describe("投げる", () => {
-  it("settle は速度を初速にする（同じ距離でも速度があると最初のフレームで多く進む）", () => {
+  it("settle は速度を初速にする（同じ距離でも速度があると最初の 1 フレームで多く進む）", () => {
     const a = setup()
     a.motion.jump(200)
     a.motion.settle(0, 0)
+    tick()
     tick()
     const still = 200 - a.motion.offset
     const b = setup()
     b.motion.jump(200)
     b.motion.settle(0, -2000)
+    tick()
     tick()
     const thrown = 200 - b.motion.offset
     expect(thrown).toBeGreaterThan(still * 2)
@@ -151,9 +157,12 @@ describe("出ていく", () => {
     const onDone = vi.fn()
     motion.exit(400, onDone)
     tick()
-    // 初速が下向きなので、最初のフレームから下へ進む（0 へ戻らない）
+    // 動き始めのフレームは位置を変えない（0 へ戻らない）
+    expect(motion.offset).toBe(100)
+    tick()
+    // 初速が下向きなので、進み始めた最初のフレームから下へ進む
     expect(motion.offset).toBeGreaterThan(100)
-    let frames = 1
+    let frames = 2
     while (!onDone.mock.calls.length && frames < 120) {
       tick()
       frames++
@@ -208,6 +217,7 @@ describe("動きを減らす設定", () => {
     const { motion, last } = setup(0)
     motion.enter(500, 0)
     expect(last()).toEqual({ offset: 0, fade: 0, moving: true })
+    tick()
     tick(80)
     expect(last().offset).toBe(0)
     expect(last().fade).toBeGreaterThan(0)
@@ -226,6 +236,7 @@ describe("動きを減らす設定", () => {
     motion.grab()
     motion.drag(80)
     motion.exit(400, onDone)
+    tick()
     tick(80)
     expect(last().offset).toBe(80)
     expect(last().fade).toBeLessThan(1)
