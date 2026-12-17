@@ -115,7 +115,10 @@ transform を要素へ直接書く）で動かす。消えた Toast を退場が
 
 ## 触覚
 
-動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した）。
+動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した・Sheet〔Web・native〕が
+掴んだときと違う段に落ち着いた〔`selection`〕）。Sheet は閉じる操作では鳴らさない（Toast は払って消す操作が
+「決まった」ことを知らせるが、Sheet の閉じるは snapPoints の無い下シートやドロワーにも共通の動きで、
+段の移動だけを触覚の対象にそろえた）。
 DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` / `configureHaptics` で関数を渡す。
 使い方と expo-haptics・Capacitor Haptics の接続例は [haptics.md](./haptics.md)。
 

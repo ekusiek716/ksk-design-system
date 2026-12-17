@@ -27,8 +27,8 @@ DS の部品が「決まった」瞬間に軽い触覚を出すための口。We
 | `SwipeRow`（Web・native） | 離したときに開閉が決まり、状態が変わった（開いた・閉じた） | `light` |
 | `Toast`（Web・native） | 払って消した | `light` |
 | `Button`（Web）の `haptic` | 押した | 渡した種類 |
-| `Sheet`（native・snapPoints あり） | 指を離して、掴んだ時の段と別の段へ行くことが決まった（閉じるときは鳴らさない） | `selection` |
-| `Sheet`（Web・snapPoints あり） | 未対応（段への吸着の `selection` は別の PR #978 で追加中） | — |
+| `Sheet`（Web・`snapPoints`） | 指を離した次のフレームで、掴んだときと**違う段**に決まった（親にも受け入れられた）。同じ段へ戻ったとき・外から段を変えたとき（`activeSnapPoint`・↑↓ キー）・閉じたときは鳴らさない | `selection` |
+| `Sheet`（native・`snapPoints`） | 指を離して、掴んだときと**違う段**へ行くことが決まった瞬間。同じ段へ戻ったとき・タップ・閉じたときは鳴らさない | `selection` |
 
 ## 接続例
 
