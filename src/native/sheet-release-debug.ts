@@ -30,6 +30,110 @@ export interface SheetReleaseDebugInfo {
   fromSnap: number
   /** 選んだ段か、閉じる */
   action: ReleaseAction
+  /** 指の動きの診断（1 回の指の中で起きたこと）。iOS の touchHistory が読めないときは一部が NaN */
+  gesture?: SheetGestureTrace
+}
+
+/**
+ * 1 回の指（触れてから離すまで）について、Sheet の PanResponder に何が届いたか（-debugSheet の診断）。
+ * 正しく動いているときの値: grants 1・rejects 0・releaseDy ≒ pageDy ≒ 指の移動量・startAtGrant = startAtRelease。
+ */
+export interface SheetGestureTrace {
+  /** onPanResponderGrant が呼ばれた回数（本文・ハンドルの合計）。2 以上は掴み直しが起きた */
+  grants: number
+  /** onPanResponderReject の回数（grant の後に今の responder に断られた） */
+  rejects: number
+  /** onPanResponderMove の回数 */
+  moves: number
+  /** 離したときの gestureState.dy（掴んだ所からの累計） */
+  releaseDy: number
+  /** 離したときの nativeEvent.pageY − 最初に掴んだときの pageY */
+  pageDy: number
+  /** 最後の move での touchHistory の指の previousPageY / currentPageY */
+  lastPreviousPageY: number
+  lastCurrentPageY: number
+  /** 最初に掴んだときと、離したときの drag の起点（translateY）。null は位置が届く前 */
+  startAtGrant: number | null
+  startAtRelease: number | null
+}
+
+interface TouchRecordLike {
+  previousPageY?: number
+  currentPageY?: number
+  startTimeStamp?: number
+}
+interface TouchHistoryLike {
+  touchBank?: Array<TouchRecordLike | undefined>
+  indexOfSingleActiveTouch?: number
+}
+interface ResponderEventLike {
+  nativeEvent?: { pageY?: number }
+  touchHistory?: TouchHistoryLike
+}
+
+function activeTouch(e: unknown): TouchRecordLike | undefined {
+  const history = (e as ResponderEventLike | undefined)?.touchHistory
+  const index = history?.indexOfSingleActiveTouch
+  return typeof index === "number" && index >= 0 ? history?.touchBank?.[index] : undefined
+}
+
+function pageYOf(e: unknown): number {
+  const y = (e as ResponderEventLike | undefined)?.nativeEvent?.pageY
+  return typeof y === "number" ? y : NaN
+}
+
+/**
+ * Sheet が PanResponder の各段階で呼ぶ記録係。登録（setSheetReleaseDebug）が無ければ何もしない。
+ * 1 回の指は touchHistory の startTimeStamp で見分ける（読めないときは、掴んでいない状態からの grant を新しい指とみなす）。
+ */
+export function createSheetGestureTracer() {
+  let trace: (Omit<SheetGestureTrace, "releaseDy" | "pageDy"> & { grantPageY: number; touchStart: number | undefined }) | null = null
+  return {
+    grant(e: unknown, dragging: boolean) {
+      if (!listener) return
+      const touchStart = activeTouch(e)?.startTimeStamp
+      const sameTouch = trace !== null && (touchStart !== undefined ? trace.touchStart === touchStart : dragging)
+      if (!sameTouch) {
+        trace = {
+          grants: 0,
+          rejects: 0,
+          moves: 0,
+          lastPreviousPageY: NaN,
+          lastCurrentPageY: NaN,
+          startAtGrant: null,
+          startAtRelease: null,
+          grantPageY: pageYOf(e),
+          touchStart,
+        }
+      }
+      trace!.grants += 1
+    },
+    /** 掴んだ時点の起点が決まった（動いている途中を掴んだときは位置が届いた時点） */
+    start(value: number) {
+      if (trace && trace.startAtGrant === null) trace.startAtGrant = value
+    },
+    reject() {
+      if (trace) trace.rejects += 1
+    },
+    move(e: unknown) {
+      if (!trace) return
+      trace.moves += 1
+      const touch = activeTouch(e)
+      trace.lastPreviousPageY = touch?.previousPageY ?? NaN
+      trace.lastCurrentPageY = touch?.currentPageY ?? NaN
+    },
+    /** 離した: 記録を返して閉じる（登録が無ければ undefined） */
+    release(e: unknown, releaseDy: number, startAtRelease: number | null): SheetGestureTrace | undefined {
+      const t = trace
+      trace = null
+      if (!listener || !t) return undefined
+      const { grantPageY, touchStart: _touchStart, ...rest } = t
+      return { ...rest, releaseDy, pageDy: pageYOf(e) - grantPageY, startAtRelease }
+    },
+    end() {
+      trace = null
+    },
+  }
 }
 
 let listener: ((info: SheetReleaseDebugInfo) => void) | null = null

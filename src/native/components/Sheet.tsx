@@ -37,7 +37,12 @@ import {
   type SheetMotionPhase,
   type SnapGestureConfig,
 } from "../sheet-snap-gesture"
-import { renderSheetReleaseDebugOverlay, reportSheetRelease } from "../sheet-release-debug"
+import {
+  createSheetGestureTracer,
+  renderSheetReleaseDebugOverlay,
+  reportSheetRelease,
+  type SheetGestureTrace,
+} from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
 import { useLatestRef } from "../../lib/use-latest-ref"
 import { useHaptic } from "./Haptics"
@@ -397,7 +402,14 @@ interface SheetDrag {
   grantEventTime: number
   grantReceivedTime: number
   /** 離した瞬間に測った速度の内訳（-debugSheet の表示用） */
-  measure: { clock: ReleaseClock; eventVelocity: number; eventSpan: number; receivedVelocity: number; receivedSpan: number } | null
+  measure: {
+    clock: ReleaseClock
+    eventVelocity: number
+    eventSpan: number
+    receivedVelocity: number
+    receivedSpan: number
+    gesture?: SheetGestureTrace
+  } | null
   /** 開閉・キーボード・次の掴みで捨てた（遅れて届いた掴んだ位置を使わない） */
   cancelled: boolean
 }
@@ -541,6 +553,8 @@ function SnapBottomSheet({
   // 受け取った時刻（receivedTracker）を使う（chooseReleaseVelocity）
   const [tracker] = useState(() => createVelocityTracker())
   const [receivedTracker] = useState(() => createVelocityTracker())
+  // -debugSheet の診断（掴みの回数・指の移動量の内訳）。登録が無ければ何もしない
+  const [tracer] = useState(() => createSheetGestureTracer())
   // 視差効果を減らす設定の入場フェード。終わったら #588 と同じく animated 値に頼らず固定値で描く。
   const [fade] = useState(() => new Animated.Value(1))
   const [entryFaded, setEntryFaded] = useState(false)
@@ -828,8 +842,12 @@ function SnapBottomSheet({
   const [pan] = useState(() => {
     const handlers: PanResponderCallbacks = {
       onStartShouldSetPanResponder: () => false,
+      // 掴んでいる間（ハンドルが responder）は本文で掴み直さない。ハンドルは本文の中にあるので、ハンドルを
+      // 動かすたびに本文へもこれが聞かれる。true を返すと、RN はハンドルに手放すかを聞く「前に」本文の
+      // grant を実行する（ResponderEventPlugin）。共有の grant が drag を作り直し、起点が今の位置に進むため、
+      // シートが「各点での掴んだ所からの指の移動量」の合計だけ動いていた（指の数倍。速度の記録も消えた）
       onMoveShouldSetPanResponder: (_, g) =>
-        !keyboardReducedViewportRef.current && shouldCaptureDrag(g.dy, {
+        dragRef.current === null && !keyboardReducedViewportRef.current && shouldCaptureDrag(g.dy, {
           active: activeRef.current,
           maxSnap: configRef.current.maxSnap,
           scrollTop: scrollTopRef.current,
@@ -837,6 +855,7 @@ function SnapBottomSheet({
         }),
       onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
+        tracer.grant(e, dragRef.current !== null)
         // 前の掴みの位置がまだ届いていない（native driver）なら、translateYRef は見えている位置ではない。
         // 動いている途中と同じく stopAnimation で位置を受け取り直す
         const awaitingValue = pendingGrabRef.current !== null
@@ -862,6 +881,7 @@ function SnapBottomSheet({
         receivedTracker.add(g.dy, drag.grantReceivedTime)
         if (!drag.wasMoving) {
           drag.start = translateYRef.current
+          tracer.start(drag.start)
           return
         }
         // 動いている途中（入場・段の移動）を掴んだ: その場で止め、見えている位置から指に付いてくる。
@@ -883,6 +903,7 @@ function SnapBottomSheet({
           if (pendingGrabRef.current === drag) pendingGrabRef.current = null
           translateYRef.current = value
           drag.start = resolveGrabStartTranslateY(value, configRef.current)
+          tracer.start(drag.start)
           if (drag.lastDy !== drag.grantDy) {
             setTranslateY(resolveDragTranslateY(drag.start, drag.lastDy - drag.grantDy, configRef.current))
           }
@@ -893,6 +914,7 @@ function SnapBottomSheet({
         if (keyboardReducedViewportRef.current) return
         const drag = dragRef.current
         if (!drag) return
+        tracer.move(e)
         tracker.add(g.dy, eventTime(e))
         receivedTracker.add(g.dy, receivedTime())
         drag.lastDy = g.dy
@@ -900,7 +922,7 @@ function SnapBottomSheet({
         if (drag.start === null) return
         setTranslateY(resolveDragTranslateY(drag.start, g.dy - drag.grantDy, configRef.current))
       },
-      onPanResponderRelease: (e) => {
+      onPanResponderRelease: (e, g) => {
         if (keyboardReducedViewportRef.current) return
         const drag = dragRef.current
         dragRef.current = null
@@ -916,6 +938,7 @@ function SnapBottomSheet({
           eventSpan: event.span,
           receivedVelocity: received.velocity,
           receivedSpan: received.span,
+          gesture: tracer.release(e, g.dy, drag.start),
         }
         tracker.reset()
         receivedTracker.reset()
@@ -931,10 +954,28 @@ function SnapBottomSheet({
         }
         settleReleaseRef.current(drag, velocity)
       },
+      // grant の直後に、今の responder（スクロールして responder を取った ScrollView 等）に断られた。
+      // RN は手放すかを聞く前に grant を実行するので、この grant で作った掴みを取り消す（残すと次の掴みを塞ぐ）。
+      // 動いている途中を掴んで止めていたなら、その動きを続ける。
+      onPanResponderReject: () => {
+        const drag = dragRef.current
+        dragRef.current = null
+        tracer.reject()
+        tracker.reset()
+        receivedTracker.reset()
+        if (!drag || drag.cancelled) return
+        drag.cancelled = true
+        if (pendingGrabRef.current === drag) {
+          pendingGrabRef.current = null
+          clearTimeout(grabFallbackTimerRef.current)
+        }
+        if (drag.wasMoving) moveToRef.current(drag.startActive)
+      },
       // 別の responder に奪われた: 掴んだ時点の段へ戻す（途中の位置に残さない）
       onPanResponderTerminate: () => {
         const drag = dragRef.current
         dragRef.current = null
+        tracer.end()
         tracker.reset()
         receivedTracker.reset()
         if (!drag || keyboardReducedViewportRef.current) return
