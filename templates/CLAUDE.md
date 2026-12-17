@@ -80,6 +80,7 @@ DS に無いと思っても consumer 側に別台帳を作らないこと。最�
 1. 指摘と同じ条件（幅・テーマ・ライト/ダーク・端末）で再現する。
 2. 実測する。ブラウザの computed style で、どのクラス・どの CSS 変数の値が効いているかを見る。その部品を DS の既定の props だけにした最小の形で並べて比べる。
 3. 切り分ける。比べる Storybook は、利用側が入れている DS の版に合わせる（最新版の Storybook で正常でも、古い版で直っていないだけのことがある）。
+   - 利用側の版の Storybook は、`npm ls ksk-design-system` で版を確かめ、DS リポジトリをその版のタグ（`v<版>`）で checkout して `npm ci && npm run storybook` で立ち上げる（`git worktree add` で別の場所に作ると今の作業を崩さない）。
    - 同じ部品の Storybook でも同じ崩れなら **DS**。
    - Storybook では正常で、原因が利用側の書き方（`className` や CSS の上書き・props の渡し方・テーマ変数の未設定・`@source` の書き漏れ）なら **利用側**。
    - Storybook では正常でも、**親の CSS や文字色の継承・`currentColor`・ダーク/ライトの切り替え・DS が書き出す CSS の欠け・依存パッケージの版の幅**で崩れるなら **DS**。DS の部品は呼ぶ側の文脈に依存しない作りが決まりなので、文脈で崩れる時点で DS 側の欠陥（利用側の AI が上書きで隠さない）。
