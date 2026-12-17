@@ -64,7 +64,7 @@ describe("Button wrap", () => {
     const t = tokens(buttonVariants({ wrap: true }))
     expect(t).not.toContain("whitespace-nowrap")
     expect(t).not.toContain("h-[var(--Control-Height-Md)]")
-    for (const c of ["whitespace-normal", "break-words", "max-w-full", "text-center", "h-auto", "min-h-[var(--Control-Height-Md)]", "py-2"]) {
+    for (const c of ["whitespace-normal", "[overflow-wrap:anywhere]", "max-w-full", "text-center", "h-auto", "min-h-[var(--Control-Height-Md)]", "py-2"]) {
       expect(t).toContain(c)
     }
   })

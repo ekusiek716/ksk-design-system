@@ -75,7 +75,9 @@ const baseChipVariants = cva(
       // 共通部分だけここに置き、高さ・縦 padding は下の compoundVariants（size ごと）が持つ。
       // 高さ固定の `h-*` と `whitespace-nowrap` は chipVariants が wrap のときに取り除く（WRAP_REPLACED）。
       wrap: {
-        true: "max-w-full whitespace-normal break-words text-left",
+        // overflow-wrap:anywhere: 区切りの無い長い 1 語（識別子・ファイル名・URL）も折る。break-word では
+        // 最小幅（min-content）が縮まず、flex の中身が親の幅を超えたままになる（Codex の指摘 P2）。
+        true: "max-w-full whitespace-normal [overflow-wrap:anywhere] text-left",
       },
     },
     compoundVariants: [

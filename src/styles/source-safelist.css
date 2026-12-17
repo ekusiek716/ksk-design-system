@@ -107,6 +107,7 @@
 @source inline("[@media(hover:none)]:opacity-100");
 @source inline("[@media(hover:none)]:pointer-events-none");
 @source inline("[@media(hover:none)]:size-11");
+@source inline("[overflow-wrap:anywhere]");
 @source inline("[scrollbar-width:none]");
 @source inline("absolute");
 @source inline("active:bg-[var(--Active-Destructive-Button)]");

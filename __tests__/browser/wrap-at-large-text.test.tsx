@@ -74,6 +74,8 @@ const pageOverflows = () => html.scrollWidth > html.clientWidth
 
 const LONG = "組み合わせをすべて見る（置ける収納の候補を幅と高さの条件ごとに一覧で確認する）"
 const SHORT = "保存"
+/** 区切りの無い長い 1 語（識別子・ファイル名など）。overflow-wrap: break-word では最小幅が縮まず窓から出る */
+const UNBROKEN = "FJADERHARV_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_composition_assembly_manual.pdf"
 
 describe("Button wrap", () => {
   it("既定: 長い文言は 1 行のまま窓から出る（従来どおり）", async () => {
@@ -117,6 +119,41 @@ describe("Button wrap", () => {
   it("wrap + size=sm: 200% で長い文言が折り返して窓に収まる", async () => {
     await mount(<Button size="sm" wrap>{LONG}</Button>, { largeText: true })
     expect(rect(slot("button")).right).toBeLessThanOrEqual(hostRight() + 0.5)
+    expect(pageOverflows()).toBe(false)
+  })
+})
+
+describe("区切りの無い長い 1 語", () => {
+  it("Button wrap: 窓に収まる（wrap 無しは従来どおり窓から出る）", async () => {
+    await mount(<Button>{UNBROKEN}</Button>, { largeText: true })
+    expect(rect(slot("button")).right).toBeGreaterThan(hostRight())
+    cleanup()
+    await mount(<Button wrap>{UNBROKEN}</Button>, { largeText: true })
+    expect(rect(slot("button")).right).toBeLessThanOrEqual(hostRight() + 0.5)
+    expect(pageOverflows()).toBe(false)
+  })
+
+  it("Chip wrap（removable も）: 窓に収まる", async () => {
+    await mount(<Chip wrap size="sm">{UNBROKEN}</Chip>, { largeText: true })
+    expect(rect(slot("chip")).right).toBeLessThanOrEqual(hostRight() + 0.5)
+    cleanup()
+    await mount(<Chip wrap removable onRemove={() => undefined}>{UNBROKEN}</Chip>, { largeText: true })
+    expect(rect(slot("chip")).right).toBeLessThanOrEqual(hostRight() + 0.5)
+    expect(pageOverflows()).toBe(false)
+  })
+
+  it("CollapsibleChipField: 長い 1 語の選択肢名も窓に収まる", async () => {
+    await mount(
+      <CollapsibleChipField<"a">
+        label="並び替え"
+        options={["a"]}
+        selected=""
+        onSelect={() => undefined}
+        getLabel={() => UNBROKEN}
+      />,
+      { width: 390, largeText: true },
+    )
+    expect(rect(slot("chip")).right).toBeLessThanOrEqual(hostRight() + 0.5)
     expect(pageOverflows()).toBe(false)
   })
 })
