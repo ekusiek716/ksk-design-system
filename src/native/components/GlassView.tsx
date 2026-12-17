@@ -2,6 +2,7 @@ import React from "react"
 import { View, Platform, type ViewProps, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { useReduceTransparency } from "./use-reduce-transparency"
+import { formatRgba, parseHexColor } from "../glass-accent-fill"
 
 export type GlassIntensity = "subtle" | "regular" | "thick"
 export type GlassTint = "light" | "dark" | "system"
@@ -117,7 +118,7 @@ export function GlassView({
         style={[
           baseStyle,
           {
-            backgroundColor: resolveOpaqueGlassFill(resolvedTint, mode, theme.surface),
+            backgroundColor: resolveOpaqueGlassFill(resolvedTint, mode, theme.surface, { tintColor, backgroundFill }),
             borderColor: theme.border["low-emphasis"],
           },
           style,
@@ -193,16 +194,37 @@ export function GlassView({
 }
 
 /**
- * 透明度を下げる設定のときの面の色。ガラスの明暗（tint）と同じ明暗の不透明な面を選ぶ。
- * 明るいガラスの上の文字は暗く、暗いガラスの上の文字は明るいので、明暗をそろえれば読める。
+ * 透明度を下げる設定のときの面の色。
+ * - 呼び出し側が色付きのガラス（`tintColor` / `backgroundFill`。例: ブランド色のガラスの FAB）を
+ *   渡していれば、その色を不透明にして使う（上の白い文字・アイコンのコントラストを保つ）。
+ *   `tintColor` を優先する（native の Liquid Glass ではこちらが面の色を担う）。
+ * - 渡していなければ、ガラスの明暗（tint）と同じ明暗の不透明な面（明るいガラスの上の文字は暗く、
+ *   暗いガラスの上の文字は明るいので、明暗をそろえれば読める）。
  */
 export function resolveOpaqueGlassFill(
   tint: "light" | "dark",
   mode: string,
   surface: { primary: string; inverse: string },
+  supplied: { tintColor?: string; backgroundFill?: string } = {},
 ): string {
+  const accent = supplied.tintColor ?? supplied.backgroundFill
+  if (accent) return toOpaqueColor(accent)
   const modeTint = mode === "dark" ? "dark" : "light"
   return tint === modeTint ? surface.primary : surface.inverse
+}
+
+/** 色の透明度を外す（`rgba()` / `hsla()` の 4 つ目と、`#RGBA` / `#RRGGBBAA` の末尾）。解釈できなければそのまま */
+export function toOpaqueColor(color: string): string {
+  const fn = /^\s*(rgba?|hsla?)\(\s*([^,)]+),\s*([^,)]+),\s*([^,)]+)(?:,\s*[^)]+)?\)\s*$/i.exec(color)
+  if (fn) {
+    const kind = fn[1].toLowerCase().startsWith("rgb") ? "rgb" : "hsl"
+    return `${kind}(${fn[2].trim()}, ${fn[3].trim()}, ${fn[4].trim()})`
+  }
+  if (color.trim().startsWith("#")) {
+    const parsed = parseHexColor(color)
+    if (parsed && parsed.a < 1) return formatRgba({ ...parsed, a: 1 })
+  }
+  return color
 }
 
 const StyleAbsoluteFill = {

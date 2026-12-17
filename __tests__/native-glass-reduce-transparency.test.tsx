@@ -15,7 +15,7 @@ import { mount } from "./helpers"
 vi.mock("react-native", async () => await vi.importActual("react-native-web"))
 
 import { AccessibilityInfo, Text } from "react-native"
-import { GlassView, resolveOpaqueGlassFill } from "../src/native/components/GlassView"
+import { GlassView, resolveOpaqueGlassFill, toOpaqueColor } from "../src/native/components/GlassView"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import { themes } from "../src/tokens/native"
 
@@ -92,6 +92,27 @@ describe("native GlassView と「透明度を下げる」", () => {
       </GlassView>,
     )
     expect(surfaceOf("暗いガラス").style.backgroundColor).toBe(rgb(themes.default.light.surface.inverse))
+  })
+
+  it("色付きのガラス（ブランド色の FAB 等）は、渡された色を不透明にして使う（白い文字が白い面に乗らない）", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    await render(
+      <GlassView tintColor="#3B82F6" backgroundFill="rgba(59, 130, 246, 0.92)">
+        <Text>ブランド</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("ブランド").style.backgroundColor).toBe("rgb(59, 130, 246)")
+    const surface = { primary: "P", inverse: "I" }
+    expect(resolveOpaqueGlassFill("light", "light", surface, { backgroundFill: "rgba(1, 2, 3, 0.5)" })).toBe("rgb(1, 2, 3)")
+    expect(resolveOpaqueGlassFill("light", "light", surface, { tintColor: "#112233", backgroundFill: "rgba(1, 2, 3, 0.5)" })).toBe("#112233")
+  })
+
+  it("toOpaqueColor: rgba / hsla / #RRGGBBAA の透明度を外し、解釈できない色はそのまま", () => {
+    expect(toOpaqueColor("rgba(10, 20, 30, 0.4)")).toBe("rgb(10, 20, 30)")
+    expect(toOpaqueColor("hsla(200, 50%, 40%, 0.3)")).toBe("hsl(200, 50%, 40%)")
+    expect(toOpaqueColor("#11223380")).toBe("rgba(17, 34, 51, 1)")
+    expect(toOpaqueColor("#112233")).toBe("#112233")
+    expect(toOpaqueColor("red")).toBe("red")
   })
 
   it("面の選び方: ガラスの明暗と同じ明暗の面", () => {

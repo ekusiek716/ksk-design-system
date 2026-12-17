@@ -401,3 +401,35 @@ describe("native Sheet（snap）: 視差効果を減らす設定", () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("native Sheet（snap）: 動いている途中で視差効果を減らす設定が有効になる", () => {
+  let changed: ((enabled: boolean) => void) | undefined
+  beforeEach(() => {
+    changed = undefined
+    const add = AccessibilityInfo.addEventListener.bind(AccessibilityInfo)
+    vi.spyOn(AccessibilityInfo, "addEventListener").mockImplementation(((name: string, handler: (enabled: boolean) => void) => {
+      if (name === "reduceMotionChanged") changed = handler
+      return add(name as never, handler as never) ?? { remove: () => {} }
+    }) as never)
+  })
+
+  it("入場の途中なら、ばねを止めて初期の段に置く（滑り続けない）", async () => {
+    await open()
+    advance(60)
+    expect(y()).toBeGreaterThan(HALF_TY + 5)
+    act(() => changed?.(true))
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+    advance(100)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+  })
+
+  it("段を移る途中なら、ばねを止めて行き先の段に置く", async () => {
+    await open()
+    advance(1000)
+    drag(handle(), [[0, 0], [8, -10], [16, -20], [24, -30], [32, -40]], 33)
+    advance(40)
+    expect(y()).toBeGreaterThan(FULL_TY + 5)
+    act(() => changed?.(true))
+    expect(y()).toBeCloseTo(FULL_TY, 1)
+  })
+})

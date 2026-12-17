@@ -11,7 +11,7 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { advance, fixTime, mount, type Mounted } from "./helpers"
 
 vi.hoisted(() => {
@@ -56,6 +56,10 @@ beforeEach(() => {
   })
   fixTime()
   view = mount()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 const sheet = (open: boolean) => (
@@ -109,5 +113,20 @@ describe("native Sheet（plain）の入場", () => {
     advance(scales.motion.duration.crossfade + 100)
     expect(opacity()).toBe(1)
     expect(y()).toBe(0)
+  })
+
+  it("入場の途中で視差効果を減らす設定が有効になったら、ばねを止めて最終位置に置く", async () => {
+    let changed: ((enabled: boolean) => void) | undefined
+    const add = AccessibilityInfo.addEventListener.bind(AccessibilityInfo)
+    vi.spyOn(AccessibilityInfo, "addEventListener").mockImplementation(((name: string, handler: (enabled: boolean) => void) => {
+      if (name === "reduceMotionChanged") changed = handler
+      return add(name as never, handler as never) ?? { remove: () => {} }
+    }) as never)
+    await open()
+    advance(60)
+    expect(y()).toBeGreaterThan(0)
+    act(() => changed?.(true))
+    expect(y()).toBe(0)
+    expect(opacity()).toBe(1)
   })
 })

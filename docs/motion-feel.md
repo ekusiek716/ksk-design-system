@@ -82,6 +82,8 @@ Dialog・Popover・CoachMarkOverlay・ImageGallery は Modal の `animationType=
 
 iOS の「透明度を下げる」が有効なときは、native の `GlassView` がぼかし・半透明・上辺の光をやめ、
 ガラスの明暗（tint）と同じ明暗の不透明な面（`surface.primary` / `surface.inverse`）で描く。
+色付きのガラス（`tintColor` / `backgroundFill` を渡したもの。ブランド色のガラスの FAB 等）は、その色を不透明にして使う
+（上の白い文字・アイコンを白い面に乗せない）。
 Web の `glass.css` の `prefers-reduced-transparency` と同じ考え方。設定の購読は
 `src/native/components/use-reduce-transparency.ts`（全体で 1 つ）。Android・react-native-web には同じ設定が無いので従来どおり。
 
@@ -175,6 +177,8 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
 - **触覚**: 掴んだ時点の段と別の段へ行くことが決まった瞬間に `useHaptic()("selection")`。閉じるときは鳴らさない。
 - **動きを減らす設定**: 入場は位置を動かさず Crossfade（150ms）で不透明度を上げる（背景の暗さも一緒に）。
   離した後は段へ置くだけ、弾いて閉じるとその場で閉じる（ほかの閉じ方と同じく Modal が消える）。指に 1:1 はそのまま。
+  入場・段の移動の途中で設定が有効になった（初回の取得が onShow より遅れた・開いている間に変えた）ときは、
+  動いているばねを止めて行き先に置く（snapPoints の無い Sheet も同じ）。
 - **#588 との関係**: snapPoints の無いシートは、入場（ばね／フェード）が終わったら animated 値に頼らず
   固定値（translate 0・不透明度 1）で描く（#588 の対策をそのまま残し、フェードにも同じ扱いを足した）。
   snapPoints のシートは以前から animated の transform で動いている（段の移動に必要）。視差効果を減らす設定の

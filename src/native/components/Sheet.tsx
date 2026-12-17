@@ -190,6 +190,13 @@ function PlainSheet({
     setRevealed(true)
   }, [anim])
 
+  // 入場の途中で視差効果を減らす設定が有効になった（初回の取得が onShow より遅れた・開いている間に変えた）:
+  // 動いているばねを止めて最終状態に置く（設定が確定したのに滑り続けない）
+  const revealedRef = useLatestRef(revealed)
+  useEffect(() => {
+    if (reduceMotion && openRef.current && !revealedRef.current) revealOpened()
+  }, [reduceMotion, revealOpened, revealedRef])
+
   // onShow より先に走らせるため layout effect（#753。理由は createRevealLifecycle の注記）
   useLayoutEffect(() => {
     openRef.current = open
@@ -639,6 +646,18 @@ function SnapBottomSheet({
     },
     [animateTo, translateY, setTranslateY, reduceMotionRef, springsRef],
   )
+
+  // 動いている途中（入場・段の移動）で視差効果を減らす設定が有効になった（初回の取得が onShow より
+  // 遅れた・開いている間に変えた）: ばねを止めて行き先の段に置く。掴んでいる間・閉じる途中はそのまま。
+  // 入場を止めた場合は、入場の保険（revealAtFinalState）が初期 snap に置いて表示を確定する。
+  useEffect(() => {
+    if (!reduceMotion) return
+    if (phaseRef.current !== "moving" || dragRef.current) return
+    animTokenRef.current += 1
+    translateY.stopAnimation()
+    phaseRef.current = "idle"
+    setTranslateY(snapToTranslateY(activeRef.current, configRef.current))
+  }, [reduceMotion, translateY, setTranslateY])
 
   // 入口アニメーションが走れなかった時の復旧先（初期 snap 位置で即表示）。
   // ref 経由にして「open の遷移以外で再実行されない」効果を保つ。
