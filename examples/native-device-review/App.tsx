@@ -18,6 +18,7 @@ const LONG_WORD = 'ThisIsAVeryLongUnbrokenLabelWithoutAnySpacesToCheckWrapping'
 /** 明るい黄色と濃い色の縦縞を敷いた背景。ガラスが透けているか（縞がガラス越しに見えるか）を見分けるための土台 */
 function GlassBackdrop({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme()
+  // 縞の色は透け具合を見分けるための固定値（テーマ色に合わせない）
   const stripes = ['#FDE68A', '#E11D48', '#FDE68A', '#0EA5E9', '#FDE68A', '#111827', '#FDE68A', '#16A34A']
   return <View style={{ borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: theme.border['low-emphasis'] }}>
     <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row' }}>

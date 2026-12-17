@@ -16,7 +16,7 @@ Expo Goを使用する場合は `npm start`。このアプリと同じSDKをサ�
 
 iOS SimulatorでMetroがIPv6 localhostだけに待ち受け、`127.0.0.1`のbundle取得が失敗する場合は、`REACT_NATIVE_PACKAGER_HOSTNAME=127.0.0.1 npm run start -- --host lan`で起動し、Expo Goのホームから開き直してください。この指定は同じMacのSimulator用で、別端末からは接続できません。
 
-指の操作ができない simulator では、URL で見たい欄へ飛べます（スキームは `ksk-native-review`）。
+指の操作ができない simulator では、URL で見たい欄へ飛べます（スキームは `ksk-native-review`）。`npm run ios` で作る専用ビルド（bundle ID `dev.ksk.designsystem.review`）だけが対象で、Expo Go では届きません。飛び先は見出しと説明文の下（枠・背景そのもの）です。文字を最大にすると説明文だけで画面が埋まるため、あえて枠の位置に合わせています。
 
 ```sh
 xcrun simctl openurl <UDID> "ksk-native-review://review?scrollTo=chip"   # chip / glass / top
