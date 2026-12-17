@@ -16,6 +16,21 @@ Expo Goを使用する場合は `npm start`。このアプリと同じSDKをサ�
 
 iOS SimulatorでMetroがIPv6 localhostだけに待ち受け、`127.0.0.1`のbundle取得が失敗する場合は、`REACT_NATIVE_PACKAGER_HOSTNAME=127.0.0.1 npm run start -- --host lan`で起動し、Expo Goのホームから開き直してください。この指定は同じMacのSimulator用で、別端末からは接続できません。
 
+指の操作ができない simulator では、URL で見たい欄へ飛べます（スキームは `ksk-native-review`）。
+
+```sh
+xcrun simctl openurl <UDID> "ksk-native-review://review?scrollTo=chip"   # chip / glass / top
+xcrun simctl openurl <UDID> "ksk-native-review://review?open=sheet"      # シートを開く
+xcrun simctl openurl <UDID> "ksk-native-review://review?mode=dark"       # アプリ内の表示（light / dark）
+```
+
+URL を初めて開くとき iOS が「開きますか?」と確認します（タップが必要）。確認なしで渡すときは起動引数を使います（iOS のみ）。
+
+```sh
+xcrun simctl terminate <UDID> dev.ksk.designsystem.review
+xcrun simctl launch <UDID> dev.ksk.designsystem.review -scrollTo glass -open sheet -mode dark
+```
+
 `npm run export:ios` / `npm run export:android` はJSをbundleするだけです。実OSの合格判定には使いません。
 
 ## 確認項目
@@ -24,6 +39,7 @@ iOS SimulatorでMetroがIPv6 localhostだけに待ち受け、`127.0.0.1`のbund
 2. シートを開き、最初と最後の項目に日本語入力。ソフトキーボードを表示したまま対象欄と保存ボタンへ到達できるか確認。iOS SimulatorではI/Oメニューの「Toggle Software Keyboard」で表示できます。
 3. シートを0.5と0.9の高さへドラッグ。本文スクロールと競合しないこと、閉じて再表示を5回繰り返して見えないModalが操作を塞がないことを確認。
 4. OSのアクセシビリティ設定で文字を最大に拡大。ラベル・説明・ボタンが欠けず、操作へ到達できることを確認。アプリ内の文字倍率表示で設定反映を確認。
+   - 「Chip の折り返し（wrap）」の欄: `wrap` ありの Chip（長い日本語・区切りの無い長い 1 語・× 付き）が点線の枠の中で折り返し、高さが伸びて、× も同じ高さになること。`wrap` なしは今までどおり 1 行で、枠からはみ出してよい（従来の挙動）。
 5. ライト/ダーク両方で文字・入力境界・押せる面を確認。
 6. VoiceOver / TalkBackを有効にし、項目名、Modal内の移動、閉じる操作を確認。
 7. シートの掴み直し・投げ・端の粘り（`sheet-gesture`）。
@@ -35,6 +51,7 @@ iOS SimulatorでMetroがIPv6 localhostだけに待ち受け、`127.0.0.1`のbund
 8. 動きを減らす・透明度を下げる（`motion-transparency-settings`）。
    - iOS「設定 > アクセシビリティ > 動作 > 視差効果を減らす」/ Android「ユーザー補助 > アニメーションを削除」をオンにして、シート（snapPoints あり・なし）を開く → 下から滑らずにその場でフェードして出る。弾いて段を変える → ばねで動かずに置かれる。下へ弾いて閉じる → その場で閉じる。指で引いている間は従来どおり付いてくる。
    - iOS「設定 > アクセシビリティ > 画面表示とテキストサイズ > 透明度を下げる」をオンにして、ガラスの面（タブバー・ガラスのボタン等）が不透明になり、ライト／ダークの両方で文字が読めること。
+   - 「ガラスの面」の欄: オフでは黄色と色の縦縞が GlassView とガラスのボタンの後ろに透けて見え、オンでは透けずに不透明な面になること。
 
 ## 記録
 
