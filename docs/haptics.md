@@ -28,7 +28,7 @@ DS の部品が「決まった」瞬間に軽い触覚を出すための口。We
 | `Toast`（Web・native） | 払って消した | `light` |
 | `Button`（Web）の `haptic` | 押した | 渡した種類 |
 | `Sheet`（native・snapPoints あり） | 指を離して、掴んだ時の段と別の段へ行くことが決まった（閉じるときは鳴らさない） | `selection` |
-| `Sheet`（Web） | 未対応（Web は `navigator.vibrate` が iPhone で動かないため、必要になったら同じ口から足す） | — |
+| `Sheet`（Web・snapPoints あり） | 未対応（段への吸着の `selection` は別の PR #978 で追加中） | — |
 
 ## 接続例
 
