@@ -35,11 +35,13 @@ CLI公開後は `npx ksk-ds register-consumer-request` に同じ引数を渡す�
 
 公開commitは、npmの公開metadataの `gitHead` で決めます。2.23.0以降は `publish.yml` がtarballを公開する（issue #801）ためnpmが `gitHead` を記録しません。その場合は、公開時に `publish.yml` が作るタグ `v<version>` のcommitを使い、npmのprovenance（SLSA）のcommit・パッケージ名・tarballのdigest・公開元repoとworkflowが一致することも確かめます。タグは書き込み権限で付け替えられるため、タグだけでは信頼しません。タグかprovenanceが無い、または両者が食い違うときは通知せずに失敗します。provenanceはregistryが返す内容の照合で、Sigstore署名の検証まではしません。台帳の読み取りと修正PRの包含の確認は、このcommitに対して行います。
 
-通知runtimeの引数契約は `--repo owner/repo --version VERSION --bump-pr URL [--apply]` です。通知は一括bumpの処理に任せ、単独の実通知は運用手順にしません。登録CLIは公開済みコメントを投稿しません。appは依存更新・暫定回避策撤去・動作確認を終えてから追従issueを閉じます。
+bump PRは、標準ではブランチ `chore/bump-ds-<version>`（`update-consumers.sh` が作る）です。DS以外の変更も含めて手作業で作ったPRはブランチ名が違うため、**マージ済み**（state が closed かつ merged）に限り、ブランチ名を問わず通します。ブランチ名は目印にすぎず、安全の担保は次の照合です: PRが依頼元と同じrepoで、baseが `main`、headも同じrepo。マージcommit（`merge_commit_sha`＝実際にmainに入った内容）の `package.json` が指定versionを指し、lockfileのversionとintegrityがnpmの公開metadataと一致すること。通知とbump PR補足の「アプリ取り込みPR」の行に、手作業のPRであることとブランチ名を書きます。未マージ（OPEN・未マージでclosed）のPRは、これまでどおり標準のブランチ名でないと通しません。標準のブランチ名のPRは、これまでどおりPRのheadを読みます。照合するのはそのPRが変更した `package.json` とlockfileだけで、変更していないファイルは見ません。
+
+通知runtimeの引数契約は `--repo owner/repo --version VERSION --bump-pr URL [--apply]` です。通知は一括bumpの処理に任せ、単独の実通知は運用手順にしません。ただし**手作業のbump PR（マージ済み）の通知だけは例外**です。`update-consumers.sh` は標準のブランチ名のPRしか探さないため、手作業PRがマージ済みだと一括bumpは通知を呼びません。その場合に限り、runtimeを単独で実行してよいです（`--bump-pr` に手作業PRのURLを渡す）。必ず先に `--apply` なしで通知する内容を確かめ、一括bumpや他の実行と並列にせず直列で実行します。登録CLIは公開済みコメントを投稿しません。appは依存更新・暫定回避策撤去・動作確認を終えてから追従issueを閉じます。
 
 通知にはrepo owner本人（`ekusiek716`）のPATによるgh認証を使用します。対象repoのissue書き込み権限が必要で、別ユーザーやGitHub Appのinstallation tokenは通知主体に使いません。
 
-通知に失敗した場合は作成済みbump PRを保持し、原因を解消して同じversion・対象repoの一括bumpを再実行します。既存PRを再利用して、未完了の通知・ラベル処理を修復します。runtime単独での実通知や、一括bumpとruntimeを並列実行する運用は禁止です。重複投稿を避けるため、同じ対象への一括bumpも直列で実行します。
+通知に失敗した場合は作成済みbump PRを保持し、原因を解消して同じversion・対象repoの一括bumpを再実行します。既存PRを再利用して、未完了の通知・ラベル処理を修復します。runtime単独での実通知は、手作業のbump PR（上記の例外）以外では行いません。一括bumpとruntimeを並列実行する運用は禁止です。重複投稿を避けるため、同じ対象への一括bumpも直列で実行します。
 
 ## 旧pollingからの移行
 

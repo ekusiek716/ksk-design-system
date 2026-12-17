@@ -45,12 +45,23 @@ export function parseBumpPr(value, repo) {
   return Number(match[2]);
 }
 
+/** The standard bump PR (scripts/update-consumers.sh) uses the branch chore/bump-ds-<version>.
+ * A hand-made bump PR (e.g. one that also carries app-side changes) may use another branch,
+ * but only once it is MERGED: the branch name is a hint, the real guarantee is the
+ * package.json / lockfile check in run(). An open PR must still use the standard branch.
+ * Returns the PR plus `manualBranch` (null for a standard branch).
+ */
 export function validateBumpPr(pr, repo, version) {
+  const standard = `chore/bump-ds-${version}`;
   if (pr?.base?.repo?.full_name?.toLowerCase() !== repo.toLowerCase()
     || pr?.head?.repo?.full_name?.toLowerCase() !== repo.toLowerCase()
-    || pr.base.ref !== 'main' || pr.head.ref !== `chore/bump-ds-${version}`
+    || pr.base.ref !== 'main' || typeof pr.head.ref !== 'string'
     || !(pr.state === 'open' || pr.merged === true)) fail('bump PRのrepo・branch・baseまたは状態が不正です');
-  return pr;
+  if (pr.head.ref === standard) return { pr, manualBranch: null };
+  if (pr.merged !== true || pr.state !== 'closed') fail('bump PRのrepo・branch・baseまたは状態が不正です');
+  // Printed into the notice: keep it to plain branch-name characters.
+  if (!/^[A-Za-z0-9._/-]{1,100}$/.test(pr.head.ref)) fail('bump PRのブランチ名が不正です');
+  return { pr, manualBranch: pr.head.ref };
 }
 
 export function parseConsumerIssue(value) {
@@ -129,11 +140,12 @@ export function provenanceCommit(data, release) {
 const publishedLine = (release) => (release.gitHead ? `- 公開gitHead: ${release.gitHead}`
   : `- 公開commit: ${release.commit}（npm metadataにgitHeadが無いため、タグv${release.version}とnpm provenanceで照合）`);
 export const noticeMarker = (dsIssue, consumerIssue) => `<!-- ksk-ds-release-notice:${dsIssue}:${consumerIssue} -->`;
-export function noticeBody(entry, number, release, commit, bumpPr) {
+const bumpPrLine = (bumpPr, manualBranch) => `- アプリ取り込みPR: ${bumpPr}${manualBranch ? `（手作業のPR（ブランチ: \`${manualBranch}\`）。package・lockの版とintegrityをマージcommitで照合）` : ''}`;
+export function noticeBody(entry, number, release, commit, bumpPr, manualBranch = null) {
   return `${noticeMarker(entry.dsIssue, number)}\nDS側の修正がv${release.version}で公開済み。アプリ取り込み・動作確認待ちです。\n\n`
     + `- DS依頼: https://github.com/${DS_REPO}/issues/${entry.dsIssue}\n`
     + `- 修正PR: https://github.com/${DS_REPO}/pull/${entry.fixPr}\n`
-    + `- アプリ取り込みPR: ${bumpPr}\n`
+    + `${bumpPrLine(bumpPr, manualBranch)}\n`
     + `- npm: [ksk-design-system@${release.version}](https://www.npmjs.com/package/ksk-design-system/v/${release.version})\n`
     + `- 修正commit: ${commit}\n${publishedLine(release)}\n- dist.integrity: ${release.integrity}\n\n`
     + 'アプリへの取り込みと動作確認が終わったら、この依頼issueで結果を確認してください。';
@@ -231,17 +243,20 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
       for (const { entry } of applicable) results.push({ dsIssue: entry.dsIssue, consumerIssue: parseConsumerIssue(entry.consumerIssue).number, status: 'unfixed' });
       return { exitCode: errors.length ? 1 : 0, results, errors };
     }
-    const bump = validateBumpPr((await request(`${own}/pulls/${bumpNumber}`)).data, repo, version);
+    const { pr: bump, manualBranch } = validateBumpPr((await request(`${own}/pulls/${bumpNumber}`)).data, repo, version);
     if (typeof bump.head.sha !== 'string' || !SHA.test(bump.head.sha)) fail('bump PRのHEAD SHAが不正です');
+    // Standard branch: the immutable PR HEAD. Hand-made (merged) PR: the merge commit, i.e. what actually landed on main.
+    if (manualBranch !== null && (typeof bump.merge_commit_sha !== 'string' || !SHA.test(bump.merge_commit_sha))) fail('bump PRのマージcommit SHAが不正です');
+    const bumpRef = manualBranch === null ? bump.head.sha : bump.merge_commit_sha;
     const files = await pages(`${own}/pulls/${bumpNumber}/files`);
     let packageMatches = 0;
     let lockMatches = 0;
-    // Read immutable PR HEAD, never latest main or the mutable branch name.
+    // Read an immutable commit (PR HEAD, or the merge commit of a hand-made PR), never latest main or the branch name.
     for (const file of files) {
       if (file.status === 'removed' || typeof file.filename !== 'string'
         || !/(^|\/)(package|package-lock)\.json$/.test(file.filename)) continue;
       const encodedPath = file.filename.split('/').map(encodeURIComponent).join('/');
-      const contents = (await request(`${own}/contents/${encodedPath}?ref=${bump.head.sha}`)).data;
+      const contents = (await request(`${own}/contents/${encodedPath}?ref=${bumpRef}`)).data;
       let pkg;
       try {
         if (contents?.encoding !== 'base64' || typeof contents.content !== 'string') fail('invalid contents');
@@ -297,9 +312,9 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
         const needsSupplement = exists && !seen.has(marker) && !trusted.some((comment) => comment.body.includes(supplementMarker)
           || (comment.body.includes(marker) && comment.body.includes(`https://github.com/${repo}/pull/`)));
         if (!apply) { results.push({ ...result, status: needsSupplement ? 'would-supplement-bump-pr' : exists ? 'would-repair-labels' : 'would-notify' }); continue; }
-        if (!exists) await request(`${issuePath}/comments`, { method: 'POST', body: { body: noticeBody(entry, target.number, release, pr.merge_commit_sha, bumpPr) } });
+        if (!exists) await request(`${issuePath}/comments`, { method: 'POST', body: { body: noticeBody(entry, target.number, release, pr.merge_commit_sha, bumpPr, manualBranch) } });
         if (needsSupplement) await request(`${issuePath}/comments`, { method: 'POST', body: {
-          body: `${supplementMarker}\nDS依頼 https://github.com/${DS_REPO}/issues/${entry.dsIssue} の取り込みPRを補足します。\n\n- アプリ取り込みPR: ${bumpPr}\n- ksk-design-system@${version}\n\nアプリ取り込み・動作確認待ちです。`,
+          body: `${supplementMarker}\nDS依頼 https://github.com/${DS_REPO}/issues/${entry.dsIssue} の取り込みPRを補足します。\n\n${bumpPrLine(bumpPr, manualBranch)}\n- ksk-design-system@${version}\n\nアプリ取り込み・動作確認待ちです。`,
         } });
         seen.add(marker);
         if (!labelReady) {
