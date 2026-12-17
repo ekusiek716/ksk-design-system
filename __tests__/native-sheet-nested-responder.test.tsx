@@ -929,6 +929,18 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
   })
 
+  it("速く動かしてから止めて（60ms）離すと、弾きにしない（離す時点の位置の取り戻しが速さに入らない）", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    // onScroll は 16ms ごと（scrollEventThrottle）
+    for (const finger of [20, 40, 60, 80]) nativeScroll(-bounceFor(finger), 16)
+    endNativeDrag(-bounceFor(80), 60)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].velocity).toBe(0)
+    expect(releases[0].releasedTY).toBeCloseTo(80, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+  })
+
   it("下の段（0.5）でも、一番上から下へ引くとシートが動く", async () => {
     await openAt(0.5)
     touchContentThenNativeDrag(600)

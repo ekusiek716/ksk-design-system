@@ -1281,10 +1281,18 @@ function SnapBottomSheet({
           receivedTracker.reset()
         }
         // ならしの遅れを離す時点で取り戻す（止めてから離したとき、最後の推定は ScrollView の測り方によらず
-        // 落ち着き先と同じ。動かしたまま離したときは数 pt の差）
+        // 落ち着き先と同じ。動かしたまま離したときは数 pt の差）。位置だけを直し、速さの記録には入れない
+        // （move として足すと、止めてから離したのに新しい点ができて弾きと判定される）
         if (p.lastFinger !== p.lastEstimate) {
           p.lastFinger = p.lastEstimate
-          handlers.onPanResponderMove?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
+          const drag = dragRef.current
+          if (drag) {
+            drag.lastDy = p.lastFinger
+            if (Math.abs(p.lastFinger - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
+            if (drag.start !== null) {
+              setTranslateY(resolveDragTranslateY(drag.start, p.lastFinger - drag.grantDy, configRef.current))
+            }
+          }
         }
         handlers.onPanResponderRelease?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
         if (offsetY >= -SCROLL_TOP_EPSILON) setBounceGate(false)
