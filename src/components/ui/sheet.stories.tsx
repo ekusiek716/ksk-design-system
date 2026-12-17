@@ -1028,6 +1028,20 @@ async function mouseDragFrom(el: HTMLElement, dx: number, dy: number) {
 }
 
 /**
+ * 開いた直後のシートは、下（横）から入ってくる途中（ばね）。位置を比べる前に、止まるまで
+ * （transform が 3 フレーム続けて変わらなくなるまで）待つ。
+ */
+async function waitForSheetAtRest(sheet: HTMLElement) {
+  let last = sheet.style.transform
+  let still = 0
+  for (let i = 0; i < 180 && still < 3; i++) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    still = sheet.style.transform === last ? still + 1 : 0
+    last = sheet.style.transform
+  }
+}
+
+/**
  * swipeToClose のボトムシートで、textarea や本文の文字の上からマウスで真下へ
  * ドラッグしてもシートは動かず閉じない。ドラッグハンドルからは従来どおり
  * 閉じられる（#787）。
@@ -1056,6 +1070,7 @@ export const SwipeToCloseKeepsTextareaDrag: Story = {
 
     await userEvent.click(canvas.getByTestId("open"))
     const sheet = await body.findByRole("dialog")
+    await waitForSheetAtRest(sheet)
 
     const rest = sheet.style.transform
     await mouseDragFrom(within(sheet).getByTestId("memo"), 0, 250)
@@ -1105,6 +1120,7 @@ export const SwipeToCloseKeepsSliderDrag: Story = {
 
     await userEvent.click(canvas.getByTestId("open"))
     const sheet = await body.findByRole("dialog")
+    await waitForSheetAtRest(sheet)
 
     const rest = sheet.style.transform
     await mouseDragFrom(within(sheet).getByRole("slider"), 300, 0)

@@ -5,7 +5,7 @@
 Web は `ksk-design-system`、native は `ksk-design-system/native/ui` から同じ関数を使う。
 値の正本は `src/styles/motion.css` の `--Motion-Spring-*` / `--Motion-Duration-Crossfade`。
 
-> 出典: 考え方は公開スキル「apple-design」「gestures」（emilkowalski/skills、MIT。Apple の WWDC 2018「Designing Fluid Interfaces」の要約）を参考にした。コードは写していない。
+> 出典: 考え方は公開スキル「apple-design」「gestures」「interrupt-ui」（emilkowalski/skills、MIT。Apple の WWDC 2018「Designing Fluid Interfaces」の要約と、途中で止める確かめ方）を参考にした。コードは写していない。
 
 ## 5 つの原則
 
@@ -81,7 +81,7 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 
 | 部品 | 掴む（1:1） | 投げる（速度→ばね） | 着地の予測 | 途中で掴み直す | 端で粘る | 動きを減らす設定 |
 |---|---|---|---|---|---|---|
-| Web `Sheet`（`swipeToClose`・`snapPoints`） | ○ | △ 速度は閉じる判定だけ（`computeFlickVelocity`） | × 位置が一番近い段 | × 戻る途中で掴むと目標の位置から再開して跳ぶ | × 端で止まる | △ 一括制御でフェードまで消える |
+| Web `Sheet`（`swipeToClose`・`snapPoints`・下シート） | ○ | ○ 弾いて閉じると、その速度のままばねで消える | ○ snap は勢いのまま止まる位置で段を選ぶ（減速 fast） | ○ 開く途中・戻る途中・段を移る途中に掴める（閉じる途中は掴めない） | ○ snap の一番上の段より上（閉じられないときは一番下の段より下）。swipeToClose の下シート・ドロワーは開いた位置で止める | ○ 出入りはフェード、着地は置くだけ |
 | Web `SwipeRow` | ○ | ○ 離した速度を初速に momentum のばね | ○ `pickSnapPoint`（fast） | ○ 動いている途中・開いた行を掴んでも跳ばない | ○ 両端で粘る（開く側はアクションの帯が伸びる） | ○ 離した後はばねを使わず行き先へ置く |
 | Web `Toast` | ○ 下（入ってきた向き）へ払う | ○ 戻りは初速つきのばね、消えるときは払った速度のまま下へ | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 戻る途中で掴める | ○ 上へは粘る | ○ 入場・退場を Crossfade のフェードに置き換える |
 | Web `ImageGallery` のスワイプ | × 離した時の差分 40px だけで判定 | × | × | — | × | — |
@@ -91,7 +91,7 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 | native `Toast` | ○ 上（入ってきた向き）へ払う | ○ 戻り・退場とも初速つきのばね | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 入場・戻る途中で掴める | ○ 下へは粘る | ○ 位置の動きを止め、Crossfade のフェードで出し入れ |
 | native `Slider` | ○ | — | — | — | — | — |
 
-土台の回で入ったのは関数とトークンだけ。SwipeRow・Toast（Web・native）は 0700 の回で埋めた。
+土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は #972（下の節）、SwipeRow・Toast（Web・native）は #975 で埋めた。
 並び: Web のシート → SwipeRow・Toast・触覚 → native のシート。
 
 Web の SwipeRow・Toast は `src/lib/use-spring-driver.ts`（requestAnimationFrame で 1 本のばねを動かし、
@@ -102,6 +102,43 @@ transform を要素へ直接書く）で動かす。消えた Toast を退場が
 動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した）。
 DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` / `configureHaptics` で関数を渡す。
 使い方と expo-haptics・Capacitor Haptics の接続例は [haptics.md](./haptics.md)。
+
+## Web の Sheet の動き（2026-12-17）
+
+`src/lib/sheet-motion.ts` の `createSheetMotion`（駆動部）と `useSheetMotion`（React とのつなぎ）が、
+下シート（`bottom` / `bottom-glass` / `float` / `float-glass`）・snap・swipeToClose の下シートとドロワーの
+出入り・ドラッグ後の着地・段の移動を 1 本のばねで動かす。上シート・swipeToClose でないドロワーは
+従来どおり CSS の keyframe。
+
+- **表示は自前で管理する（Radix の Presence に任せない）**。Radix は閉じるとき CSS の keyframe の
+  終わり（animationend）しか待たない。keyframe は 1 本の決まった曲線で、指の速度を初速にできず、
+  動いている途中の位置から始められない（途中で掴むと computed の行列を読み、inline の transform より
+  強い animation を外す細工が要る。横ドロワーは実際に「離すと 0 へ跳ね戻ってから keyframe で消える」
+  不具合を持っていた）。そこで Portal に `forceMount` を渡し、閉じたあとも「出ていく動きが終わるまで」
+  Content を描き、終わったら外す。位置と速度を 1 か所で持つので、開く途中で閉じる・閉じる途中で
+  開き直す・掴む・投げるが、どれも今の位置と速度から続く。
+- **指が動いても React は描き直さない**。transform・背景の暗さ・（snap の）中のスクロール領域の高さは
+  要素に直接書く。snap の途中の比率は consumer の `setActiveSnapPoint` にだけ従来どおり知らせ、
+  Sheet 自身の段（`data-snap-active`）は離したときに決まる。
+- **親が受け入れなかったら戻す**: 制御版で親が閉じない・段を変えないときは、離した次のフレームで親の値の
+  位置へばねで戻る（swipeToClose は先に開いた位置へ戻し始め、親が閉じたら出ていく向きへ切り替える）。
+- **動いている途中を掴んだ回**は、開く向きへ押しても指に付いてくる（下シートはハンドルか、指の下に
+  スクロールする領域が無いときだけ）。止まっているシートは従来どおり閉じる向きのドラッグだけを受ける。
+- **閉じる判定**: swipeToClose は従来どおり「高さ（幅）の 30% を超えた」か「0.5px/ms を超える速さで弾いた」。
+  ただし開く向きへ 0.5px/ms を超えて弾いて離したら閉じない。
+  速度は `createVelocityTracker`（止めてから離したら 0）。snap は「勢いのまま止まる位置」が一番下の段の
+  半分より下なら閉じる。
+- **ばねの使い分け**: 開く・戻る・段を外から変える・閉じるは standard。snap を投げて段へ着地するときだけ
+  momentum（指を止めてから離したときは standard）。閉じるときは閉じた位置の 1 割先を目標にして、
+  画面の外へ出た所で終える（ばねの漸近する尾を待たない）。rAF が止まる環境でも 1.2 秒で閉じきる。
+- **開いた位置より先**: 下端・横の端に貼り付いた面（swipeToClose の下シート・ドロワー・下シート）は、
+  開いた位置より開く向きへは行かない（隙間が見えるため。ばねが行き過ぎてもそこで止める）。
+  snap は下に同じ地の「裾」を伸ばしてあるので、一番上の段より上へ引ける（端の抵抗は 120px で頭打ち）。
+- **レイアウトの無い環境**（jsdom・`display:none` の中）では動かさずに置き、閉じたら同じ描画のうちに外す
+  （テストは従来どおり閉じた直後に Content が無い）。
+- **確認**: `__tests__/browser/sheet-interruptible.test.tsx`（実ブラウザで掴み直し・投げ・端の抵抗・
+  背景の暗さ・描き直し無し・動きを減らす設定）、`__tests__/sheet-motion.test.ts`（駆動部）、
+  `__tests__/sheet-snap-momentum.test.tsx`（段の選び方）。
 
 ## 確認のしかた（実装する回で）
 

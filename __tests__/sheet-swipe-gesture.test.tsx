@@ -148,6 +148,12 @@ describe("decideSwipeDismiss — リリース時の閉じ判定（距離 OR 速�
   it("閾値ちょうど（0.5px/ms）は閉じない（超過のみ）", () => {
     expect(decideSwipeDismiss(60, H, 0.5)).toBe(false)
   })
+
+  it("距離が 30% 超でも、開く向き（上）へ速く弾いて離したら閉じない（開く途中で掴んで押し上げた）", () => {
+    expect(decideSwipeDismiss(200, H, -0.8)).toBe(false)
+    // 上向きでもゆっくり（0.5px/ms 以下）なら、従来どおり距離で閉じる
+    expect(decideSwipeDismiss(200, H, -0.3)).toBe(true)
+  })
 })
 
 describe("projectCloseAxisDelta — side ドロワーの close 軸射影", () => {

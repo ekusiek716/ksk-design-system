@@ -500,6 +500,8 @@
         "swipeToClose は side=bottom / bottom-glass（下スワイプ）と side=left / right（side 方向へのスワイプ）で有効",
         "swipeToClose は子要素の操作を奪わない(#787): input / textarea / select / contenteditable / role=slider / data-no-swipe の中から始めたドラッグ（タッチも同じ。入力欄からのタッチのスワイプでも閉じない）、マウスで選択できる文字（user-select:none でない・ボタンやリンクでない要素の文字）の上から始めたドラッグとそのジェスチャでシート内の文字を選び始めたドラッグ、閉じる方向へまだスクロールできる横スクロール領域（ドロワー）の中のドラッグでは閉じない。他の領域は data-no-swipe で除外でき、マウスで掴ませたい文字の領域は select-none にする。ドラッグハンドル(data-sheet-drag-handle)は常に掴める",
         "swipeToClose mode は max-h-[90dvh] を自動付与し、viewport 外にはみ出さない",
+        "下シート(bottom / bottom-glass / float / float-glass)・snapPoints・swipeToClose のドロワーは下(横)からばねで出入りし、閉じたあとも出ていく動きの間(0.2〜0.4 秒)は data-state=closed で DOM に残る(押せない)。動いている途中でも掴め、弾くと速度のまま消え、snap は勢いのまま止まる位置で段を選ぶ。一番上の段より上へ引くと重くなる。背景の暗さはシートの位置に連動。prefers-reduced-motion では出入りがフェード(docs/motion-feel.md)",
+        "snapPoints のドラッグ中、途中の比率は consumer の setActiveSnapPoint にだけ届く。Sheet 自身の段(data-snap-active)は離したときに決まる",
         "side=\"top\" は既定(safeArea=true)で env(safe-area-inset-top) を padding-top に確保",
         "side=\"float\"/\"float-glass\" は既定(safeArea=true)でキーボード非表示時も上端が抜けない max-height を確保",
         "safeArea(既定 true) は上記2つの回避をまとめてオプトアウトする prop。他の side には効果なし",
