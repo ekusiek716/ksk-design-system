@@ -793,14 +793,14 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic, mode)
     expect(onHaptic).not.toHaveBeenCalled()
-    // 下の段から上へ速く弾く: 上の段へ
-    await drag(el, -80, 2)
+    // 下の段から、中間（0.65）より上まで引いて止めてから離す: 上の段へ（速さに頼らず位置で決める）
+    await drag(el, -330, 5, 120)
     expect(onHaptic).toHaveBeenCalledTimes(1)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
     await settled(el)
     expect(onHaptic).toHaveBeenCalledTimes(1)
-    // 上の段から下へ弾く: 下の段へ（もう 1 回）
-    await drag(el, 140, 2)
+    // 上の段から、中間より下まで引いて止めてから離す: 下の段へ（もう 1 回）
+    await drag(el, 250, 5, 120)
     await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(onHaptic).toHaveBeenCalledTimes(2)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
@@ -842,7 +842,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
   it("親が段を変えなかったとき（元の段へ戻る）は鳴らさない", async () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic, "rejecting")
-    await drag(el, -80, 2)
+    await drag(el, -330, 5, 120)
     await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(el.getAttribute("data-snap-active")).toBe("0.4")
     expect(onHaptic).not.toHaveBeenCalled()
@@ -851,7 +851,8 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
   it("下へ弾いて閉じるときは鳴らさない（閉じる操作の触覚は足さない）", async () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic)
-    await drag(el, 160, 2)
+    // 一番下の段の半分（0.2）より下まで引いて離す: 閉じる
+    await drag(el, 220, 5, 120)
     await until(() => content() == null, "閉じて外れる")
     expect(onHaptic).not.toHaveBeenCalled()
   })
@@ -859,7 +860,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
   it("上の段から下へ弾いて閉じようとし、親が閉じを受け入れず最下段へ戻るときも鳴らさない（閉じる操作）", async () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic, "controlled", { initial: 0.9, acceptClose: false })
-    await drag(el, 400, 2)
+    await drag(el, 600, 6, 120)
     await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(content()).not.toBeNull()
     expect(onHaptic).not.toHaveBeenCalled()
@@ -871,7 +872,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     })
     const onHaptic = vi.fn()
     const el = await open(onHaptic)
-    await drag(el, -80, 2)
+    await drag(el, -330, 5, 120)
     expect(onHaptic).toHaveBeenCalledTimes(1)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
     await settled(el)
