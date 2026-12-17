@@ -77,6 +77,14 @@ describe("Button wrap", () => {
     expect(tokens(buttonVariants())).toContain("rounded-[var(--Control-Radius)]")
   })
 
+  it("角丸の上限は glass 系を含め、--Control-Radius を使う全ての variant に付く", () => {
+    for (const variant of ["default", "secondary", "destructive", "glass", "glass-inverse", "glass-accent"] as const) {
+      const t = tokens(buttonVariants({ variant, wrap: true }))
+      expect(t, variant).toContain("rounded-[min(var(--Control-Radius),1.75rem)]")
+      expect(t, variant).not.toContain("rounded-[var(--Control-Radius)]")
+    }
+  })
+
   it("size ごとに下限が今の高さ（--Control-Height-*）になる", () => {
     const lower = { xs: "Xs", sm: "Sm", default: "Md", lg: "Lg", xl: "Xl", match: "Lg" } as const
     for (const [size, scale] of Object.entries(lower)) {
