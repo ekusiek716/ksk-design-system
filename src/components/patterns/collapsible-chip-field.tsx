@@ -243,9 +243,9 @@ function CollapsibleChipField<K extends string>({
         role={expanded ? "radiogroup" : undefined}
         aria-label={expanded && !labelledByLabel ? ariaLabel : undefined}
         aria-labelledby={expanded && labelledByLabel ? labelId : undefined}
-        // min-w-[min(10rem,100%)]: チップ群が 10rem（文字サイズ設定に追随）より狭くなるなら、ラベルの横に潰して並べず次の行へ回す
+        // min-w-[min(6rem,100%)]: チップ群が 6rem（文字サイズ設定に追随）より狭くなるなら、ラベルの横に潰して並べず次の行へ回す
         // （チップ自体も wrap で折り返せるので、これが無いとラベルの横で 1 文字ずつの縦長に潰れる）
-        className="flex gap-2 flex-1 flex-wrap min-h-11 min-w-[min(10rem,100%)] items-center"
+        className="flex gap-2 flex-1 flex-wrap min-h-11 min-w-[min(6rem,100%)] items-center"
       >
         {visible.map((key, index) => (
           <Chip

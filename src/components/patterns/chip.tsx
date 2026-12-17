@@ -81,7 +81,7 @@ const baseChipVariants = cva(
     compoundVariants: [
       // wrap: 内容に合わせて伸び、1 行に収まるときは今の高さ（h-* だった値）が下限になる。
       // 縦の margin（my-*）と before 擬似要素の 44px は変えないので、押せる範囲の計算（上の size の注釈）はそのまま。
-      // tile は正方形の固定寸法なので対象外（wrap を渡しても何も変わらない）。
+      // tile は正方形の固定寸法なので高さ・幅は変えない（折り返し可・max-w-full の class だけが付く）。
       { wrap: true, size: "xs", className: "h-auto min-h-5 py-0.5" },
       { wrap: true, size: "sm", className: "h-auto min-h-7 py-1" },
       { wrap: true, size: "md", className: "h-auto min-h-8 py-1" },
@@ -98,6 +98,15 @@ const baseChipVariants = cva(
 /** wrap のとき出力から取り除く class（置き換え先は wrap の compoundVariants の `h-auto min-h-*`）。完全一致で比べる */
 const WRAP_REPLACED = new Set(["whitespace-nowrap", "h-5", "h-7", "h-8", "h-9"])
 
+/**
+ * wrap のとき別の class に差し替える class（位置は変えない）。`--Chip-Radius` は既定で 9999px（ピル）。
+ * 折り返して背が高くなると両端が大きな半円になり、3 行以上で文字が曲線にかかる。上限（1.125rem = lg の高さ
+ * 36px の半分）を付けると、1 行のときはブラウザが角丸を高さの半分に収めるので見た目は同じまま。
+ */
+const WRAP_SWAPPED = new Map([
+  ["rounded-[var(--Chip-Radius)]", "rounded-[min(var(--Chip-Radius),1.125rem)]"],
+])
+
 type ChipVariantsInput = Parameters<typeof baseChipVariants>[0]
 
 /**
@@ -111,6 +120,7 @@ function chipVariants(props?: ChipVariantsInput): string {
   const own = baseChipVariants(rest)
     .split(" ")
     .filter((token) => token !== "" && !WRAP_REPLACED.has(token))
+    .map((token) => WRAP_SWAPPED.get(token) ?? token)
   return [...own, className, classAlias].filter(Boolean).join(" ")
 }
 
@@ -340,7 +350,9 @@ function Chip({
       ? "rounded-r-sm"
       : actualShape === "rounded"
         ? "rounded-r-lg"
-        : "rounded-r-[var(--Chip-Radius)]"
+        : wrap
+          ? "rounded-r-[min(var(--Chip-Radius),1.125rem)]"
+          : "rounded-r-[var(--Chip-Radius)]"
 
   if (removable) {
     const actionClassName = cn(

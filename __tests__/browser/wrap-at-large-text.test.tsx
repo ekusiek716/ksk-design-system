@@ -121,6 +121,30 @@ describe("Button wrap", () => {
   })
 })
 
+describe("折り返して背が高くなっても、角丸が増えない", () => {
+  it("Button wrap: 角丸は 1.75rem まで（既定の 9999px のままだと両端が大きな半円になり文字にかかる）", async () => {
+    await mount(<Button wrap>{LONG}</Button>, { largeText: true })
+    const radius = Number.parseFloat(getComputedStyle(slot("button")).borderTopLeftRadius)
+    expect(radius).toBeLessThanOrEqual(56.5) // 1.75rem @ root 32px
+    expect(rect(slot("button")).height).toBeGreaterThan(radius * 2) // 背は半径の 2 倍を超えて伸びている
+  })
+
+  it("Chip wrap（本体と ×）: 角丸は 1.125rem まで", async () => {
+    await mount(<Chip wrap removable onRemove={() => undefined}>{LONG}</Chip>, { largeText: true })
+    const body = slot("chip").querySelector("button:not([data-slot])")!
+    expect(Number.parseFloat(getComputedStyle(body).borderTopLeftRadius)).toBeLessThanOrEqual(36.5) // 1.125rem @ root 32px
+    expect(Number.parseFloat(getComputedStyle(slot("chip-remove")).borderTopRightRadius)).toBeLessThanOrEqual(36.5)
+  })
+
+  it("1 行のときは wrap 無しと同じピル（半径が高さの半分に収まる）", async () => {
+    await mount(<Button wrap>{SHORT}</Button>)
+    const el = slot("button")
+    // 計算値は上限の 28px（1.75rem）。高さ 40px の半分 20px を超えるので、ブラウザが 20px に収めて完全なピルになる
+    expect(rect(el).height).toBe(40)
+    expect(Number.parseFloat(getComputedStyle(el).borderTopLeftRadius)).toBeGreaterThanOrEqual(20)
+  })
+})
+
 describe("Chip wrap", () => {
   it("既定: 長い文言は 1 行のまま窓から出る（従来どおり）", async () => {
     await mount(<Chip>{LONG}</Chip>, { largeText: true })
@@ -194,6 +218,14 @@ describe("CollapsibleChipField の折り返し", () => {
     expect(group.left).toBeGreaterThanOrEqual(label.right)
     expect(group.top).toBeLessThan(label.bottom) // 次の行へ回っていない
     expect(label.width).toBe(80)
+  })
+
+  it("文字が通常の大きさでも、ふつうの狭い幅（枠 248px）では従来どおり 1 行に並ぶ", async () => {
+    await mount(field, { width: 280 })
+    const label = rect(slot("collapsible-chip-field-label"))
+    const group = rect(document.querySelector('[role="radiogroup"]')!)
+    expect(group.top).toBeLessThan(label.bottom)
+    expect(group.left).toBeGreaterThanOrEqual(label.right)
   })
 
   it("200%・幅 390px: チップ群が次の行へ回り、枠からはみ出さない", async () => {

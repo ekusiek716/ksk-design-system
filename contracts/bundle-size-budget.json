@@ -24,7 +24,7 @@
       "file": "dist/class-names.js",
       "description": "Server Component から使う cva variants 集。dist/class-names.js + server-variants チャンク。",
       "baselineBytes": 1842,
-      "budgetBytes": 2400,
+      "budgetBytes": 2500,
       "baselineRawBytes": 7985,
       "baselineBrotliBytes": 1594
     },

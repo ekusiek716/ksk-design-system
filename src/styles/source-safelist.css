@@ -629,7 +629,6 @@
 @source inline("h-[var(--Field-Height-Sm)]");
 @source inline("h-[var(--Nav-Item-Height,100%)]");
 @source inline("h-[var(--radix-select-trigger-height)]");
-@source inline("h-[…]");
 @source inline("h-auto");
 @source inline("h-full");
 @source inline("h-px");
@@ -932,7 +931,6 @@
 @source inline("min-h-[var(--Control-Height-Xs)]");
 @source inline("min-h-[var(--Field-Min-Height)]");
 @source inline("min-h-[var(--Nav-Pill-Min-Height)]");
-@source inline("min-h-[…]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");
 @source inline("min-h-screen");
@@ -961,7 +959,7 @@
 @source inline("min-w-[72px]");
 @source inline("min-w-[78px]");
 @source inline("min-w-[8rem]");
-@source inline("min-w-[min(10rem,100%)]");
+@source inline("min-w-[min(6rem,100%)]");
 @source inline("min-w-[var(--radix-select-trigger-width)]");
 @source inline("min-w-fit");
 @source inline("min-w-full");
@@ -1167,6 +1165,8 @@
 @source inline("rounded-2xl");
 @source inline("rounded-[5px]");
 @source inline("rounded-[inherit]");
+@source inline("rounded-[min(var(--Chip-Radius),1.125rem)]");
+@source inline("rounded-[min(var(--Control-Radius),1.75rem)]");
 @source inline("rounded-[var(--Chip-Radius)]");
 @source inline("rounded-[var(--Control-Radius)]");
 @source inline("rounded-[var(--Field-Radius)]");
@@ -1178,6 +1178,7 @@
 @source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
+@source inline("rounded-r-[min(var(--Chip-Radius),1.125rem)]");
 @source inline("rounded-r-[var(--Chip-Radius)]");
 @source inline("rounded-r-lg");
 @source inline("rounded-r-none");

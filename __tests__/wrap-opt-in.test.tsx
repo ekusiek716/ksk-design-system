@@ -69,6 +69,14 @@ describe("Button wrap", () => {
     }
   })
 
+  it("角丸は上限付きに差し替わる（折り返して背が高くなっても半円が増えない）", () => {
+    const t = tokens(buttonVariants({ wrap: true }))
+    expect(t).toContain("rounded-[min(var(--Control-Radius),1.75rem)]")
+    expect(t).not.toContain("rounded-[var(--Control-Radius)]")
+    // 既定は従来の角丸のまま
+    expect(tokens(buttonVariants())).toContain("rounded-[var(--Control-Radius)]")
+  })
+
   it("size ごとに下限が今の高さ（--Control-Height-*）になる", () => {
     const lower = { xs: "Xs", sm: "Sm", default: "Md", lg: "Lg", xl: "Xl", match: "Lg" } as const
     for (const [size, scale] of Object.entries(lower)) {
@@ -127,6 +135,15 @@ describe("Chip wrap", () => {
     }
   })
 
+  it("角丸は上限付きに差し替わる（本体と ×）", () => {
+    const t = tokens(chipVariants({ wrap: true }))
+    expect(t).toContain("rounded-[min(var(--Chip-Radius),1.125rem)]")
+    expect(t).not.toContain("rounded-[var(--Chip-Radius)]")
+    const html = renderToStaticMarkup(<Chip wrap removable>ラベル</Chip>)
+    expect(html).toContain("rounded-r-[min(var(--Chip-Radius),1.125rem)]")
+    expect(html).not.toContain("rounded-r-[var(--Chip-Radius)]")
+  })
+
   it("tile の正方形の寸法は変えない", () => {
     const t = tokens(chipVariants({ size: "tile", wrap: true }))
     expect(t).toContain("size-12")
@@ -160,8 +177,8 @@ describe("CollapsibleChipField の折り返し", () => {
     expect(html).toContain("w-20 min-w-20")
   })
 
-  it("チップ群は 10rem を下限にし、チップは wrap で折り返せる（高さは md のまま）", () => {
-    expect(html).toContain("min-w-[min(10rem,100%)]")
+  it("チップ群は 6rem を下限にし、チップは wrap で折り返せる（高さは md のまま）", () => {
+    expect(html).toContain("min-w-[min(6rem,100%)]")
     expect(html).toContain("whitespace-normal")
     expect(html).toContain("min-h-8")
   })

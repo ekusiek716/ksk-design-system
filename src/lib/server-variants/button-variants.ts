@@ -172,7 +172,7 @@ const baseButtonVariants = cva(
       },
       // wrap — 長い文言を折り返して窓に収める（opt-in。既定は従来どおり 1 行・高さ固定）。
       // 共通部分だけここに置き、高さ・縦 padding は下の compoundVariants（size ごと）が持つ。
-      // 高さ固定の `h-[…]` と `whitespace-nowrap` は buttonVariants が wrap のときに取り除く（WRAP_REPLACED）。
+      // 高さ固定の h 系の class と `whitespace-nowrap` は buttonVariants が wrap のときに取り除く（WRAP_REPLACED）。
       wrap: {
         true: "max-w-full whitespace-normal break-words text-center",
       },
@@ -195,7 +195,7 @@ const baseButtonVariants = cva(
       },
       // wrap: 高さの下限と縦 padding（size ごと）。置き換え対象の class は buttonVariants が外す。
       // layout=vertical は自前の高さ・縦 padding を持つので、size ごとの下限と重ねない（min-h が 2 つ並ぶのを避ける）。
-      // 内容に合わせて伸び、1 行に収まるときは今の高さ（h-[…] だった値）が下限になる。
+      // 内容に合わせて伸び、1 行に収まるときは今の高さ（固定していた高さの値）が下限になる。
       // 押せる範囲（ksk-tap-target の 44px）は擬似要素が持つので変わらない。
       // icon 系（size-*）は正方形の固定寸法なので対象外（wrap を渡しても寸法は変わらない）。
       { wrap: true, layout: "horizontal", size: "xs", className: "h-auto min-h-[var(--Control-Height-Xs)] py-0.5" },
@@ -216,8 +216,8 @@ const baseButtonVariants = cva(
 )
 
 /**
- * wrap のとき出力から取り除く class（置き換え先は wrap の compoundVariants の `h-auto min-h-[…]`）。完全一致で比べる。
- * 内容に合わせて伸びるよう、高さ固定の `h-[…]` と 1 行固定の `whitespace-nowrap` を外す。
+ * wrap のとき出力から取り除く class（置き換え先は wrap の compoundVariants の `h-auto` と `min-h` の class）。完全一致で比べる。
+ * 内容に合わせて伸びるよう、高さ固定の h 系の class と 1 行固定の `whitespace-nowrap` を外す。
  */
 const WRAP_REPLACED = new Set([
   "whitespace-nowrap",
@@ -228,13 +228,23 @@ const WRAP_REPLACED = new Set([
   "h-[var(--Control-Height-Xl)]",
 ])
 
+/**
+ * wrap のとき別の class に差し替える class（位置は変えない）。
+ * 角丸 `--Control-Radius` は既定で 9999px（ピル）。折り返して背が高くなると両端が大きな半円になり、
+ * 3 行以上で文字が曲線にかかる。上限（1.75rem = Xl の高さ 56px の半分）を付けると、1 行のときは
+ * ブラウザが角丸を高さの半分に収めるので見た目は同じまま、背が高くなっても丸みが増えない。
+ */
+const WRAP_SWAPPED = new Map([
+  ["rounded-[var(--Control-Radius)]", "rounded-[min(var(--Control-Radius),1.75rem)]"],
+])
+
 type ButtonVariantsInput = Parameters<typeof baseButtonVariants>[0]
 
 /**
  * Button の className を作る。`wrap` を渡さない（または false）ときは cva の出力をそのまま返す
  * （class の文字列も並びも従来と同じ）。
  *
- * `wrap: true` のときだけ、置き換えられる class（WRAP_REPLACED）を外してから `className` を足す。
+ * `wrap: true` のときだけ、置き換えられる class（WRAP_REPLACED）を外し、角丸を差し替えて（WRAP_SWAPPED）から `className` を足す。
  * twMerge を使わずに済ませるのは、このファイルを Server Component（class-names）から軽く
  * 使えるようにするため。consumer の `className` は外さず、そのまま後ろに付く。
  */
@@ -244,6 +254,7 @@ function buttonVariants(props?: ButtonVariantsInput): string {
   const own = baseButtonVariants(rest)
     .split(" ")
     .filter((token) => token !== "" && !WRAP_REPLACED.has(token))
+    .map((token) => WRAP_SWAPPED.get(token) ?? token)
   return [...own, className, classAlias].filter(Boolean).join(" ")
 }
 
