@@ -379,7 +379,16 @@ interface SheetDrag {
   wasMoving: boolean
   /** 遊び幅を越えて動かしたか（越えていなければタップ扱い） */
   moved: boolean
+  /** 最後に受け取った g.dy（掴んだ位置が届く前の指の移動を、届いた時点で追いつかせる） */
+  lastDy: number
+  /** 掴んだ位置が届く前に指を離した: 届いたらこの速度（px/秒）で離した処理を続ける */
+  releasedVelocity: number | null
+  /** 開閉・キーボード・次の掴みで捨てた（遅れて届いた掴んだ位置を使わない） */
+  cancelled: boolean
 }
+
+/** 掴んだ位置（native driver の stopAnimation）が届かなかったときに、掴んだ時点の段へ戻すまでの猶予 */
+const GRAB_VALUE_FALLBACK_DELAY = 300
 
 function eventTime(e: { nativeEvent?: { timestamp?: number } } | undefined): number {
   return e?.nativeEvent?.timestamp ?? Date.now()
@@ -494,6 +503,16 @@ function SnapBottomSheet({
   // 掴んで止めたばねの世代（止めた理由が掴み直しなら、入場は「完了」として扱い保険で跳ばさない）
   const grabbedTokenRef = useRef(-1)
   const dragRef = useRef<SheetDrag | null>(null)
+  // 掴んだ位置が届くのを待っている掴み（native driver）と、その保険
+  const pendingGrabRef = useRef<SheetDrag | null>(null)
+  const grabFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cancelPendingGrab = useCallback(() => {
+    const pending = pendingGrabRef.current
+    if (pending) pending.cancelled = true
+    pendingGrabRef.current = null
+    clearTimeout(grabFallbackTimerRef.current)
+  }, [])
+  useEffect(() => () => clearTimeout(grabFallbackTimerRef.current), [])
   const [tracker] = useState(() => createVelocityTracker())
   // 視差効果を減らす設定の入場フェード。終わったら #588 と同じく animated 値に頼らず固定値で描く。
   const [fade] = useState(() => new Animated.Value(1))
@@ -548,16 +567,18 @@ function SnapBottomSheet({
     // A keyboard can appear in the middle of a drag. Discard the transient
     // gesture offset so dismissal restores an actual snap, not a half-drag.
     animTokenRef.current += 1
+    cancelPendingGrab()
     translateY.stopAnimation()
     phaseRef.current = "idle"
     dragRef.current = null
     setTranslateY((maxSnap - activeRef.current) * H)
-  }, [keyboardReducedViewport, translateY, setTranslateY, maxSnap, H])
+  }, [keyboardReducedViewport, translateY, setTranslateY, maxSnap, H, cancelPendingGrab])
 
   /**
    * ばねで toValue へ動かす。velocity は指を離した瞬間の速度（px/秒。RN の spring は秒で計算する）。
    * closing は閉じる動き（掴めない・閉じた位置に届いた所で終える）。
    * onComplete の finished は、掴み直しで止めたときも true（入場の保険で最終位置へ跳ばさない）。
+   * superseded は、このコンポーネント自身が次の動き・開閉・キーボードで止めた（世代が進んだ）か。
    */
   const animateTo = useCallback(
     (
@@ -566,7 +587,7 @@ function SnapBottomSheet({
         velocity?: number
         spring?: SpringPreset
         closing?: boolean
-        onComplete?: (finished: boolean) => void
+        onComplete?: (finished: boolean, superseded: boolean) => void
       } = {},
     ) => {
       const { velocity = 0, closing = false, onComplete } = options
@@ -584,7 +605,7 @@ function SnapBottomSheet({
       }).start(({ finished }) => {
         const grabbed = !finished && grabbedTokenRef.current === token
         if (animTokenRef.current === token) phaseRef.current = "idle"
-        onComplete?.(finished || grabbed)
+        onComplete?.(finished || grabbed, animTokenRef.current !== token)
       })
     },
     [translateY, springsRef],
@@ -642,6 +663,7 @@ function SnapBottomSheet({
     clearTimeout(rejectedCloseTimerRef.current)
     revealLifecycle.cancel()
     animTokenRef.current += 1
+    cancelPendingGrab()
     translateY.stopAnimation()
     phaseRef.current = "idle"
     dragRef.current = null
@@ -655,7 +677,7 @@ function SnapBottomSheet({
       scrollTopRef.current = 0
       revealLifecycle.onOpen(() => revealAtInitialSnapRef.current())
     }
-  }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef])
+  }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef, cancelPendingGrab])
 
   useEffect(() => () => revealLifecycle.cancel(), [revealLifecycle])
   useEffect(() => () => clearTimeout(rejectedCloseTimerRef.current), [])
@@ -681,12 +703,71 @@ function SnapBottomSheet({
           })
           return
         }
+        // 開いた後に設定が変わっても透明のまま残らないよう、フェードは使い終わった状態にする
+        fade.stopAnimation()
+        fade.setValue(1)
+        setEntryFaded(true)
         setTranslateY(configRef.current.panelH)
         moveTo(initialActive, 0, complete)
       },
       () => revealAtInitialSnapRef.current(),
     )
   }
+  const moveToRef = useLatestRef(moveTo)
+
+  /** 指を離した後の処理（タップなら続き、ドラッグなら着地の予測で段か閉じる） */
+  const settleRelease = (drag: SheetDrag, velocity: number) => {
+    const config = configRef.current
+    if (!drag.moved || drag.start === null) {
+      // 動かさずに離した（タップ）: 掴む前の動きを続ける。止まっていたなら今の段に置いたまま。
+      if (drag.wasMoving || translateYRef.current !== snapToTranslateY(drag.startActive, config)) {
+        moveTo(drag.startActive)
+      }
+      return
+    }
+    // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）
+    const action = resolveRelease(translateYRef.current, velocity, config)
+    if (action.kind === "close") {
+      const startActive = drag.startActive
+      const notifyClose = () => {
+        // finished を条件にすると、アニメーション中断時（バックグラウンド化等）に
+        // 閉じ通知が失われ、不可視 panel + 透明 Modal が残って操作不能になる。
+        // 二重通知だけを防ぎたいので「まだ open のときだけ通知」で判定する。
+        if (!openRef.current) return
+        config.onClose()
+        // 親が閉じ要求を拒否した（open が true のまま）場合、パネルが画面外に
+        // 残ると同じ「不可視 panel + 透明 Modal」になる。親の state 更新と
+        // commit（layout effect で openRef を更新）を待ってから判定し、
+        // まだ open ならドラッグ開始時の snap へ戻す（#797）。
+        clearTimeout(rejectedCloseTimerRef.current)
+        rejectedCloseTimerRef.current = setTimeout(() => {
+          const snap = resolveRejectedClose(openRef.current, startActive)
+          if (snap !== null) moveTo(snap)
+        }, 0)
+      }
+      // 視差効果を減らす設定では、出ていく動きを見せずにその場で閉じる（ほかの閉じ方と同じ）
+      if (reduceMotionRef.current) {
+        notifyClose()
+        return
+      }
+      // 離した速度のまま下へ出ていく。閉じた位置の 1 割先を目標にし、閉じた位置に届いた所で終える。
+      // キーボード・開閉でこのコンポーネント自身が止めた（superseded）ときは通知しない（シートは段へ戻っている）
+      animateTo(config.panelH * (1 + CLOSE_OVERSHOOT_RATIO), {
+        velocity,
+        spring: velocity !== 0 ? springsRef.current.momentum : springsRef.current.standard,
+        closing: true,
+        onComplete: (_finished, superseded) => {
+          if (!superseded) notifyClose()
+        },
+      })
+      return
+    }
+    // 段が変わったときだけ触覚（決まった瞬間に出す。動きの終わりは待たない）
+    if (action.snap !== drag.startActive) hapticRef.current("selection")
+    moveTo(action.snap, velocity)
+  }
+  const settleReleaseRef = useLatestRef(settleRelease)
+
   // PanResponder invokes these closures only from gesture events. The hooks
   // rule cannot see that boundary and otherwise treats passing the callbacks
   // to React Native as a render-time ref read.
@@ -703,6 +784,7 @@ function SnapBottomSheet({
         }),
       onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
+        cancelPendingGrab()
         const drag: SheetDrag = {
           start: null,
           grantDy: g.dy,
@@ -710,6 +792,9 @@ function SnapBottomSheet({
           wasMoving: phaseRef.current === "moving",
           // 本文は遊び幅を越えてから掴む（その時点でドラッグ）。ハンドルは触れた時点で掴む（まだタップ）
           moved: Math.abs(g.dy) >= DRAG_THRESHOLD,
+          lastDy: g.dy,
+          releasedVelocity: null,
+          cancelled: false,
         }
         dragRef.current = drag
         tracker.reset()
@@ -720,11 +805,27 @@ function SnapBottomSheet({
         }
         // 動いている途中（入場・段の移動）を掴んだ: その場で止め、見えている位置から指に付いてくる。
         // native driver の値は非同期でしか読めないので、届くまでは動かさない（止めた位置のまま）。
+        // 届いたら、それまでの指の移動に追いつかせる。届く前に離していたら、届いてから離した処理を続ける。
         grabbedTokenRef.current = animTokenRef.current
+        pendingGrabRef.current = drag
+        clearTimeout(grabFallbackTimerRef.current)
+        grabFallbackTimerRef.current = setTimeout(() => {
+          if (drag.cancelled || drag.start !== null) return
+          drag.cancelled = true
+          if (pendingGrabRef.current === drag) pendingGrabRef.current = null
+          if (dragRef.current === drag) dragRef.current = null
+          moveToRef.current(drag.startActive)
+        }, GRAB_VALUE_FALLBACK_DELAY)
         translateY.stopAnimation((value) => {
-          if (dragRef.current !== drag) return
+          if (drag.cancelled) return
+          clearTimeout(grabFallbackTimerRef.current)
+          if (pendingGrabRef.current === drag) pendingGrabRef.current = null
           translateYRef.current = value
           drag.start = resolveGrabStartTranslateY(value, configRef.current)
+          if (drag.lastDy !== drag.grantDy) {
+            setTranslateY(resolveDragTranslateY(drag.start, drag.lastDy - drag.grantDy, configRef.current))
+          }
+          if (drag.releasedVelocity !== null) settleReleaseRef.current(drag, drag.releasedVelocity)
         })
       },
       onPanResponderMove: (e, g) => {
@@ -732,6 +833,7 @@ function SnapBottomSheet({
         const drag = dragRef.current
         if (!drag) return
         tracker.add(g.dy, eventTime(e))
+        drag.lastDy = g.dy
         if (Math.abs(g.dy - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
         if (drag.start === null) return
         setTranslateY(resolveDragTranslateY(drag.start, g.dy - drag.grantDy, configRef.current))
@@ -743,51 +845,17 @@ function SnapBottomSheet({
         if (!drag) return
         const velocity = tracker.velocity(eventTime(e))
         tracker.reset()
-        const config = configRef.current
-        if (!drag.moved || drag.start === null) {
-          // 動かさずに離した（タップ）: 掴む前の動きを続ける。止まっていたなら今の段に置いたまま。
-          if (drag.wasMoving || translateYRef.current !== snapToTranslateY(drag.startActive, config)) {
-            moveTo(drag.startActive)
-          }
+        if (drag.start === null && drag.moved) {
+          // 掴んだ位置がまだ届いていない（native driver）: 届いてから離した処理を続ける
+          drag.releasedVelocity = velocity
           return
         }
-        // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）
-        const action = resolveRelease(translateYRef.current, velocity, config)
-        if (action.kind === "close") {
-          const startActive = drag.startActive
-          const notifyClose = () => {
-            // finished を条件にすると、アニメーション中断時（バックグラウンド化等）に
-            // 閉じ通知が失われ、不可視 panel + 透明 Modal が残って操作不能になる。
-            // 二重通知だけを防ぎたいので「まだ open のときだけ通知」で判定する。
-            if (!openRef.current) return
-            config.onClose()
-            // 親が閉じ要求を拒否した（open が true のまま）場合、パネルが画面外に
-            // 残ると同じ「不可視 panel + 透明 Modal」になる。親の state 更新と
-            // commit（layout effect で openRef を更新）を待ってから判定し、
-            // まだ open ならドラッグ開始時の snap へ戻す（#797）。
-            clearTimeout(rejectedCloseTimerRef.current)
-            rejectedCloseTimerRef.current = setTimeout(() => {
-              const snap = resolveRejectedClose(openRef.current, startActive)
-              if (snap !== null) moveTo(snap)
-            }, 0)
-          }
-          // 視差効果を減らす設定では、出ていく動きを見せずにその場で閉じる（ほかの閉じ方と同じ）
-          if (reduceMotionRef.current) {
-            notifyClose()
-            return
-          }
-          // 離した速度のまま下へ出ていく。閉じた位置の 1 割先を目標にし、閉じた位置に届いた所で終える
-          animateTo(config.panelH * (1 + CLOSE_OVERSHOOT_RATIO), {
-            velocity,
-            spring: velocity !== 0 ? springsRef.current.momentum : springsRef.current.standard,
-            closing: true,
-            onComplete: notifyClose,
-          })
-          return
+        if (drag.start === null) {
+          drag.cancelled = true
+          if (pendingGrabRef.current === drag) pendingGrabRef.current = null
+          clearTimeout(grabFallbackTimerRef.current)
         }
-        // 段が変わったときだけ触覚（決まった瞬間に出す。動きの終わりは待たない）
-        if (action.snap !== drag.startActive) hapticRef.current("selection")
-        moveTo(action.snap, velocity)
+        settleReleaseRef.current(drag, velocity)
       },
       // 別の responder に奪われた: 掴んだ時点の段へ戻す（途中の位置に残さない）
       onPanResponderTerminate: () => {
@@ -795,6 +863,7 @@ function SnapBottomSheet({
         dragRef.current = null
         tracker.reset()
         if (!drag || keyboardReducedViewportRef.current) return
+        drag.cancelled = true
         moveTo(drag.startActive)
       },
     }

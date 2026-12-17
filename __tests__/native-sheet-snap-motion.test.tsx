@@ -291,6 +291,68 @@ describe("native Sheet（snap）の動き", () => {
   })
 })
 
+/**
+ * native driver では stopAnimation の値が非同期（ブリッジ越し）に届く。react-native-web は同期なので、
+ * 値を受け取ったコールバックを溜めておき、テストが好きな時点で渡す。
+ */
+describe("native Sheet（snap）: 掴んだ位置が遅れて届く（native driver）", () => {
+  let pending: Array<() => void>
+  beforeEach(() => {
+    pending = []
+    const stop = Animated.Value.prototype.stopAnimation
+    vi.spyOn(Animated.Value.prototype, "stopAnimation").mockImplementation(function (
+      this: Animated.Value,
+      callback?: (value: number) => void,
+    ) {
+      stop.call(this, (value: number) => {
+        if (callback) pending.push(() => callback(value))
+      })
+    })
+  })
+  const deliver = () => {
+    const calls = pending
+    pending = []
+    act(() => calls.forEach((call) => call()))
+  }
+
+  it("届くまでは止めた位置のまま。届いたら、それまでの指の移動に追いつく（跳ばない）", async () => {
+    await open()
+    advance(60)
+    const moving = y()
+    drag(handle(), [[0, 0], [100, 20]], null)
+    expect(y()).toBeCloseTo(moving, 0)
+    deliver()
+    expect(y()).toBeCloseTo(moving + 20, 0)
+    act(() => handle().onPanResponderMove?.(ev(200), g(50)))
+    expect(y()).toBeCloseTo(moving + 50, 0)
+  })
+
+  it("届く前に弾いて離しても、届いてから離した速度で段を選ぶ（投げが捨てられない）", async () => {
+    await open()
+    advance(1000)
+    // 段を移る途中を作る
+    drag(handle(), [[0, 0], [8, -10], [16, -20], [24, -30], [32, -40]], 33)
+    advance(40)
+    deliver()
+    const before = springs.length
+    // 途中を掴んで、値が届く前に下へ速く弾いて離す
+    drag(handle(), [[100, 0], [108, 15], [116, 30], [124, 45]], 125)
+    expect(springs.length).toBe(before)
+    deliver()
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+    expect(lastSpring().velocity).toBeGreaterThan(1000)
+  })
+
+  it("値が届かなければ、掴んだ時点の段へ戻す（止まったまま残らない）", async () => {
+    await open()
+    advance(60)
+    drag(handle(), [[0, 0], [20, 30]], 30)
+    pending = []
+    advance(1000)
+    expect(y()).toBeCloseTo(HALF_TY, 0)
+  })
+})
+
 describe("native Sheet（snap）: 視差効果を減らす設定", () => {
   beforeEach(() => {
     vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true)

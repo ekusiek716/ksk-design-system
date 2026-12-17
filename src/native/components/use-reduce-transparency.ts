@@ -10,7 +10,7 @@ import { AccessibilityInfo } from "react-native"
  *
  * - Android と react-native-web には同じ設定が無い（RN の isReduceTransparencyEnabled は常に false）。
  *   その場合は false のまま＝従来どおりのガラス。Web の DS（CSS）は `prefers-reduced-transparency` で従う。
- * - 未取得の間は false（従来どおり）。取得は数 ms で終わる。
+ * - 一度も取得していない間は false（従来どおり）。取得は数 ms で終わる。購読をやめても最後の値は残す。
  */
 let reduceTransparency = false
 let receivedEvent = false
@@ -43,7 +43,8 @@ function start() {
 function stop() {
   subscription?.remove()
   subscription = undefined
-  reduceTransparency = false
+  // 値は残す: GlassView が全部外れて再び現れたとき、取得し直すまでの数フレームを
+  // 「透けたガラス」で描かない（最後に分かった設定から始めて、取得の結果で直す）
 }
 
 function subscribe(listener: () => void) {

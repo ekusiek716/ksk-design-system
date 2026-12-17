@@ -52,6 +52,16 @@ const rgb = (hex: string) => {
 }
 
 describe("native GlassView と「透明度を下げる」", () => {
+  it("（最初に走らせる）API が無い環境（Android の古い RN・react-native-web）では従来どおり", async () => {
+    a11y.isReduceTransparencyEnabled = undefined
+    await render(
+      <GlassView>
+        <Text>API なし</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("API なし").style.backgroundColor).toMatch(/0\.18\)$/)
+  })
+
   it("無効（既定）なら従来どおり半透明のガラス", async () => {
     a11y.isReduceTransparencyEnabled = () => Promise.resolve(false)
     await render(
@@ -92,13 +102,21 @@ describe("native GlassView と「透明度を下げる」", () => {
     expect(resolveOpaqueGlassFill("light", "dark", surface)).toBe("I")
   })
 
-  it("API が無い環境（Android の古い RN・react-native-web）では従来どおり", async () => {
-    a11y.isReduceTransparencyEnabled = undefined
-    await render(
+  it("購読をやめても最後の値は残す（全部外れて再び現れたとき、取得し直すまで透けたガラスで描かない）", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    const first = await render(
       <GlassView>
-        <Text>API なし</Text>
+        <Text>一度目</Text>
       </GlassView>,
     )
-    expect(surfaceOf("API なし").style.backgroundColor).toMatch(/0\.18\)$/)
+    first.unmount()
+    // 2 度目の取得はまだ返ってこない
+    a11y.isReduceTransparencyEnabled = () => new Promise<boolean>(() => {})
+    await render(
+      <GlassView>
+        <Text>二度目</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("二度目").style.backgroundColor).toBe(rgb(themes.default.light.surface.primary))
   })
 })
