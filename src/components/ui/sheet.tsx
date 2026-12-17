@@ -17,6 +17,7 @@ import {
   springPresets,
 } from "@/lib/motion"
 import { useSheetMotion } from "@/lib/sheet-motion"
+import { useLatestRef } from "@/lib/use-latest-ref"
 import {
   ModalStackRegistrar,
   ModalityProvider,
@@ -1804,6 +1805,16 @@ function SwipeToCloseBottomSheet({
           scrollerRef.current.scrollTop <= 0
         let decision = decideSwipeGesture(dy, dx, atTop)
         if (decision === null) return false // below slop — keep waiting
+        // 動いている途中を掴んだ回は、開く向き（上）へ押しても見えている位置から指に付いてくる。
+        // ハンドルか、指の下にスクロールする領域が無いときだけ（本文のスクロールは奪わない）。
+        if (
+          decision === "scroll" &&
+          grabbedRef.current &&
+          Math.abs(dy) > Math.abs(dx) &&
+          (onHandleRef.current || !scrollerRef.current)
+        ) {
+          decision = "drag"
+        }
         // #787: 文字の無い余白から押して文字をなぞり始めた場合の保険。
         // このジェスチャで始まったシート内の選択があれば文字選択として扱う。
         // ハンドルからは従来どおり常に掴める。
@@ -2225,6 +2236,10 @@ function SwipeToCloseSideDrawer({
         // vertical scroll, so there is no scroll-position gate to apply.
         let decision = decideSwipeGesture(primary, cross, true)
         if (decision === null) return false // below slop — keep waiting
+        // 動いている途中を掴んだ回は、開く向きへ押しても見えている位置から指に付いてくる
+        if (decision === "scroll" && grabbedRef.current && Math.abs(primary) > Math.abs(cross)) {
+          decision = "drag"
+        }
         // #787: 文字の無い余白から押して文字をなぞり始めた場合の保険。
         // このジェスチャで始まったドロワー内の選択があればドロワーを動かさない。
         if (
@@ -2617,6 +2632,17 @@ function SnapBottomSheetContent({
 
   const viewportHeight = () => (typeof window === "undefined" ? 1 : window.innerHeight || 1)
 
+  // 離したあと、親が段（制御版の activeSnapPoint）・閉じるを受け入れなかったら、親の値の段へ戻す。
+  // 受け入れたかは次のフレームで見る（離したときの更新はそれまでに commit される）。
+  const restRef = useLatestRef(maxSnap - activeRatio)
+  const reconcileAfterRelease = () => {
+    requestAnimationFrame(() => {
+      const accepted = restRef.current
+      if (motion.phase === "exiting" || motion.phase === "dragging" || motion.target === accepted) return
+      settle(accepted, motion.velocity)
+    })
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     // Only respond to primary pointer (touch / left mouse)
     if (e.button != null && e.button !== 0) return
@@ -2681,6 +2707,7 @@ function SnapBottomSheetContent({
       // 経路（handleOpenChange）は変えない＝親が最後の段を覚える使い方は保つ。
       setActiveSnapPoint(snapPoints[0])
       close()
+      reconcileAfterRelease()
       return
     }
     const { index } = pickSnapPoint(visible, -offsetVelocity, snapRatios, decelerationRates.fast)
@@ -2692,6 +2719,7 @@ function SnapBottomSheetContent({
       offsetVelocity !== 0 ? springPresets.momentum : springPresets.standard
     )
     setActiveSnapPoint(snapPoints[index])
+    reconcileAfterRelease()
   }
   // #811: キーボード表示中の持ち上げ（bottom のみ）。undefined ならキーボード無し。
   const snapKeyboardStyle = resolveBottomSheetKeyboardStyle(keyboardInset, null, true)

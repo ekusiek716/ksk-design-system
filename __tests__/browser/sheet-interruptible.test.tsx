@@ -305,6 +305,22 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
     await settled(el)
   })
 
+  it("開く途中で掴んで上（開く向き）へ押しても、見えている位置から指に 1:1 で付いてくる", async () => {
+    const el = await openSwipeSheet()
+    await frame()
+    const from = offsetOf(el)
+    await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+    const handle = el.querySelector("[data-sheet-drag-handle]")!
+    pointer(handle, "pointerdown", 100, 400)
+    const before = offsetOf(el)
+    const at = await moveBy(handle, [100, 400], 0, -45, 3)
+    expect(offsetOf(el)).toBeCloseTo(before - 45, 0)
+    // 上へ弾いたまま離すと、高さの 30% より下にいても閉じずに開いた位置へ行く
+    pointer(handle, "pointerup", at[0], at[1], 0)
+    await settled(el)
+    expect(content()).not.toBeNull()
+  })
+
   it("開く途中をマウスで押し、ドラッグと決まる前にシートの外で離しても、止まったまま残らない", async () => {
     const el = await openSwipeSheet()
     await frame()
@@ -413,6 +429,21 @@ describe("横ドロワー（swipeToClose）", () => {
     await until(() => content() == null, "外れる")
   })
 
+  it("開く途中で掴んで開く向き（左）へ押しても、見えている位置から指に付いてくる", async () => {
+    const el = await openSwipeSheet({ side: "right" })
+    await frame()
+    const from = offsetOf(el, "x")
+    await until(() => 1 - offsetOf(el, "x") / from >= 0.4, "開く途中")
+    const body = el.querySelector('[data-testid="blank"]')!
+    pointer(body, "pointerdown", 200, 300)
+    const before = offsetOf(el, "x")
+    const at = await moveBy(body, [200, 300], -30, 0, 2)
+    expect(offsetOf(el, "x")).toBeCloseTo(before - 30, 0)
+    pointer(body, "pointerup", at[0], at[1], 0)
+    await settled(el, "x")
+    expect(content()).not.toBeNull()
+  })
+
   it("開く途中で掴むと、その位置から指に付いてくる", async () => {
     const el = await openSwipeSheet({ side: "right" })
     await frame()
@@ -506,6 +537,31 @@ describe("snap（2 段）", () => {
     expect(offsetOf(el)).toBeCloseTo(before + 20, 0)
     await wait(120)
     pointer(handle, "pointerup", 100, 420, 0)
+  })
+
+  it("制御版で親が段を変えなかったら、離したあと親の段へ戻る（見た目と activeSnapPoint をずらさない）", async () => {
+    const onSnap = vi.fn()
+    function Fixed() {
+      return (
+        <Sheet open snapPoints={[0.4, 0.9]} activeSnapPoint={0.4} setActiveSnapPoint={onSnap}>
+          <SheetContent side="bottom">
+            <SheetTitle>固定</SheetTitle>
+          </SheetContent>
+        </Sheet>
+      )
+    }
+    await mount(<Fixed />)
+    await until(() => content() != null, "シートが出る")
+    const el = content()!
+    const rest04 = (0.5 / 0.9) * el.offsetHeight
+    await settled(el, "y", rest04)
+    const handle = handleOf(el)
+    pointer(handle, "pointerdown", 100, 500)
+    const at = await moveBy(handle, [100, 500], 0, -80, 2)
+    pointer(handle, "pointerup", at[0], at[1], 0)
+    expect(onSnap).toHaveBeenLastCalledWith(0.9)
+    await settled(el, "y", rest04)
+    expect(el.getAttribute("data-snap-active")).toBe("0.4")
   })
 
   it("指が動いても Sheet 自身は描き直さない（途中の値は consumer の setActiveSnapPoint にだけ届く）", async () => {
