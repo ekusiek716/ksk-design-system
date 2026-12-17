@@ -19,11 +19,12 @@ describe("native Sheet Modal lifecycle contract (#248 / #250)", () => {
   it("gesture の開始位置に Animated.Value の内部値 (_value) を使わない", () => {
     // native driver 実行中は内部値が更新されないため、JS 側ミラーを正本にする
     expect(source).not.toContain("_value")
-    expect(source).toContain("startTYRef.current = translateYRef.current")
+    expect(source).toContain("drag.start = translateYRef.current")
   })
 
-  it("アニメーション中は gesture を受け取らない", () => {
-    expect(source).toContain("animating: animatingRef.current")
+  it("動いている途中で掴んだら、stopAnimation で受け取った値から付いてくる（閉じる途中だけは掴めない）", () => {
+    expect(source).toContain("phase: phaseRef.current")
+    expect(source).toMatch(/translateY\.stopAnimation\(\(value\) => \{[\s\S]*?drag\.start = resolveGrabStartTranslateY\(value, configRef\.current\)/)
   })
 
   it("open のたびにスクロール位置の記憶を捨てる", () => {
@@ -49,9 +50,12 @@ describe("native Sheet plain mode の入場完了後の固定 transform (#588)",
   )
 
   it("revealed なら animated 値を使わず translate 0 の固定値で描く", () => {
+    // 視差効果を減らす設定（reduceMotion）の入場は位置を動かさず、不透明度だけを animated 値にする
     expect(plainSource).toMatch(
-      /transform: revealed\s*\?\s*\[\{ translateX: 0 \}, \{ translateY: 0 \}\]/,
+      /transform: revealed \|\| reduceMotion\s*\?\s*\[\{ translateX: 0 \}, \{ translateY: 0 \}\]/,
     )
+    expect(plainSource).toContain("const fadeEntry = reduceMotion && !revealed")
+    expect(plainSource).toContain("opacity: fadeEntry ? anim : 1")
   })
 
   it("アニメーション完了時と保険（最終状態への復旧）の両方で revealed に切り替える", () => {

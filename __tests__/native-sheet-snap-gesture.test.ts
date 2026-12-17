@@ -1,15 +1,20 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
-  CLOSE_DRAG_RATIO,
-  RUBBER_MAX,
+  CLOSE_PROJECTION_RATIO,
+  DRAG_THRESHOLD,
+  RUBBER_BAND_PX,
+  dragMaxTranslateY,
   resolveDragTranslateY,
+  resolveGrabStartTranslateY,
   resolveRejectedClose,
   resolveRelease,
   shouldCaptureDrag,
   shouldStartHandleDrag,
+  snapToTranslateY,
   type SnapGestureConfig,
 } from "../src/native/sheet-snap-gesture"
+import { decelerationRates, projectPosition } from "../src/lib/motion"
 
 const H = 800
 const POINTS = [0.55, 0.92]
@@ -24,24 +29,31 @@ const config = (overrides: Partial<SnapGestureConfig> = {}): SnapGestureConfig =
 })
 
 describe("shouldCaptureDrag", () => {
-  const base = { active: 0.55, maxSnap: 0.92, scrollTop: 0, animating: false }
+  const base = { active: 0.55, maxSnap: 0.92, scrollTop: 0, phase: "idle" as const }
 
-  it("snap アニメーション中は受け取らない（開始位置がアニメ途中になりパネルが飛ぶ）", () => {
-    expect(shouldCaptureDrag(40, { ...base, animating: true })).toBe(false)
-    expect(shouldCaptureDrag(-40, { ...base, animating: true })).toBe(false)
+  it("動いている途中（入場・段の移動）でも受け取る（掴み直し）", () => {
+    expect(shouldCaptureDrag(40, { ...base, phase: "moving" })).toBe(true)
+    expect(shouldCaptureDrag(-40, { ...base, phase: "moving" })).toBe(true)
+  })
+
+  it("閉じる途中は受け取らない（閉じ通知の後で開き直す経路を作らない）", () => {
+    expect(shouldCaptureDrag(40, { ...base, phase: "closing" })).toBe(false)
+    expect(shouldCaptureDrag(-40, { ...base, phase: "closing" })).toBe(false)
   })
 
   it("微小な縦移動は受け取らない", () => {
-    expect(shouldCaptureDrag(5, base)).toBe(false)
-    expect(shouldCaptureDrag(-5, base)).toBe(false)
-    expect(shouldCaptureDrag(6, base)).toBe(true)
+    expect(shouldCaptureDrag(DRAG_THRESHOLD - 1, base)).toBe(false)
+    expect(shouldCaptureDrag(-(DRAG_THRESHOLD - 1), base)).toBe(false)
+    expect(shouldCaptureDrag(DRAG_THRESHOLD, base)).toBe(true)
   })
 
-  it("FULL ではコンテンツ先頭からの下方向のみ受け取る", () => {
-    const atFull = { ...base, active: 0.92 }
-    expect(shouldCaptureDrag(40, atFull)).toBe(true)
-    expect(shouldCaptureDrag(-40, atFull)).toBe(false)
-    expect(shouldCaptureDrag(40, { ...atFull, scrollTop: 120 })).toBe(false)
+  it("FULL ではコンテンツ先頭からの下方向のみ受け取る（FULL へ動いている途中も同じ）", () => {
+    for (const phase of ["idle", "moving"] as const) {
+      const atFull = { ...base, active: 0.92, phase }
+      expect(shouldCaptureDrag(40, atFull)).toBe(true)
+      expect(shouldCaptureDrag(-40, atFull)).toBe(false)
+      expect(shouldCaptureDrag(40, { ...atFull, scrollTop: 120 })).toBe(false)
+    }
   })
 
   it("FULL 以外では上下どちらも受け取る", () => {
@@ -50,90 +62,117 @@ describe("shouldCaptureDrag", () => {
   })
 })
 
-describe("resolveDragTranslateY", () => {
-  it("フル超え（上方向）はラバーバンドで抑える", () => {
-    expect(resolveDragTranslateY(0, -200, config())).toBe(-RUBBER_MAX)
+describe("resolveDragTranslateY（端の抵抗）", () => {
+  it("範囲の中は指に 1:1", () => {
+    const c = config()
+    expect(resolveDragTranslateY(100, 50, c)).toBe(150)
+    expect(resolveDragTranslateY(296, -296, c)).toBe(0)
   })
 
-  it("dismissible なら閉じ位置まで引ける", () => {
+  it("一番上の段より上は、引くほど重くなる（壁にしない・RUBBER_BAND_PX を超えない）", () => {
+    const c = config()
+    const a = resolveDragTranslateY(0, -20, c)
+    const b = resolveDragTranslateY(0, -100, c)
+    const far = resolveDragTranslateY(0, -10_000, c)
+    // 越えた直後は指の約 0.55 倍で付いてくる（以前は 4px で止まっていた）
+    expect(a).toBeLessThan(-8)
+    expect(a).toBeGreaterThan(-20)
+    expect(b).toBeLessThan(a)
+    // 越えた分の 2 倍を引いても 2 倍は動かない（だんだん重くなる）
+    expect(Math.abs(b) / 100).toBeLessThan(Math.abs(a) / 20)
+    expect(far).toBeGreaterThan(-RUBBER_BAND_PX)
+  })
+
+  it("dismissible なら閉じた位置まで 1:1 で引ける", () => {
     const c = config()
     expect(resolveDragTranslateY(0, 300, c)).toBe(300)
-    expect(resolveDragTranslateY(0, c.panelH + 400, c)).toBe(c.panelH + RUBBER_MAX)
+    expect(resolveDragTranslateY(0, c.panelH, c)).toBe(c.panelH)
+    expect(resolveDragTranslateY(0, c.panelH + 400, c)).toBeLessThan(c.panelH + RUBBER_BAND_PX)
   })
 
-  it("dismissible=false は minSnap より下へ行かない", () => {
+  it("dismissible=false は一番下の段より下で粘る", () => {
     const c = config({ dismissible: false })
-    const minTY = (c.maxSnap - c.minSnap) * c.H
-    expect(resolveDragTranslateY(0, minTY + 400, c)).toBe(minTY + RUBBER_MAX)
+    const minTY = snapToTranslateY(c.minSnap, c)
+    expect(dragMaxTranslateY(c)).toBeCloseTo(minTY)
+    const pulled = resolveDragTranslateY(0, minTY + 60, c)
+    expect(pulled).toBeGreaterThan(minTY)
+    expect(pulled).toBeLessThan(minTY + 60)
+    expect(resolveDragTranslateY(0, minTY + 10_000, c)).toBeLessThan(minTY + RUBBER_BAND_PX)
   })
 })
 
-describe("resolveRelease", () => {
+describe("resolveGrabStartTranslateY（越えた位置で掴み直す）", () => {
+  it("範囲の中ならそのまま", () => {
+    expect(resolveGrabStartTranslateY(123, config())).toBe(123)
+  })
+
+  it("越えた位置で掴むと、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばない）", () => {
+    const c = config()
+    const displayed = resolveDragTranslateY(0, -80, c)
+    const start = resolveGrabStartTranslateY(displayed, c)
+    expect(start).toBeCloseTo(-80)
+    // 起点から動かさなければ、画面の位置は掴んだ位置のまま
+    expect(resolveDragTranslateY(start, 0, c)).toBeCloseTo(displayed)
+  })
+})
+
+describe("resolveRelease（離した速度から着地を予測）", () => {
   const c = config()
-  const minTY = (c.maxSnap - c.minSnap) * c.H
+  const minTY = snapToTranslateY(c.minSnap, c)
 
-  it("minSnap から閾値以上引いたら閉じる", () => {
-    const dy = c.panelH * CLOSE_DRAG_RATIO + 1
-    expect(resolveRelease(minTY, dy, c.minSnap, c)).toEqual({ kind: "close" })
+  it("止めてから離すと（速度 0）、離した位置に一番近い段", () => {
+    expect(resolveRelease(minTY + 10, 0, c)).toEqual({ kind: "snap", snap: c.minSnap })
+    expect(resolveRelease(minTY - 40, 0, c)).toEqual({ kind: "snap", snap: c.minSnap })
+    expect(resolveRelease(100, 0, c)).toEqual({ kind: "snap", snap: c.maxSnap })
   })
 
-  it("閾値未満なら最近接 snap に戻す", () => {
-    const dy = c.panelH * CLOSE_DRAG_RATIO - 1
-    expect(resolveRelease(minTY, dy, c.minSnap, c)).toEqual({
-      kind: "snap",
-      snap: c.minSnap,
-    })
+  it("同じ 40px でも、上へ速く弾くと次の段へ行く（以前の ±20px の固定しきい値ではない）", () => {
+    expect(resolveRelease(minTY - 40, -1500, c)).toEqual({ kind: "snap", snap: c.maxSnap })
+    expect(resolveRelease(minTY - 40, -100, c)).toEqual({ kind: "snap", snap: c.minSnap })
   })
 
-  it("dismissible=false では下方向にどれだけ引いても閉じない", () => {
-    const nonDismissible = config({ dismissible: false })
-    expect(
-      resolveRelease(minTY, nonDismissible.panelH * 2, nonDismissible.minSnap, nonDismissible),
-    ).toEqual({ kind: "snap", snap: nonDismissible.minSnap })
-    expect(
-      resolveRelease(0, nonDismissible.panelH * 2, nonDismissible.maxSnap, nonDismissible),
-    ).toEqual({ kind: "snap", snap: nonDismissible.minSnap })
+  it("FULL から下へ速く弾くと下の段へ、ゆっくりなら FULL に戻る", () => {
+    expect(resolveRelease(30, 2000, c)).toEqual({ kind: "snap", snap: c.minSnap })
+    expect(resolveRelease(30, 0, c)).toEqual({ kind: "snap", snap: c.maxSnap })
   })
 
-  it("上方向は 1 段階上の snap へ", () => {
-    expect(resolveRelease(minTY, -40, c.minSnap, c)).toEqual({
-      kind: "snap",
-      snap: c.maxSnap,
-    })
+  it("予測が一番下の段の半分を下回ったら閉じる（速く弾けば短い距離でも閉じる）", () => {
+    const closeTY = (c.maxSnap - c.minSnap * CLOSE_PROJECTION_RATIO) * H
+    expect(resolveRelease(closeTY + 1, 0, c)).toEqual({ kind: "close" })
+    expect(resolveRelease(closeTY - 1, 0, c)).toEqual({ kind: "snap", snap: c.minSnap })
+    // 一番下の段から 30px しか動かしていなくても、下へ速く弾けば閉じる
+    expect(projectPosition(minTY + 30, 2500, decelerationRates.fast)).toBeGreaterThan(closeTY)
+    expect(resolveRelease(minTY + 30, 2500, c)).toEqual({ kind: "close" })
   })
 
-  it("FULL からさらに上へ引いたら FULL に戻す", () => {
-    expect(resolveRelease(0, -40, c.maxSnap, c)).toEqual({
-      kind: "snap",
-      snap: c.maxSnap,
-    })
+  it("dismissible=false では下へどれだけ速く弾いても閉じず、一番下の段へ", () => {
+    const nd = config({ dismissible: false })
+    expect(resolveRelease(minTY + 60, 5000, nd)).toEqual({ kind: "snap", snap: nd.minSnap })
+    expect(resolveRelease(0, 5000, nd)).toEqual({ kind: "snap", snap: nd.minSnap })
   })
 
-  it("FULL から少し下は collapse、大きく引けば close", () => {
-    expect(resolveRelease(0, 60, c.maxSnap, c)).toEqual({
-      kind: "snap",
-      snap: c.minSnap,
-    })
-    const closeDy = minTY + c.panelH * CLOSE_DRAG_RATIO + 1
-    expect(resolveRelease(0, closeDy, c.maxSnap, c)).toEqual({ kind: "close" })
+  it("一番上の段より上（端の抵抗）で離すと FULL に戻る", () => {
+    expect(resolveRelease(-40, -800, c)).toEqual({ kind: "snap", snap: c.maxSnap })
   })
 
-  it("3 点 snap でも最近接に着地する", () => {
+  it("3 点 snap: 遅い離しは近い段、速い弾きは段を飛ばせる", () => {
     const three = config({ points: [0.4, 0.65, 0.92], minSnap: 0.4 })
-    // 0.65 相当の位置で微小移動 → 0.65 に戻る
-    const ty = (three.maxSnap - 0.65) * three.H
-    expect(resolveRelease(ty, 10, 0.65, three)).toEqual({ kind: "snap", snap: 0.65 })
+    const mid = snapToTranslateY(0.65, three)
+    expect(resolveRelease(mid + 10, 0, three)).toEqual({ kind: "snap", snap: 0.65 })
+    expect(resolveRelease(mid - 30, -800, three)).toEqual({ kind: "snap", snap: 0.92 })
+    expect(resolveRelease(snapToTranslateY(0.4, three), -4000, three)).toEqual({ kind: "snap", snap: 0.92 })
   })
 })
 
 describe("dedicated handle capture", () => {
   it("captures touch before move, regardless of body scroll position", () => {
-    expect(shouldCaptureDrag(0, { active: .92, maxSnap: .92, scrollTop: 120, animating: false })).toBe(false)
-    expect(shouldStartHandleDrag(false, false)).toBe(true)
+    expect(shouldCaptureDrag(0, { active: .92, maxSnap: .92, scrollTop: 120, phase: "idle" })).toBe(false)
+    expect(shouldStartHandleDrag("idle", false)).toBe(true)
   })
-  it("does not interrupt animation or keyboard viewport", () => {
-    expect(shouldStartHandleDrag(true, false)).toBe(false)
-    expect(shouldStartHandleDrag(false, true)).toBe(false)
+  it("動いている途中でも掴める。閉じる途中・キーボードで縮んだ作業領域では掴まない", () => {
+    expect(shouldStartHandleDrag("moving", false)).toBe(true)
+    expect(shouldStartHandleDrag("closing", false)).toBe(false)
+    expect(shouldStartHandleDrag("idle", true)).toBe(false)
   })
 })
 

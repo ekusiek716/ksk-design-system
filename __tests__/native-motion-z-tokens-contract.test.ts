@@ -160,11 +160,6 @@ const RETAINED_LITERALS: Record<string, { literals: string[]; reason: string }> 
     literals: ["duration: 800", "duration: 800"],
     reason: "明滅の 1 往復の片道。Web のスケール（最大 Slower 500）に無い長さで、Web の Skeleton は CSS animation（別実装）",
   },
-  "src/native/components/Sheet.tsx": {
-    literals: ["PLAIN_DUR = 220", "SNAP_DUR = 180"],
-    reason:
-      "native の Sheet は RN の Animated で動く別実装。PLAIN_DUR(220) は既定カーブ、SNAP_DUR(180) は Easing.out(cubic) と組の尺。Web の Sheet-Enter(320) / Sheet-Settle(280) は Emphasized（別カーブ）と対の値で、寄せると体感が変わる",
-  },
   "src/native/components/Celebration.tsx": {
     literals: ["BURST_DURATION_MS = 1150", "duration: 160"],
     reason:

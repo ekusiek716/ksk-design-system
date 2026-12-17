@@ -145,8 +145,8 @@ function expectRevealWithoutFallback(closed: number, settled: number) {
   expect(moving).toBeLessThan(closed)
   expect(moving).toBeGreaterThan(settled)
 
-  // 入口アニメーション（≤ 220ms）を待てば最終位置に着いている
-  advance(300)
+  // 入口のばね（standard: 減衰比 1・応答 0.35 秒。画面の高さほどでも約 0.55 秒で止まる）を待てば最終位置に着いている
+  advance(700)
   expect(panelTranslateY()).toBeCloseTo(settled)
 
   // 保険の時刻を過ぎても位置は変わらない

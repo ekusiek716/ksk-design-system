@@ -1,6 +1,8 @@
 import React from "react"
-import { View, Platform, type ViewProps, type ViewStyle } from "react-native"
+import { View, Platform, StyleSheet, type ViewProps, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
+import { useReduceTransparency } from "./use-reduce-transparency"
+import { formatRgba, parseHexColor } from "../glass-accent-fill"
 
 export type GlassIntensity = "subtle" | "regular" | "thick"
 export type GlassTint = "light" | "dark" | "system"
@@ -58,6 +60,11 @@ const glassEffectStyleMap: Record<GlassIntensity, GlassEffectStyle> = {
  *   3. Web (RNW) → CSS の backdrop-filter で擬似
  *   4. それ以外 (Android / optional peer 未導入) → 半透明 surface
  *
+ * OS の「透明度を下げる」（iOS）が有効なときは、どの tier でも中身の後ろに不透明な面を敷く
+ * （ぼかし・半透明を隠し、上辺の光をやめ、縁は低強調の線。外側の部品は入れ替えないので中身は作り直されない）。Web の glass.css の
+ * `prefers-reduced-transparency` と同じ考え方で、面の明暗は tint に合わせる
+ * （明るいガラス → 明るい面、暗いガラス → 暗い面。文字のコントラストを保つ）。
+ *
  * expo-glass-effect / expo-blur は optional peerDependency。
  * consumer 側でインストールすると自動で上位 tier に切り替わる。
  */
@@ -80,7 +87,8 @@ export function GlassView({
   children,
   ...rest
 }: GlassViewProps) {
-  const { scales, mode } = useTheme()
+  const { scales, mode, theme } = useTheme()
+  const reduceTransparency = useReduceTransparency()
   const radius = borderRadius ?? scales.borderRadius.lg
   const cfg = intensityMap[intensity]
   const resolvedTint: "light" | "dark" =
@@ -94,13 +102,38 @@ export function GlassView({
   const resolvedHighlightColor = highlightColor ??
     (resolvedTint === "light" ? "rgba(255, 255, 255, 0.72)" : "rgba(255, 255, 255, 0.22)")
 
+  // 透明度を下げる設定では縁を低強調の線にする（ガラスの光る縁をやめる）
+  const rimColorNow = reduceTransparency ? theme.border["low-emphasis"] : resolvedRimColor
+  const showHighlightNow = showHighlight && !reduceTransparency
+
   const baseStyle: ViewStyle = {
     ...(absoluteFill ? StyleAbsoluteFill : {}),
     borderRadius: radius,
     overflow: "hidden",
     backgroundColor: resolvedBackgroundFill,
     borderWidth: showRim ? 1 : 0,
-    borderColor: resolvedRimColor,
+    borderColor: rimColorNow,
+  }
+
+  // ── 透明度を下げる: 中身の後ろに不透明な面を敷く ──
+  // 外側の部品（Liquid Glass / BlurView / View）は設定で入れ替えない。入れ替えると中身が作り直され、
+  // 入力中の値・スクロール位置・フォーカスが失われる（BottomSheetFrame の glass は本文ごと中に入る）。
+  // 面はどの tier でも 1 枚目の子の位置に置き（無いときは null）、中身の位置を変えない。
+  // 利用側が style で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass は
+  // "transparent" を渡す）この面で隠す。利用側が不透明な色を明示していればその色で敷く。
+  let opaqueLayer: React.ReactNode = null
+  if (reduceTransparency) {
+    const consumerBackground = StyleSheet.flatten(style)?.backgroundColor
+    const opaqueBackground =
+      typeof consumerBackground === "string" && !isTranslucentColor(consumerBackground)
+        ? consumerBackground
+        : resolveOpaqueGlassFill(resolvedTint, mode, theme.surface, { tintColor, backgroundFill })
+    opaqueLayer = (
+      <View
+        pointerEvents="none"
+        style={{ ...StyleAbsoluteFill, borderRadius: radius, backgroundColor: opaqueBackground }}
+      />
+    )
   }
 
   // ── Tier 1: iOS 26+ + expo-glass-effect ──
@@ -114,8 +147,9 @@ export function GlassView({
         style={[baseStyle, { backgroundColor: "transparent" }, style]}
         {...rest}
       >
-        {showRim && <GlassRim borderRadius={radius} borderColor={resolvedRimColor} />}
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showRim && <GlassRim borderRadius={radius} borderColor={rimColorNow} />}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </LoadedGlassEffectView>
     )
@@ -134,8 +168,9 @@ export function GlassView({
         style={[baseStyle, { backgroundColor: "transparent" }, style]}
         {...rest}
       >
-        {showRim && <GlassRim borderRadius={radius} borderColor={resolvedRimColor} />}
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showRim && <GlassRim borderRadius={radius} borderColor={rimColorNow} />}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </LoadedBlurView>
     )
@@ -151,7 +186,8 @@ export function GlassView({
     }
     return (
       <View style={[webStyle as ViewStyle, style]} {...rest}>
-        {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+        {opaqueLayer}
+        {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
         {children}
       </View>
     )
@@ -160,10 +196,62 @@ export function GlassView({
   // ── Tier 3: Android / expo-blur 未導入 ──
   return (
     <View style={[baseStyle, style]} {...rest}>
-      {showHighlight && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
+      {opaqueLayer}
+      {showHighlightNow && <GlassHighlight borderRadius={radius} color={resolvedHighlightColor} />}
       {children}
     </View>
   )
+}
+
+/**
+ * 透明度を下げる設定のときの面の色。
+ * - 呼び出し側が色付きのガラス（`tintColor` / `backgroundFill`。例: ブランド色のガラスの FAB）を
+ *   渡していれば、その色を不透明にして使う（上の白い文字・アイコンのコントラストを保つ）。
+ *   `tintColor` を優先する（native の Liquid Glass ではこちらが面の色を担う）。
+ * - 渡していなければ、ガラスの明暗（tint）と同じ明暗の不透明な面（明るいガラスの上の文字は暗く、
+ *   暗いガラスの上の文字は明るいので、明暗をそろえれば読める）。
+ */
+export function resolveOpaqueGlassFill(
+  tint: "light" | "dark",
+  mode: string,
+  surface: { primary: string; inverse: string },
+  supplied: { tintColor?: string; backgroundFill?: string } = {},
+): string {
+  const accent = supplied.tintColor ?? supplied.backgroundFill
+  if (accent) return toOpaqueColor(accent)
+  const modeTint = mode === "dark" ? "dark" : "light"
+  return tint === modeTint ? surface.primary : surface.inverse
+}
+
+/** 透明・半透明の色か（`transparent`、`rgba()` / `hsla()` の 4 つ目が 1 未満、`#RGBA` / `#RRGGBBAA` の透明度が 1 未満） */
+export function isTranslucentColor(color: string): boolean {
+  const value = color.trim()
+  if (value.toLowerCase() === "transparent") return true
+  const fn = /^(rgba?|hsla?)\(\s*[^,)]+,\s*[^,)]+,\s*[^,)]+,\s*([^)]+)\)$/i.exec(value)
+  if (fn) {
+    const alpha = fn[2].trim()
+    const n = alpha.endsWith("%") ? Number.parseFloat(alpha) / 100 : Number.parseFloat(alpha)
+    return Number.isFinite(n) && n < 1
+  }
+  if (value.startsWith("#")) {
+    const parsed = parseHexColor(value)
+    return parsed !== null && parsed.a < 1
+  }
+  return false
+}
+
+/** 色の透明度を外す（`rgba()` / `hsla()` の 4 つ目と、`#RGBA` / `#RRGGBBAA` の末尾）。解釈できなければそのまま */
+export function toOpaqueColor(color: string): string {
+  const fn = /^\s*(rgba?|hsla?)\(\s*([^,)]+),\s*([^,)]+),\s*([^,)]+)(?:,\s*[^)]+)?\)\s*$/i.exec(color)
+  if (fn) {
+    const kind = fn[1].toLowerCase().startsWith("rgb") ? "rgb" : "hsl"
+    return `${kind}(${fn[2].trim()}, ${fn[3].trim()}, ${fn[4].trim()})`
+  }
+  if (color.trim().startsWith("#")) {
+    const parsed = parseHexColor(color)
+    if (parsed && parsed.a < 1) return formatRgba({ ...parsed, a: 1 })
+  }
+  return color
 }
 
 const StyleAbsoluteFill = {

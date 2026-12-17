@@ -73,7 +73,22 @@ Web は `ksk-design-system`、native は `ksk-design-system/native/ui` から同
 - 利用側への影響: この回では無し（新しいトークンを足しただけで、既存トークンの値は同じ）。
 
 native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`）で設定を読む。
-今は Celebration・CelebrationDialog・Skeleton と絵文字の弾み（`use-emoji-bounce`）だけが対応している。
+対応している部品: Sheet（snapPoints あり・なし）・SwipeRow・Toast・Celebration・CelebrationDialog・Skeleton・
+絵文字の弾み（`use-emoji-bounce`）・押下の縮み（`use-press-scale`）。
+Dialog・Popover・CoachMarkOverlay・ImageGallery は Modal の `animationType="fade"`（位置を動かさないフェード）なので、
+設定が有効でもそのままでよい（作法の「フェードまでは消さない」に当たる）。
+
+### 透明度を下げる設定（native の GlassView）
+
+iOS の「透明度を下げる」が有効なときは、native の `GlassView` が中身の後ろに不透明な面を敷き（ぼかし・半透明を隠し）、上辺の光をやめ、
+ガラスの明暗（tint）と同じ明暗の不透明な面（`surface.primary` / `surface.inverse`）で描く。
+色付きのガラス（`tintColor` / `backgroundFill` を渡したもの。ブランド色のガラスの FAB 等）は、その色を不透明にして使う
+（上の白い文字・アイコンを白い面に乗せない）。
+利用側が `style` で背景を透明・半透明にしていても（BottomSheetFrame / KeyboardAwareSheetFooter の glass）不透明な面で上書きし、
+不透明な色を明示していればその色を使う。
+外側の部品（Liquid Glass / BlurView / View）は設定で入れ替えないので、切り替えても中身（入力中の値・スクロール位置・フォーカス）は作り直されない。
+Web の `glass.css` の `prefers-reduced-transparency` と同じ考え方。設定の購読は
+`src/native/components/use-reduce-transparency.ts`（全体で 1 つ）。Android・react-native-web には同じ設定が無いので従来どおり。
 
 ## 部品ごとの対応表（2026-12-17 時点）
 
@@ -86,12 +101,14 @@ native は `useReduceMotionState`（`src/native/components/use-reduce-motion.ts`
 | Web `Toast` | ○ 下（入ってきた向き）へ払う | ○ 戻りは初速つきのばね、消えるときは払った速度のまま下へ | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 戻る途中で掴める | ○ 上へは粘る | ○ 入場・退場を Crossfade のフェードに置き換える |
 | Web `ImageGallery` のスワイプ | × 離した時の差分 40px だけで判定 | × | × | — | × | — |
 | Web ドラッグ横送り（`useDragScroll`） | ○ | × 離すと止まる | × | — | — | — |
-| native `Sheet` | ○ | × `Animated.timing` | × ±20/40px の固定しきい値 | × アニメ中は掴めない | × `RUBBER_MAX`=4px で実質壁 | × |
+| native `Sheet`（snapPoints あり） | ○ | ○ `Animated.spring`（`scales.motion.spring`・初速 px/秒）。弾いて閉じると、その速度のまま下へ出ていく | ○ `pickSnapPoint`（fast）。予測が一番下の段の半分より下なら閉じる | ○ 入場・段を移る途中に掴める（閉じる途中は掴めない） | ○ 一番上の段より上（閉じられないときは一番下の段より下）。上限 120px、下に裾を伸ばす | ○ 入場はフェード、着地は置くだけ、弾いて閉じるとその場で閉じる |
+| native `Sheet`（snapPoints なし） | — | — | — | — | — | ○ 入場はばね standard、設定が有効ならフェード |
 | native `SwipeRow` | ○ | ○ `Animated.spring`（`scales.motion.spring`・初速 px/秒） | ○ `pickSnapPoint`（fast） | ○ 開いた行・動いている途中を掴んでも跳ばない | ○ 両端で粘る | ○ 離した後はばねを使わず行き先へ置く |
 | native `Toast` | ○ 上（入ってきた向き）へ払う | ○ 戻り・退場とも初速つきのばね | ○ 予測位置が高さの半分を越えたら消す（fast） | ○ 入場・戻る途中で掴める | ○ 下へは粘る | ○ 位置の動きを止め、Crossfade のフェードで出し入れ |
 | native `Slider` | ○ | — | — | — | — | — |
 
-土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は #972（下の節）、SwipeRow・Toast（Web・native）は #975 で埋めた。
+土台の回（#969）で入ったのは関数とトークンだけ。Web の Sheet は #972（下の節）、SwipeRow・Toast（Web・native）は #975、
+native の Sheet は 0800 の回（下の「native の Sheet の動き」）で埋めた。
 並び: Web のシート → SwipeRow・Toast・触覚 → native のシート。
 
 Web の SwipeRow・Toast は `src/lib/use-spring-driver.ts`（requestAnimationFrame で 1 本のばねを動かし、
@@ -99,7 +116,7 @@ transform を要素へ直接書く）で動かす。消えた Toast を退場が
 
 ## 触覚
 
-動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した・Web の Sheet が
+動きが「決まった」瞬間に軽い触覚を出す（SwipeRow の開閉が変わった・Toast を払って消した・Sheet〔Web・native〕が
 掴んだときと違う段に落ち着いた〔`selection`〕）。Sheet は閉じる操作では鳴らさない（Toast は払って消す操作が
 「決まった」ことを知らせるが、Sheet の閉じるは snapPoints の無い下シートやドロワーにも共通の動きで、
 段の移動だけを触覚の対象にそろえた）。
@@ -142,6 +159,40 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
 - **確認**: `__tests__/browser/sheet-interruptible.test.tsx`（実ブラウザで掴み直し・投げ・端の抵抗・
   背景の暗さ・描き直し無し・動きを減らす設定）、`__tests__/sheet-motion.test.ts`（駆動部）、
   `__tests__/sheet-snap-momentum.test.tsx`（段の選び方）。
+
+## native の Sheet の動き（2026-12-17）
+
+`src/native/components/Sheet.tsx`（RN の `Animated` と `PanResponder` だけ。reanimated・gesture-handler は使わない）と、
+判定の純ロジック `src/native/sheet-snap-gesture.ts`。Web の Sheet と同じ決まりで動かす。
+
+- **位置は 1 本の `Animated.Value`（translateY、native driver）**。指が動いても React は描き直さない
+  （`setValue` だけ）。背景の暗さはこの値の interpolate で、指の位置に連動する。
+- **途中で掴む**: 入場・段の移動の途中にハンドル（触れた時点）か本文（遊び幅 6px を越えた時点）で掴むと、
+  `stopAnimation` で受け取った見えている位置から指に付いてくる。native driver の値は非同期でしか読めないので、
+  届くまでは動かさない（止めた位置のまま）。遊び幅の分は指の移動から引き、掴んだ瞬間に跳ばない。
+  動かさずに離したら続きをする。入場の途中で掴んだときは入場を「完了」として扱い、#248 の保険で
+  最終位置へ跳ばさない。閉じる途中は掴めない（閉じ通知の後で開き直す経路を作らない）。
+- **投げる・着地の予測**: 速度は `createVelocityTracker`（`nativeEvent.timestamp`、px/秒）。行き先は
+  `pickSnapPoint`（減速 fast）。予測が一番下の段の半分を下回ったら閉じる（dismissible のときだけ）。
+  投げたら momentum、止めてから離したら standard のばねで、初速を `Animated.spring` の `velocity`（px/秒）に渡す。
+- **閉じる**: 閉じた位置の 1 割先を目標にしたばねで、閉じた位置に届いた所で終えて `onClose`
+  （ばねの漸近する尾を待たない）。親が閉じなかったら掴んだ時点の段へ戻す（#797）。
+- **端で粘る**: `rubberBandClamp`（d = 120px。Web と同じ）。越えた位置で掴み直したら
+  `rubberBandClampInverse` で抵抗を掛ける前の位置を起点にする。パネルの下に同じ地の「裾」を伸ばし、
+  上へ引いた・行き過ぎたときに下の隙間を見せない。
+- **触覚**: 掴んだ時点の段と別の段へ行くことが決まった瞬間に `useHaptic()("selection")`。閉じるときは鳴らさない。
+- **動きを減らす設定**: 入場は位置を動かさず Crossfade（150ms）で不透明度を上げる（背景の暗さも一緒に）。
+  離した後は段へ置くだけ、弾いて閉じるとその場で閉じる（ほかの閉じ方と同じく Modal が消える）。指に 1:1 はそのまま。
+  入場・段の移動の途中で設定が有効になった（初回の取得が onShow より遅れた・開いている間に変えた）ときは、
+  動いているばねを止めて行き先に置く（snapPoints の無い Sheet も同じ）。
+- **#588 との関係**: snapPoints の無いシートは、入場（ばね／フェード）が終わったら animated 値に頼らず
+  固定値（translate 0・不透明度 1）で描く（#588 の対策をそのまま残し、フェードにも同じ扱いを足した）。
+  snapPoints のシートは以前から animated の transform で動いている（段の移動に必要）。視差効果を減らす設定の
+  入場フェードだけは、終わったら固定の不透明度 1 に切り替える。
+- **確認**: `__tests__/native-sheet-snap-motion.test.tsx`（react-native-web の実物の Animated で、途中の掴み直し・投げ・
+  端の抵抗・閉じる・触覚・動きを減らす設定）、`__tests__/native-sheet-plain-motion.test.tsx`、
+  `__tests__/native-sheet-snap-gesture.test.ts`（判定の純ロジック）。実機の確認項目は
+  `examples/native-device-review/README.md` の 7・8 と `contracts/native-device-verification.json`。
 
 ## 確認のしかた（実装する回で）
 
