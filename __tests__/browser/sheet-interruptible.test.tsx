@@ -731,9 +731,22 @@ describe("動きを減らす設定", () => {
 describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
   type Mode = "controlled" | "uncontrolled" | "rejecting"
 
-  function HapticSnapSheet({ onHaptic, mode = "controlled" }: { onHaptic: (kind: HapticKind) => void; mode?: Mode }) {
-    const [snap, setSnap] = React.useState<SnapPoint | null>(0.4)
-    const [open, setOpen] = React.useState(true)
+  function HapticSnapSheet({
+    onHaptic,
+    mode = "controlled",
+    initial = 0.4,
+    acceptClose = true,
+  }: {
+    onHaptic: (kind: HapticKind) => void
+    mode?: Mode
+    initial?: SnapPoint
+    acceptClose?: boolean
+  }) {
+    const [snap, setSnap] = React.useState<SnapPoint | null>(initial)
+    const [open, setOpenState] = React.useState(true)
+    const setOpen = (next: boolean) => {
+      if (acceptClose || next) setOpenState(next)
+    }
     const snapProps =
       mode === "controlled"
         ? { activeSnapPoint: snap, setActiveSnapPoint: setSnap }
@@ -757,11 +770,11 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
 
   const handleOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".cursor-grab")!
 
-  async function open(onHaptic: (kind: HapticKind) => void, mode?: Mode) {
-    await mount(<HapticSnapSheet onHaptic={onHaptic} mode={mode} />)
+  async function open(onHaptic: (kind: HapticKind) => void, mode?: Mode, extra: { initial?: SnapPoint; acceptClose?: boolean } = {}) {
+    await mount(<HapticSnapSheet onHaptic={onHaptic} mode={mode} {...extra} />)
     await until(() => content() != null, "シートが出る")
     const el = content()!
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    await settled(el, "y", extra.initial === 0.9 ? 0 : (0.5 / 0.9) * el.offsetHeight)
     return el
   }
 
@@ -840,6 +853,15 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const el = await open(onHaptic)
     await drag(el, 160, 2)
     await until(() => content() == null, "閉じて外れる")
+    expect(onHaptic).not.toHaveBeenCalled()
+  })
+
+  it("上の段から下へ弾いて閉じようとし、親が閉じを受け入れず最下段へ戻るときも鳴らさない（閉じる操作）", async () => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic, "controlled", { initial: 0.9, acceptClose: false })
+    await drag(el, 400, 2)
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expect(content()).not.toBeNull()
     expect(onHaptic).not.toHaveBeenCalled()
   })
 

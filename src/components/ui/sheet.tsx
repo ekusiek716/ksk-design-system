@@ -2761,7 +2761,9 @@ function SnapBottomSheetContent({
       // 経路（handleOpenChange）は変えない＝親が最後の段を覚える使い方は保つ。
       setActiveSnapPoint(snapPoints[0])
       close()
-      reconcileAfterRelease(fromIndex)
+      // 閉じる操作は鳴らさない。親が閉じを受け入れず最下段へ戻る場合も、開閉の応答の速さや
+      // 描画環境（レイアウトの無い jsdom 等）で結果が変わらないよう、この分岐は常に鳴らさない。
+      reconcileAfterRelease(-1)
       return
     }
     const { index } = pickSnapPoint(visible, -offsetVelocity, snapRatios, decelerationRates.fast)
