@@ -37,7 +37,7 @@ import {
   type SheetMotionPhase,
   type SnapGestureConfig,
 } from "../sheet-snap-gesture"
-import { getSheetReleaseDebugOverlay, reportSheetRelease } from "../sheet-release-debug"
+import { renderSheetReleaseDebugOverlay, reportSheetRelease } from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
 import { useLatestRef } from "../../lib/use-latest-ref"
 import { useHaptic } from "./Haptics"
@@ -957,8 +957,6 @@ function SnapBottomSheet({
     }
   })
 
-  const DebugOverlay = getSheetReleaseDebugOverlay()
-
   // overlay opacity：translateY に追従（フル=濃く、閉=透明）
   const overlayOpacity = useMemo(
     () =>
@@ -1124,7 +1122,7 @@ function SnapBottomSheet({
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}
       <ToastOutlet active={open} />
       {/* 実機確認アプリの -debugSheet（離したときの判断の表示）。登録が無ければ何も描かない */}
-      {DebugOverlay && <DebugOverlay />}
+      {renderSheetReleaseDebugOverlay()}
     </Modal>
   )
 }

@@ -5,7 +5,7 @@
  * 何も登録していなければ Sheet は何もしない（表示も計算も増えない）。
  * 表示する部品は Sheet の Modal の中（一番手前）に描かれる。Modal の外に置くとシートの下に隠れるため。
  */
-import type * as React from "react"
+import * as React from "react"
 import type { ReleaseAction, ReleaseClock } from "./sheet-snap-gesture"
 
 export interface SheetReleaseDebugInfo {
@@ -51,7 +51,7 @@ export function reportSheetRelease(info: SheetReleaseDebugInfo): void {
   listener?.(info)
 }
 
-/** 登録が無ければ null */
-export function getSheetReleaseDebugOverlay(): React.ComponentType | null {
-  return overlay
+/** 登録した部品を描く要素。登録が無ければ null（Sheet は何も描かない） */
+export function renderSheetReleaseDebugOverlay(): React.ReactElement | null {
+  return overlay ? React.createElement(overlay) : null
 }
