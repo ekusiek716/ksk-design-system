@@ -14,6 +14,7 @@ import {
   pickSnapPoint,
   projectPosition,
   rubberBandClamp,
+  SNAP_FLICK_VELOCITY,
   springPresets,
 } from "@/lib/motion"
 import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
@@ -2749,9 +2750,13 @@ function SnapBottomSheetContent({
     const visible = maxSnap - motion.offset
     // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）。
     // シートは遠くへ飛ばしたくないので減速は fast（0.99）。
+    // 速く弾いた（SNAP_FLICK_VELOCITY px/秒以上）なら、予測が届かなくても速度の向きの次の段へ進む。
+    // 予測だけだと 30〜40px の素早い弾き（約 500px/秒 → 予測は約 50px 先）では段の間を越えず、元の段に戻っていた。
+    // 一番下の段より下で下へ弾いたら閉じる（native の Sheet と同じ決まり）。
+    const flickDown = offsetVelocity * vh >= SNAP_FLICK_VELOCITY && visible < minSnap
     if (
       dismissible &&
-      projectPosition(visible, -offsetVelocity, decelerationRates.fast) < minSnap * 0.5
+      (projectPosition(visible, -offsetVelocity, decelerationRates.fast) < minSnap * 0.5 || flickDown)
     ) {
       settle(maxSnap - snapRatios[0], offsetVelocity, springPresets.momentum)
       // #821: ドラッグ中は途中の比率（例 0.15）を consumer の setActiveSnapPoint へ
@@ -2766,7 +2771,9 @@ function SnapBottomSheetContent({
       reconcileAfterRelease(-1)
       return
     }
-    const { index } = pickSnapPoint(visible, -offsetVelocity, snapRatios, decelerationRates.fast)
+    const { index } = pickSnapPoint(visible, -offsetVelocity, snapRatios, decelerationRates.fast, {
+      flickVelocity: SNAP_FLICK_VELOCITY / vh,
+    })
     // 指の速度を初速にして段へ着地する。投げたとき（速度あり）は momentum（少しだけ行き過ぎて戻る）、
     // 指を止めてから離したときは行き過ぎない standard（勢いの無い動きは弾ませない）。
     settle(

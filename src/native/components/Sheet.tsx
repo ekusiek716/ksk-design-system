@@ -23,18 +23,21 @@ import { resolveTypo } from "../typography"
 import { resolveSheetViewportLayout } from "../sheet-viewport-layout"
 import { createRevealLifecycle } from "../modal-reveal-lifecycle"
 import {
+  chooseReleaseVelocity,
   CLOSE_OVERSHOOT_RATIO,
+  decideRelease,
   DRAG_THRESHOLD,
   resolveDragTranslateY,
   resolveGrabStartTranslateY,
   resolveRejectedClose,
-  resolveRelease,
   shouldCaptureDrag,
   shouldStartHandleDrag,
   snapToTranslateY,
+  type ReleaseClock,
   type SheetMotionPhase,
   type SnapGestureConfig,
 } from "../sheet-snap-gesture"
+import { getSheetReleaseDebugOverlay, reportSheetRelease } from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
 import { useLatestRef } from "../../lib/use-latest-ref"
 import { useHaptic } from "./Haptics"
@@ -390,6 +393,11 @@ interface SheetDrag {
   lastDy: number
   /** 掴んだ位置が届く前に指を離した: 届いたらこの速度（px/秒）で離した処理を続ける */
   releasedVelocity: number | null
+  /** 掴んだ時刻（タッチの時計 / JS が受け取った時計。ms） */
+  grantEventTime: number
+  grantReceivedTime: number
+  /** 離した瞬間に測った速度の内訳（-debugSheet の表示用） */
+  measure: { clock: ReleaseClock; eventVelocity: number; eventSpan: number; receivedVelocity: number; receivedSpan: number } | null
   /** 開閉・キーボード・次の掴みで捨てた（遅れて届いた掴んだ位置を使わない） */
   cancelled: boolean
 }
@@ -397,8 +405,17 @@ interface SheetDrag {
 /** 掴んだ位置（native driver の stopAnimation）が届かなかったときに、掴んだ時点の段へ戻すまでの猶予 */
 const GRAB_VALUE_FALLBACK_DELAY = 300
 
+/**
+ * タッチの時刻（ms）。iOS（Fabric）は UITouch.timestamp × 1000（RCTSurfaceTouchHandler.mm・BaseTouch.cpp）、
+ * Android は MotionEvent の時刻。無ければ受け取った時刻。
+ */
 function eventTime(e: { nativeEvent?: { timestamp?: number } } | undefined): number {
   return e?.nativeEvent?.timestamp ?? Date.now()
+}
+
+/** JS がイベントを受け取った時刻（ms）。タッチの時計が食い違ったときの代わり（chooseReleaseVelocity） */
+function receivedTime(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()
 }
 
 function clamp(v: number, lo: number, hi: number) {
@@ -520,7 +537,10 @@ function SnapBottomSheet({
     clearTimeout(grabFallbackTimerRef.current)
   }, [])
   useEffect(() => () => clearTimeout(grabFallbackTimerRef.current), [])
+  // 速度は 2 つの時計で測る。ふだんはタッチの時刻（tracker）、タッチの時刻の進みが実際と食い違っていたら
+  // 受け取った時刻（receivedTracker）を使う（chooseReleaseVelocity）
   const [tracker] = useState(() => createVelocityTracker())
+  const [receivedTracker] = useState(() => createVelocityTracker())
   // 視差効果を減らす設定の入場フェード。終わったら #588 と同じく animated 値に頼らず固定値で描く。
   const [fade] = useState(() => new Animated.Value(1))
   const [entryFaded, setEntryFaded] = useState(false)
@@ -745,7 +765,21 @@ function SnapBottomSheet({
       return
     }
     // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）
-    const action = resolveRelease(translateYRef.current, velocity, config)
+    const releasedTY = translateYRef.current
+    const decision = decideRelease(releasedTY, velocity, config)
+    const action = decision.action
+    if (drag.measure) {
+      reportSheetRelease({
+        velocity,
+        ...drag.measure,
+        releasedTY,
+        projectedTY: decision.projectedTY,
+        projectedSnap: config.maxSnap - decision.projectedTY / config.H,
+        flick: decision.flick,
+        fromSnap: drag.startActive,
+        action,
+      })
+    }
     if (action.kind === "close") {
       const startActive = drag.startActive
       const notifyClose = () => {
@@ -816,11 +850,16 @@ function SnapBottomSheet({
           moved: Math.abs(g.dy) >= DRAG_THRESHOLD,
           lastDy: g.dy,
           releasedVelocity: null,
+          grantEventTime: eventTime(e),
+          grantReceivedTime: receivedTime(),
+          measure: null,
           cancelled: false,
         }
         dragRef.current = drag
         tracker.reset()
-        tracker.add(g.dy, eventTime(e))
+        tracker.add(g.dy, drag.grantEventTime)
+        receivedTracker.reset()
+        receivedTracker.add(g.dy, drag.grantReceivedTime)
         if (!drag.wasMoving) {
           drag.start = translateYRef.current
           return
@@ -855,6 +894,7 @@ function SnapBottomSheet({
         const drag = dragRef.current
         if (!drag) return
         tracker.add(g.dy, eventTime(e))
+        receivedTracker.add(g.dy, receivedTime())
         drag.lastDy = g.dy
         if (Math.abs(g.dy - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
         if (drag.start === null) return
@@ -865,8 +905,20 @@ function SnapBottomSheet({
         const drag = dragRef.current
         dragRef.current = null
         if (!drag) return
-        const velocity = tracker.velocity(eventTime(e))
+        const releasedAt = eventTime(e)
+        const receivedAt = receivedTime()
+        const event = { velocity: tracker.velocity(releasedAt), span: releasedAt - drag.grantEventTime }
+        const received = { velocity: receivedTracker.velocity(receivedAt), span: receivedAt - drag.grantReceivedTime }
+        const { velocity, clock } = chooseReleaseVelocity(event, received)
+        drag.measure = {
+          clock,
+          eventVelocity: event.velocity,
+          eventSpan: event.span,
+          receivedVelocity: received.velocity,
+          receivedSpan: received.span,
+        }
         tracker.reset()
+        receivedTracker.reset()
         if (drag.start === null && drag.moved) {
           // 掴んだ位置がまだ届いていない（native driver）: 届いてから離した処理を続ける
           drag.releasedVelocity = velocity
@@ -884,6 +936,7 @@ function SnapBottomSheet({
         const drag = dragRef.current
         dragRef.current = null
         tracker.reset()
+        receivedTracker.reset()
         if (!drag || keyboardReducedViewportRef.current) return
         drag.cancelled = true
         moveTo(drag.startActive)
@@ -903,6 +956,8 @@ function SnapBottomSheet({
       }),
     }
   })
+
+  const DebugOverlay = getSheetReleaseDebugOverlay()
 
   // overlay opacity：translateY に追従（フル=濃く、閉=透明）
   const overlayOpacity = useMemo(
@@ -1068,6 +1123,8 @@ function SnapBottomSheet({
       </KeyboardAvoidingView>
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}
       <ToastOutlet active={open} />
+      {/* 実機確認アプリの -debugSheet（離したときの判断の表示）。登録が無ければ何も描かない */}
+      {DebugOverlay && <DebugOverlay />}
     </Modal>
   )
 }

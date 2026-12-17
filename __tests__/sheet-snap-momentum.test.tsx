@@ -101,6 +101,36 @@ describe("snap の着地の予測（離した位置ではなく、勢いのま�
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(onSnap).toHaveBeenLastCalledWith(0.4)
   })
+  // native の Sheet と同じ決まり（受付の iOS 実測 2026-12-17 の 6 行目）。以前は 36px / 70ms（約 500px/秒）の
+  // 予測が約 50px 先にしか届かず、段の間（0.5 × 768px）を越えないので元の段に戻っていた
+  it("上の段から 36px を 0.07 秒で弾くと、予測が段の間を越えなくても下の段へ行く（閉じない）", () => {
+    const onSnap = vi.fn()
+    const onOpenChange = vi.fn()
+    mount(<Controlled initial={0.9} onSnap={onSnap} onOpenChange={onOpenChange} />)
+    drag(36, { stepMs: 17 })
+    expect(onSnap).toHaveBeenLastCalledWith(0.4)
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it("下の段から 36px を 0.07 秒で上へ弾くと上の段へ、下へ弾くと閉じる", () => {
+    const up = vi.fn()
+    const first = mount(<Controlled initial={0.4} onSnap={up} />)
+    drag(-36, { stepMs: 17 })
+    expect(up).toHaveBeenLastCalledWith(0.9)
+    first.unmount()
+
+    const onOpenChange = vi.fn()
+    mount(<Controlled initial={0.4} onOpenChange={onOpenChange} />)
+    drag(36, { stepMs: 17 })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("同じ 36px でも、指を止めてから離すと元の段へ戻る（弾きとみなさない）", () => {
+    const onSnap = vi.fn()
+    mount(<Controlled initial={0.9} onSnap={onSnap} />)
+    drag(36, { stepMs: 17, releaseAfterMs: 100 })
+    expect(onSnap).toHaveBeenLastCalledWith(0.9)
+  })
 })
 
 describe("snap の端の抵抗（一番上の段より上へ引く）", () => {

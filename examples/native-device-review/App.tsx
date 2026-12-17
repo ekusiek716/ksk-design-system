@@ -11,6 +11,10 @@ import { Sheet } from '../../src/native/components/Sheet'
 import { Chip } from '../../src/native/components/Chip'
 import { GlassView } from '../../src/native/components/GlassView'
 import { KeyboardAwareSheetFooter } from '../../src/native/components/KeyboardAwareSheetFooter'
+import { enableSheetReleaseDebug, isDebugFlagOn } from './SheetReleaseDebug'
+
+// 起動引数 -debugSheet 1（iOS）: シートを離したときの判断（速さ・予測した位置・選んだ段）を右上に出す。付けなければ何も変わらない
+if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) enableSheetReleaseDebug()
 
 const LONG_JA = '過去問の演習で間違えた問題だけを、弱点の分野ごとにまとめて復習する'
 const LONG_WORD = 'ThisIsAVeryLongUnbrokenLabelWithoutAnySpacesToCheckWrapping'
@@ -35,6 +39,8 @@ function GlassBackdrop({ children }: { children: React.ReactNode }) {
  *   xcrun simctl openurl <UDID> "ksk-native-review://review?mode=dark"       （アプリ内の表示をライト/ダークにする）
  * URL は初回に iOS が「開きますか?」と確認する（タップが要る）。確認なしで渡すときは起動引数を使う（iOS のみ）:
  *   xcrun simctl launch <UDID> dev.ksk.designsystem.review -scrollTo glass -open sheet -mode dark
+ * シートを離したときの判断を右上に出すときは -debugSheet 1 を足す（iOS のみ。値が要る: -debugSheet だけでは iOS が読まない）:
+ *   xcrun simctl launch <UDID> dev.ksk.designsystem.review -open sheet -debugSheet 1
  */
 function parseReviewUrl(url: string | null): { scrollTo?: string; open?: string; mode?: string } {
   if (!url) return {}

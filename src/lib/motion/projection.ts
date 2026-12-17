@@ -43,9 +43,27 @@ export interface SnapChoice {
 }
 
 /**
+ * 段を移る「弾き」とみなす速さの既定（位置の単位 / 秒。px なら 400px/秒）。
+ * シートの snapPoints で使う。30〜40px を 0.1 秒弱で弾いたときの速さ（およそ 400〜600px/秒）を拾い、
+ * ゆっくり引いている途中（100〜200px/秒）は拾わない値。
+ */
+export const SNAP_FLICK_VELOCITY = 400
+
+export interface PickSnapPointOptions {
+  /**
+   * この速さ（絶対値）以上で離したら「弾いた」とみなし、予測位置が今の位置より速度の向きに
+   * 進んでいなくても、今の位置より速度の向きにある一番近い段を選ぶ（その向きに段が無ければ予測どおり）。
+   * 減速の予測だけでは、短く弾いたときの予測距離が小さく（fast で 500px/秒なら約 50px）、
+   * 段の間が広いと元の段に戻ってしまうため。省略すると弾きの扱いをしない（予測だけで選ぶ）。
+   */
+  flickVelocity?: number
+}
+
+/**
  * 勢いのまま止まる位置に一番近い段を選ぶ。
  * 予測位置からの距離が同じ段が 2 つあれば、速度の向きにある段を選ぶ（速度 0 なら小さい方）。
  * 速度が ±Infinity なら、その向きで一番遠い段を選ぶ。
+ * options.flickVelocity を渡すと、それ以上の速さで弾いたときは少なくとも速度の向きの次の段へ進む。
  * snapPoints は順不同でよい。空・position が有限の数でないときは RangeError。
  */
 export function pickSnapPoint(
@@ -53,6 +71,7 @@ export function pickSnapPoint(
   velocity: number,
   snapPoints: readonly number[],
   decelerationRate?: number,
+  options: PickSnapPointOptions = {},
 ): SnapChoice {
   if (snapPoints.length === 0) throw new RangeError("pickSnapPoint: snapPoints が空です")
   if (!Number.isFinite(position)) throw new RangeError(`pickSnapPoint: position が有限の数ではありません（${position}）`)
@@ -69,6 +88,19 @@ export function pickSnapPoint(
     if (distance < best || tieBreak) {
       best = distance
       index = i
+    }
+  }
+  const { flickVelocity } = options
+  if (flickVelocity !== undefined && Number.isFinite(velocity) && Math.abs(velocity) >= flickVelocity && velocity !== 0) {
+    const direction = Math.sign(velocity)
+    // 予測がすでに速度の向きへ進んだ段を選んでいれば、そのまま（弾きで遠くへ行けるのを止めない）
+    if ((snapPoints[index] - position) * direction <= 0) {
+      let ahead = -1
+      for (let i = 0; i < snapPoints.length; i += 1) {
+        const distance = (snapPoints[i] - position) * direction
+        if (distance > 0 && (ahead === -1 || distance < (snapPoints[ahead] - position) * direction)) ahead = i
+      }
+      if (ahead !== -1) index = ahead
     }
   }
   return { point: snapPoints[index], index, projected }
