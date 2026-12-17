@@ -56,7 +56,7 @@ UI を書く前に必ず確認すること:
 
 props の名前は軸ごとに 1 つに決めてある（見た目の段階 `variant`・色の意味 `tone`・形 `shape`・密度 `density`・選択中 `selected`・現在地 `active`・有効 `disabled` など）。**新しい props を作る前に `contracts/prop-vocabulary.json` を見て、その軸の正しい名前を使う**。`isActive` / `isSelected` / `compact` / `variant="success"` のような別名は `npm run lint:prop-vocabulary`（`npm run check` に組み込み済み）が落とす。今ある揺れは同ファイルの `knownExceptions` に固定してあり、利用側が壊れるので名前は変えない。
 
-`contracts/components.json` の `props` 欄は手書きの説明文字列で、実際の型とずれても気付けない。props を足す・消す・改名したら、**契約の `props` 欄も同じ変更で直す**。契約に書いた名前が型に無い・DS が宣言した props が契約に無い、は `npm run lint:contract-props`（`npm run check` に組み込み済み）が件数つきで警告する（今は警告だけで CI は落とさない。`--report` で全件、`--strict` で型に無い名前があれば失敗）。props の形は契約の文字列から推測せず、実際の型（tsx）を読む。名前の揺れは `lint:prop-vocabulary`、契約と型の食い違いは `lint:contract-props` が担当する。
+`contracts/components.json` の `props` 欄は手書きの説明文字列で、実際の型とずれても気付けない。props を足す・消す・改名したら、**契約の `props` 欄も同じ変更で直す**。契約に書いた名前が型に無い・DS が宣言した props が契約に無い、は `npm run lint:contract-props`（`npm run check` に組み込み済み）が件数つきで検査する。契約にあるが型に無い名前（stale）は `--strict` で 1 件でもあれば失敗し（型を引けない部品・読めないキーも失敗）、`npm run check` と CI が止まる。型にあるが契約に無い props（missing）は警告だけ（`--report` で全件）。契約の props 欄は「目立つ props だけを書く」運用で、使い方を間違えると見た目・動き・読み上げ・入力の値が壊れる props を優先して書く。props ではない説明は props 欄に書かず rules / description へ。props の形は契約の文字列から推測せず、実際の型（tsx）を読む。名前の揺れは `lint:prop-vocabulary`、契約と型の食い違いは `lint:contract-props` が担当する。
 
 ---
 
