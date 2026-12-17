@@ -404,6 +404,27 @@ describe("createVelocityTracker（離した瞬間の速度）", () => {
   })
 })
 
+describe("pickSnapPoint の flickVelocity（弾いたら少なくとも次の段へ）", () => {
+  const snaps = [0, 350, 700]
+  it("予測が今の段に戻るときでも、弾きの速さ以上なら速度の向きの次の段を選ぶ", () => {
+    // 36px 先で 500px/秒: 予測は 36 + 49.5 ≈ 86（0 に一番近い）
+    expect(pickSnapPoint(36, 500, snaps, 0.99)).toMatchObject({ point: 0 })
+    expect(pickSnapPoint(36, 500, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 350, index: 1 })
+    expect(pickSnapPoint(314, -500, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 0, index: 0 })
+  })
+  it("弾きの速さ未満・速度 0 なら予測どおり", () => {
+    expect(pickSnapPoint(36, 300, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 0 })
+    expect(pickSnapPoint(200, 0, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 350 })
+  })
+  it("予測がすでに先の段を選んでいれば、そのまま（遠くへ投げたのを近い段へ戻さない）", () => {
+    expect(pickSnapPoint(10, 9000, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 700 })
+  })
+  it("速度の向きに段が無ければ予測どおり（一番端で外へ弾いた）", () => {
+    expect(pickSnapPoint(720, 600, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 700 })
+    expect(pickSnapPoint(-20, -600, snaps, 0.99, { flickVelocity: 400 })).toMatchObject({ point: 0 })
+  })
+})
+
 describe("projectMomentum / pickSnapPoint（着地の予測）", () => {
   it("Apple の式: 進む距離 = (速度/1000)·r/(1−r)", () => {
     expect(projectMomentum(1000)).toBeCloseTo(499, 6)

@@ -13,6 +13,8 @@ import {
   shouldStartHandleDrag,
   snapToTranslateY,
   type SnapGestureConfig,
+  chooseReleaseVelocity,
+  isEventClockTrusted,
 } from "../src/native/sheet-snap-gesture"
 import { decelerationRates, projectPosition } from "../src/lib/motion"
 
@@ -208,5 +210,34 @@ describe("native Sheet snap mode — 閉じ要求の拒否からの復帰 (#797)
   it("復帰 timer は open の変化と unmount で解除する", () => {
     expect(source).toContain("clearTimeout(rejectedCloseTimerRef.current)")
     expect(source.match(/clearTimeout\(rejectedCloseTimerRef\.current\)/g)?.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe("isEventClockTrusted / chooseReleaseVelocity（タッチの時計の食い違い）", () => {
+  it("本物の iOS のように 2 つの時計が同じ速さなら、タッチの時計を使う（JS の遅れによる揺れは許す）", () => {
+    expect(isEventClockTrusted(1400, 1400)).toBe(true)
+    expect(isEventClockTrusted(1400, 1450)).toBe(true)
+    expect(isEventClockTrusted(70, 30)).toBe(true)
+    expect(chooseReleaseVelocity({ velocity: 0, span: 1400 }, { velocity: 3, span: 1420 })).toEqual({ velocity: 0, clock: "event" })
+  })
+  it("短すぎるドラッグ（受け取った時計で 30ms 未満）は判断しない", () => {
+    expect(isEventClockTrusted(0.5, 20)).toBe(true)
+    expect(isEventClockTrusted(0, 0)).toBe(true)
+  })
+  it("タッチの時計の進みが実際の約 1/40（受付のシミュレーター）なら、受け取った時計を使う", () => {
+    expect(isEventClockTrusted(1400 * (3 / 125), 1400)).toBe(false)
+    expect(isEventClockTrusted(72 * (3 / 125), 72)).toBe(false)
+    expect(chooseReleaseVelocity({ velocity: 2400, span: 34 }, { velocity: 0, span: 1400 })).toEqual({ velocity: 0, clock: "received" })
+  })
+  it("JS が詰まって受け取った時計だけが数倍に伸びても、タッチの時計を使う（受け取りがまとまった速度を使わない）", () => {
+    // 60ms の弾きの途中で JS が 190ms 止まり、move がまとめて届いた
+    expect(isEventClockTrusted(60, 250)).toBe(true)
+    expect(isEventClockTrusted(400, 1400)).toBe(true)
+    expect(chooseReleaseVelocity({ velocity: 600, span: 60 }, { velocity: 10000, span: 250 })).toEqual({ velocity: 600, clock: "event" })
+  })
+  it("10 倍以上ずれたら（遅すぎても速すぎても）信用しない", () => {
+    expect(isEventClockTrusted(140, 1400)).toBe(false)
+    expect(isEventClockTrusted(14000, 1400)).toBe(false)
+    expect(isEventClockTrusted(Number.NaN, 1400)).toBe(false)
   })
 })

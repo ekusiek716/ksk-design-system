@@ -37,9 +37,17 @@ Web は `ksk-design-system`、native は `ksk-design-system/native/ui` から同
 - `pickSnapPoint(位置, 速度, 段の一覧, 減速率)` は、`位置 + (速度/1000) × r/(1−r)` に一番近い段を選ぶ。
   減速率 `decelerationRates.normal`（0.998）はスクロールと同じ。シートのように遠くへ飛ばしたくない面は
   `decelerationRates.fast`（0.99）を使う。
+- 段の間が広いシートでは、予測だけだと短い弾き（36px を 0.07 秒、約 500px/秒 → 予測は約 50px 先）で
+  次の段に届かない。`pickSnapPoint(..., { flickVelocity })` を渡すと、その速さ以上で離したときは
+  少なくとも速度の向きの次の段へ進む。Sheet（Web・native）は `SNAP_FLICK_VELOCITY`（400px/秒）を使い、
+  一番下の段より 16px 以上下で下へ弾いたら閉じる。
 - `createVelocityTracker` は直近 100ms の点に直線を当てはめて速度を出す。最後の点から 40ms 以上たって
   離した（止めてから離した）ときは 0 を返す。縦と横は別々に記録する。
 - 時刻は同じ時計で揃える（Web は `PointerEvent.timeStamp`、native は `nativeEvent.timestamp`）。
+- native の Sheet は、JS が受け取った時刻（`performance.now()`）でも同時に測る。タッチの時刻の進みが
+  受け取った時刻と 10 倍以上ずれたら（JS の詰まりによる数倍の揺れでは切り替えない）、タッチの時刻を信用せず受け取った時刻の
+  速度を使う（`chooseReleaseVelocity`）。iOS シミュレーターへ外から送ったタッチで、タッチの時刻が実際の
+  約 1/40 で進み、止めてから離しても速く投げたように扱われた（2026-12-17 の受付の実測）。
 
 ### 端の抵抗
 
@@ -173,7 +181,9 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   動かさずに離したら続きをする。入場の途中で掴んだときは入場を「完了」として扱い、#248 の保険で
   最終位置へ跳ばさない。閉じる途中は掴めない（閉じ通知の後で開き直す経路を作らない）。
 - **投げる・着地の予測**: 速度は `createVelocityTracker`（`nativeEvent.timestamp`、px/秒）。行き先は
-  `pickSnapPoint`（減速 fast）。予測が一番下の段の半分を下回ったら閉じる（dismissible のときだけ）。
+  `pickSnapPoint`（減速 fast・`flickVelocity` 400px/秒）。予測が一番下の段の半分を下回ったか、一番下の段より
+  下で下へ弾いたら閉じる（dismissible のときだけ）。タッチの時刻が受け取った時刻と食い違うときは受け取った時刻の
+  速度を使う（`chooseReleaseVelocity`）。実機確認アプリの `-debugSheet 1` で判断の中身を表示できる。
   投げたら momentum、止めてから離したら standard のばねで、初速を `Animated.spring` の `velocity`（px/秒）に渡す。
 - **閉じる**: 閉じた位置の 1 割先を目標にしたばねで、閉じた位置に届いた所で終えて `onClose`
   （ばねの漸近する尾を待たない）。親が閉じなかったら掴んだ時点の段へ戻す（#797）。
