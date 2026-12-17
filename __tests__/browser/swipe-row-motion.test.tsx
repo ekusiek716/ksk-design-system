@@ -223,3 +223,38 @@ it("動きを減らす設定のときは、離したら行き先へすぐ置く�
   fire("pointerup", x - 50)
   expect(translateX(main)).toBe(-72)
 })
+
+it("端を越えた位置（引きすぎて戻る途中）で掴んで左へ動かすと、左へ動く（右へ跳ばない）", async () => {
+  const { body, main } = mount()
+  const first = pointer(body)
+  first.fire("pointerdown", first.x)
+  first.fire("pointermove", first.x - 20)
+  first.fire("pointermove", first.x - 200)
+  await sleep(120)
+  first.fire("pointerup", first.x - 200)
+  // 戻り始めた直後（まだ -72 より左）に掴む
+  await nextFrame()
+  const second = pointer(body)
+  second.fire("pointerdown", second.x)
+  const caught = translateX(main)
+  expect(caught).toBeLessThan(-73)
+  second.fire("pointermove", second.x - 12)
+  expect(translateX(main)).toBeLessThan(caught)
+  second.fire("pointerup", second.x - 12)
+})
+
+it("動いている途中で押して、ドラッグになる前に行の外へ出たら、止めた動きを続ける", async () => {
+  const { body, main, group } = mount()
+  act(() => group.querySelector("button")!.focus())
+  await sleep(40)
+  const { x, fire } = pointer(body)
+  fire("pointerdown", x)
+  const caught = translateX(main)
+  await sleep(60)
+  expect(translateX(main)).toBe(caught)
+  // 行の外へ出る（React の onPointerLeave は pointerout から作られる）。外で離した pointerup は届かない
+  act(() => {
+    main.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerId: pointerId, pointerType: "touch", relatedTarget: document.body }))
+  })
+  expect(await settled(main)).toBe(-72)
+})

@@ -12,6 +12,7 @@ import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { useLatestRef } from "../../lib/use-latest-ref"
 import { createVelocityTracker, decelerationRates, pickSnapPoint, rubberBandClamp } from "../../lib/motion"
+import { rubberBandClampInverse } from "../../lib/motion/rubber-band"
 import { scales } from "../../tokens/native"
 import { useHaptic } from "./Haptics"
 import { useReduceMotionState } from "./use-reduce-motion"
@@ -144,7 +145,10 @@ export function SwipeRow({
         // 届くまでは動かさない（止めた位置のまま）
         drag.start = null
         translateX.stopAnimation((value) => {
-          if (dragRef.current === drag) drag.start = value
+          if (dragRef.current !== drag) return
+          // 端を越えた位置で掴んだら、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばないように）
+          const width = openedWidthRef.current
+          drag.start = width > 0 ? rubberBandClampInverse(value, -width, 0, width) : value
         })
       },
       onPanResponderMove: (e, g) => {

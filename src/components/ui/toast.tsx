@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { useKskLabels } from "./ksk-labels"
 import { useHaptic } from "@/lib/haptics"
 import { createVelocityTracker, decelerationRates, projectPosition, rubberBand, springPresets } from "@/lib/motion"
+import { rubberBandInverse } from "@/lib/motion/rubber-band"
 import { prefersReducedMotion, useSpringDriver } from "@/lib/use-spring-driver"
 import { useLatestRef } from "@/lib/use-latest-ref"
 import { usePresenceList } from "@/lib/use-presence-list"
@@ -588,7 +589,9 @@ function ToastCard({
     pendingPointerId.current = e.pointerId
     startX.current = e.clientX
     startY.current = e.clientY
-    startOffset.current = positionRef.current
+    // 上へ粘っている位置で掴んだら、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばないように）
+    startOffset.current =
+      positionRef.current < 0 ? rubberBandInverse(positionRef.current, exitDistance()) : positionRef.current
     tracker.reset()
     tracker.add(e.clientY, e.timeStamp)
   }
@@ -694,7 +697,15 @@ function ToastCard({
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
       }}
-      onPointerLeave={() => toastStore.release(t.id, "hover")}
+      onPointerLeave={(e) => {
+        toastStore.release(t.id, "hover")
+        // 払う操作が決まる前（ポインタを握る前）に外へ出たら、外で離した pointerup は届かない。
+        // 掴んで止めた戻りの動きが途中で止まったままにならないよう、記録を捨てて戻す
+        if (pendingPointerId.current === e.pointerId && !draggingRef.current) {
+          pendingPointerId.current = null
+          settleBack(0)
+        }
+      }}
       // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
       // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
       // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。

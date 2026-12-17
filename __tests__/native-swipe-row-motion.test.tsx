@@ -133,6 +133,18 @@ describe("SwipeRow（native）の動き", () => {
     expect(setValues[setValues.length - 1]).toBe(-60)
   })
 
+  it("端を越えた位置で掴み直して左へ動かすと、左へ動く（もう一度抵抗が掛かって右へ跳ばない）", () => {
+    render()
+    act(() => config().onPanResponderGrant?.(ev(0), g(-9)))
+    act(() => config().onPanResponderMove?.(ev(100), g(-200)))
+    const beyond = setValues[setValues.length - 1]
+    expect(beyond).toBeLessThan(-80)
+    // 離さずに別の指で掴み直したのと同じ: 新しい Grant から（値は見えている位置）
+    act(() => config().onPanResponderGrant?.(ev(1000), g(-9)))
+    act(() => config().onPanResponderMove?.(ev(1010), g(-21)))
+    expect(setValues[setValues.length - 1]).toBeLessThan(beyond)
+  })
+
   it("開閉の状態が変わったときだけ触覚（light）を出す", () => {
     const onHaptic = vi.fn()
     render(onHaptic)

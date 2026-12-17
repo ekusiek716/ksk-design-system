@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AccessibilityInfo, Animated, Easing, PanResponder, View, Text as RNText, Pressable } from "react-native"
 import { scales as tokenScales } from "../../tokens/native"
 import { createVelocityTracker, decelerationRates, projectPosition, rubberBand } from "../../lib/motion"
+import { rubberBandInverse } from "../../lib/motion/rubber-band"
 import { useLatestRef } from "../../lib/use-latest-ref"
 import { usePresenceList } from "../../lib/use-presence-list"
 import { useHaptic } from "./Haptics"
@@ -498,7 +499,9 @@ function ToastView({
         tracker.add(g.dy, e?.nativeEvent?.timestamp ?? Date.now())
         // 戻る途中・入場の途中でも、見えている位置から付いてくる（native driver の値は非同期で届く）
         translate.stopAnimation((value) => {
-          if (dragRef.current === drag) drag.start = value
+          if (dragRef.current !== drag) return
+          // 下へ粘っている位置で掴んだら、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばないように）
+          drag.start = value > 0 ? rubberBandInverse(value, heightRef.current ?? 64) : value
         })
       },
       onPanResponderMove: (e, g) => {

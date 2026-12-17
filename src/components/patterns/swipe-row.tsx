@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import { useKskLabels } from "../ui/ksk-labels"
 import { useHaptic } from "@/lib/haptics"
 import { createVelocityTracker, decelerationRates, pickSnapPoint, rubberBandClamp, springPresets, type SpringConfig } from "@/lib/motion"
+import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
 import { prefersReducedMotion, useSpringDriver } from "@/lib/use-spring-driver"
 
 export interface SwipeAction {
@@ -135,7 +136,14 @@ function SwipeRow({ children, actions = [], side = "right", className, actionsLa
     draggingRef.current = false
     startX.current = e.clientX
     startY.current = e.clientY
-    startOffset.current = positionRef.current
+    // 端を越えた位置（ばねの行き過ぎ・粘っている途中）で掴んだら、抵抗を掛ける前の位置を起点にする
+    // （見えている位置のままだと、もう一度抵抗が掛かって指と逆向きに跳ぶ）
+    startOffset.current = rubberBandClampInverse(
+      positionRef.current,
+      side === "right" ? -maxOffset : 0,
+      side === "right" ? 0 : maxOffset,
+      Math.max(maxOffset, 1),
+    )
     openAtGrab.current = openRef.current
     tracker.reset()
     tracker.add(e.clientX, e.timeStamp)
@@ -197,6 +205,13 @@ function SwipeRow({ children, actions = [], side = "right", className, actionsLa
     if (open !== openAtGrab.current) haptic("light")
     // 勢いを持って離したときだけ、少し行き過ぎる momentum のばねで着地する
     snapTo(open, velocity, velocity !== 0 ? springPresets.momentum : springPresets.standard)
+  }
+
+  // ドラッグ確定前（ポインタを握る前）に行の外へ出たら、外で離した pointerup は届かない。
+  // 掴んで止めた動きが途中で止まったままにならないよう、ここで記録を捨てて動きを続ける
+  const handlePointerLeave = (e: React.PointerEvent) => {
+    if (pendingPointerId.current !== e.pointerId || draggingRef.current) return
+    abandonPending()
   }
 
   const handleClickCapture = (e: React.MouseEvent) => {
@@ -266,6 +281,7 @@ function SwipeRow({ children, actions = [], side = "right", className, actionsLa
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerLeave}
         onClickCapture={handleClickCapture}
       >
         {children}

@@ -33,6 +33,7 @@ afterEach(async () => {
 })
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 
 async function mountWithToast(onHaptic?: (kind: HapticKind) => void) {
   host = document.createElement("div")
@@ -225,4 +226,23 @@ it("toast() だけ（Toaster なし）でも、最後の 1 件の退場が終わ
   expect(card.isConnected).toBe(true)
   expect(translateY(card)).toBeGreaterThan(0)
   await waitFor(() => document.querySelector("[data-ksk-toast-auto-root]") === null)
+})
+
+it("上へ粘っている位置で掴み直して上へ動かすと、上へ動く（下へ跳ばない）", async () => {
+  const { card } = await mountWithToast()
+  const first = pointer(card)
+  first.fire("pointerdown", first.y)
+  first.fire("pointermove", first.y - 12)
+  first.fire("pointermove", first.y - 80)
+  await sleep(120)
+  first.fire("pointerup", first.y - 80)
+  await nextFrame()
+  const second = pointer(card)
+  second.fire("pointerdown", second.y)
+  const caught = translateY(card)
+  expect(caught).toBeLessThan(-1)
+  second.fire("pointermove", second.y - 12)
+  expect(translateY(card)).toBeLessThan(caught)
+  await sleep(120)
+  second.fire("pointerup", second.y - 12)
 })
