@@ -4,6 +4,7 @@ import { act } from "react"
 import * as React from "react"
 import { cdp, page } from "vitest/browser"
 import { Sheet, SheetContent, SheetTitle, type SnapPoint } from "@/components/ui/sheet"
+import { HapticsProvider, type HapticKind } from "@/lib/haptics"
 import "@/index.css"
 
 /**
@@ -17,7 +18,8 @@ import "@/index.css"
  * - snap の一番上の段より上へ引くと重くなり、離すと戻る
  * - 背景の暗さが指の位置に連動する、指が動いても React が描き直さない
  * - 閉じる動きは掴めない（取り消さない）、動きを減らす設定ではフェードになる
- * を確かめる。指の操作は mouse の PointerEvent を直接送る（シートは pointerType / buttons /
+ * を確かめる。段（snapPoints）に落ち着いたときの触覚（selection）は、掴んだときと違う段へ落ち着いたときだけ。
+ * 指の操作は mouse の PointerEvent を直接送る（シートは pointerType / buttons /
  * timeStamp だけを見るので、実機のマウス操作と同じ経路を通る）。
  */
 
@@ -336,6 +338,36 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
     pointer(overlay()!, "pointerup", 100, 290, 0)
     await settled(el)
     expect(content()).not.toBeNull()
+  })
+
+  it("離す前にシートが外れたら、一回きりの window のリスナも外す（残さない）", async () => {
+    const added: EventListenerOrEventListenerObject[] = []
+    const removed: EventListenerOrEventListenerObject[] = []
+    const add = vi.spyOn(window, "addEventListener").mockImplementation(function (this: Window, ...args) {
+      if (args[0] === "pointerup" && args[2] === true) added.push(args[1] as EventListenerOrEventListenerObject)
+      return EventTarget.prototype.addEventListener.apply(this, args as never)
+    })
+    const remove = vi.spyOn(window, "removeEventListener").mockImplementation(function (this: Window, ...args) {
+      if (args[0] === "pointerup" && args[2] === true) removed.push(args[1] as EventListenerOrEventListenerObject)
+      return EventTarget.prototype.removeEventListener.apply(this, args as never)
+    })
+    try {
+      const el = await openSwipeSheet()
+      await frame()
+      const from = offsetOf(el)
+      await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+      pointer(el.querySelector("[data-sheet-drag-handle]")!, "pointerdown", 100, 300)
+      expect(added.length).toBeGreaterThan(0)
+      // 離さないまま、外から閉じる
+      await act(async () => {
+        document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
+      })
+      await until(() => content() == null, "閉じて外れる")
+      for (const listener of added) expect(removed).toContain(listener)
+    } finally {
+      add.mockRestore()
+      remove.mockRestore()
+    }
   })
 
   it("掴んで動かさずに離す（タップ）と、開く動きの続きをする", async () => {
@@ -691,5 +723,135 @@ describe("動きを減らす設定", () => {
     expect(offsetOf(el)).toBe(0)
     expect(opacityOf(el)).toBeLessThan(1)
     await until(() => content() == null, "フェードで消えて外れる")
+  })
+})
+
+// 段に落ち着いたときの触覚。onHaptic を差し替えて数える（docs/haptics.md）。
+// 鳴らすのは「掴んだときと違う段へ、親にも受け入れられて落ち着いた」ときの 1 回だけ。
+describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
+  type Mode = "controlled" | "uncontrolled" | "rejecting"
+
+  function HapticSnapSheet({ onHaptic, mode = "controlled" }: { onHaptic: (kind: HapticKind) => void; mode?: Mode }) {
+    const [snap, setSnap] = React.useState<SnapPoint | null>(0.4)
+    const [open, setOpen] = React.useState(true)
+    const snapProps =
+      mode === "controlled"
+        ? { activeSnapPoint: snap, setActiveSnapPoint: setSnap }
+        : mode === "rejecting"
+          ? { activeSnapPoint: 0.4 as SnapPoint, setActiveSnapPoint: () => {} }
+          : {}
+    return (
+      <HapticsProvider onHaptic={onHaptic}>
+        <button type="button" data-testid="to-top" onClick={() => setSnap(0.9)}>
+          上の段へ
+        </button>
+        <Sheet open={open} onOpenChange={setOpen} snapPoints={[0.4, 0.9]} {...snapProps}>
+          <SheetContent side="bottom">
+            <SheetTitle>触覚</SheetTitle>
+            <div style={{ height: 600 }}>本文</div>
+          </SheetContent>
+        </Sheet>
+      </HapticsProvider>
+    )
+  }
+
+  const handleOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".cursor-grab")!
+
+  async function open(onHaptic: (kind: HapticKind) => void, mode?: Mode) {
+    await mount(<HapticSnapSheet onHaptic={onHaptic} mode={mode} />)
+    await until(() => content() != null, "シートが出る")
+    const el = content()!
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    return el
+  }
+
+  /** 指を動かして離し、離したあとの確認（次のフレーム）まで待つ */
+  async function drag(el: HTMLElement, dy: number, steps: number, holdMs = 0) {
+    const handle = handleOf(el)
+    pointer(handle, "pointerdown", 100, 500)
+    const at = await moveBy(handle, [100, 500], 0, dy, steps)
+    if (holdMs) await wait(holdMs)
+    pointer(handle, "pointerup", at[0], at[1], 0)
+    await frame()
+    await frame()
+  }
+
+  it.each<Mode>(["controlled", "uncontrolled"])("別の段へ落ち着くと selection が 1 回だけ鳴る（%s）。戻ると 1 回鳴る", async (mode) => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic, mode)
+    expect(onHaptic).not.toHaveBeenCalled()
+    // 下の段から上へ速く弾く: 上の段へ
+    await drag(el, -80, 2)
+    expect(onHaptic).toHaveBeenCalledTimes(1)
+    expect(onHaptic).toHaveBeenLastCalledWith("selection")
+    await settled(el)
+    expect(onHaptic).toHaveBeenCalledTimes(1)
+    // 上の段から下へ弾く: 下の段へ（もう 1 回）
+    await drag(el, 140, 2)
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expect(onHaptic).toHaveBeenCalledTimes(2)
+    expect(onHaptic).toHaveBeenLastCalledWith("selection")
+  })
+
+  it("止めてからゆっくり離して同じ段へ戻るときは鳴らさない", async () => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic)
+    await drag(el, -60, 3, 120)
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expect(el.getAttribute("data-snap-active")).toBe("0.4")
+    expect(onHaptic).not.toHaveBeenCalled()
+  })
+
+  it("動かさずに離す（タップ）・外から段を変える（activeSnapPoint・↑ キー）では鳴らさない", async () => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic)
+    const handle = handleOf(el)
+    pointer(handle, "pointerdown", 100, 500)
+    pointer(handle, "pointerup", 100, 500, 0)
+    await frame()
+    await frame()
+    // 親が段を変える（制御）
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="to-top"]')!.click()
+    })
+    await until(() => el.getAttribute("data-snap-active") === "0.9", "上の段へ")
+    await settled(el)
+    // キーボードの ↓（Sheet 自身が段を変える）
+    el.focus()
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))
+    })
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expect(el.getAttribute("data-snap-active")).toBe("0.4")
+    expect(onHaptic).not.toHaveBeenCalled()
+  })
+
+  it("親が段を変えなかったとき（元の段へ戻る）は鳴らさない", async () => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic, "rejecting")
+    await drag(el, -80, 2)
+    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expect(el.getAttribute("data-snap-active")).toBe("0.4")
+    expect(onHaptic).not.toHaveBeenCalled()
+  })
+
+  it("下へ弾いて閉じるときは鳴らさない（閉じる操作の触覚は足さない）", async () => {
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic)
+    await drag(el, 160, 2)
+    await until(() => content() == null, "閉じて外れる")
+    expect(onHaptic).not.toHaveBeenCalled()
+  })
+
+  it("動きを減らす設定でも、別の段へ落ち着くと鳴る（触覚は止めない）", async () => {
+    await cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    })
+    const onHaptic = vi.fn()
+    const el = await open(onHaptic)
+    await drag(el, -80, 2)
+    expect(onHaptic).toHaveBeenCalledTimes(1)
+    expect(onHaptic).toHaveBeenLastCalledWith("selection")
+    await settled(el)
   })
 })

@@ -17,6 +17,7 @@ import {
   springPresets,
 } from "@/lib/motion"
 import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
+import { useHaptic } from "@/lib/haptics"
 import { useSheetMotion } from "@/lib/sheet-motion"
 import { useLatestRef } from "@/lib/use-latest-ref"
 import {
@@ -750,14 +751,42 @@ function overlayOpacityFor(offset: number, closed: number): number {
  * 要素の外・Portal の外で離しても届く。要素の中で離したときは要素側の処理も走るが、
  * ジェスチャの後始末は 2 回目が何もしない作りにしてある。
  */
-function onNextPointerRelease(done: (timeStamp: number) => void) {
-  const release = (event: PointerEvent) => {
+function onNextPointerRelease(done: (timeStamp: number) => void): () => void {
+  const dispose = () => {
     window.removeEventListener("pointerup", release, true)
     window.removeEventListener("pointercancel", release, true)
+  }
+  const release = (event: PointerEvent) => {
+    dispose()
     done(event.timeStamp)
   }
   window.addEventListener("pointerup", release, true)
   window.addEventListener("pointercancel", release, true)
+  return dispose
+}
+
+/**
+ * onNextPointerRelease を 1 つだけ待たせ、シートが外れたとき（present が false になる・外れる）に
+ * 待っているものを外す。離される前に外れたシートの window のリスナが残らないようにする。
+ */
+function useNextPointerRelease(present: boolean) {
+  const disposeRef = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => {
+    if (present) return
+    disposeRef.current?.()
+    disposeRef.current = null
+  }, [present])
+  React.useEffect(
+    () => () => {
+      disposeRef.current?.()
+      disposeRef.current = null
+    },
+    []
+  )
+  return React.useCallback((done: (timeStamp: number) => void) => {
+    disposeRef.current?.()
+    disposeRef.current = onNextPointerRelease(done)
+  }, [])
 }
 
 function writeOverlayOpacity(el: HTMLElement | null, value: number) {
@@ -1931,6 +1960,8 @@ function SwipeToCloseBottomSheet({
   // #822: consumer の ref と合成する（上書きされるとタッチリスナが付かない）。
   const composedSheetRef = useComposedRef<HTMLDivElement>(attachTouchListeners, ref)
 
+  const armPointerRelease = useNextPointerRelease(present)
+
   // Pointer path: mouse only. Touch is handled by the non-passive listeners
   // above; double-handling here would re-introduce the cancellation race.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1939,7 +1970,7 @@ function SwipeToCloseBottomSheet({
     beginGesture(e.clientX, e.clientY, e.target, e.timeStamp, true)
     // 動いている途中を掴んだら、シートの外で離しても必ず終える（ポインタを握るのはドラッグと
     // 決まってから。それまでに外へ出て離すと pointerup が Content に届かず、止めたまま残る）。
-    if (grabbedRef.current) onNextPointerRelease(endGesture)
+    if (grabbedRef.current) armPointerRelease(endGesture)
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -2337,13 +2368,15 @@ function SwipeToCloseSideDrawer({
   // #822: consumer の ref と合成する（上書きされるとタッチリスナが付かない）。
   const composedSheetRef = useComposedRef<HTMLDivElement>(attachTouchListeners, ref)
 
+  const armPointerRelease = useNextPointerRelease(present)
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return
     if (e.button != null && e.button !== 0) return
     beginGesture(e.clientX, e.clientY, e.target, e.timeStamp, true)
     // 動いている途中を掴んだら、シートの外で離しても必ず終える（ポインタを握るのはドラッグと
     // 決まってから。それまでに外へ出て離すと pointerup が Content に届かず、止めたまま残る）。
-    if (grabbedRef.current) onNextPointerRelease(endGesture)
+    if (grabbedRef.current) armPointerRelease(endGesture)
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return
@@ -2635,11 +2668,21 @@ function SnapBottomSheetContent({
 
   // 離したあと、親が段（制御版の activeSnapPoint）・閉じるを受け入れなかったら、親の値の段へ戻す。
   // 受け入れたかは次のフレームで見る（離したときの更新はそれまでに commit される）。
+  //
+  // 触覚（selection）もここで 1 回だけ鳴らす。掴んだときの段（fromIndex）と、受け入れられて落ち着く
+  // 段が違うときだけ。同じ段へ戻ったとき・外から段を変えたとき・閉じたときは鳴らさない。親が段を
+  // 受け入れなかったなら、元の段へ戻るので鳴らさない（嘘の触覚を出さない）。動きを減らす設定でも
+  // 止めない（SwipeRow・Toast と同じ。docs/haptics.md）。
   const restRef = useLatestRef(maxSnap - activeRatio)
-  const reconcileAfterRelease = () => {
+  const haptic = useHaptic()
+  const grabbedSnapIndexRef = React.useRef(-1)
+  const reconcileAfterRelease = (fromIndex: number) => {
     requestAnimationFrame(() => {
       const accepted = restRef.current
-      if (motion.phase === "exiting" || motion.phase === "dragging" || motion.target === accepted) return
+      if (motion.phase === "exiting" || motion.phase === "dragging") return
+      const settledIndex = snapRatios.findIndex((r) => maxSnap - r === accepted)
+      if (settledIndex !== -1 && fromIndex !== -1 && settledIndex !== fromIndex) haptic("selection")
+      if (motion.target === accepted) return
       settle(accepted, motion.velocity)
     })
   }
@@ -2652,6 +2695,8 @@ function SnapBottomSheetContent({
     draggingRef.current = true
     movedRef.current = false
     dragStartYRef.current = e.clientY
+    // 触覚の「前の段」: 掴んだときに親が受け入れている段（途中の比率なら段に当たらず -1 ＝鳴らさない）
+    grabbedSnapIndexRef.current = snapRatios.findIndex((r) => maxSnap - r === restRef.current)
     // 端の外（一番上の段より上など）で掴んだら、抵抗をかける前の生の位置を起点にする（跳ばない）
     const vh = viewportHeight()
     dragStartOffsetRef.current = rubberBandClampInverse(
@@ -2697,6 +2742,7 @@ function SnapBottomSheetContent({
       return
     }
     const vh = viewportHeight()
+    const fromIndex = grabbedSnapIndexRef.current
     // offset の速度（比率 / 秒、下向きが正）と、見えている比率の速度（上向きが正）
     const offsetVelocity = tracker.velocity(e.timeStamp) / vh
     tracker.reset()
@@ -2715,7 +2761,7 @@ function SnapBottomSheetContent({
       // 経路（handleOpenChange）は変えない＝親が最後の段を覚える使い方は保つ。
       setActiveSnapPoint(snapPoints[0])
       close()
-      reconcileAfterRelease()
+      reconcileAfterRelease(fromIndex)
       return
     }
     const { index } = pickSnapPoint(visible, -offsetVelocity, snapRatios, decelerationRates.fast)
@@ -2727,7 +2773,7 @@ function SnapBottomSheetContent({
       offsetVelocity !== 0 ? springPresets.momentum : springPresets.standard
     )
     setActiveSnapPoint(snapPoints[index])
-    reconcileAfterRelease()
+    reconcileAfterRelease(fromIndex)
   }
   // #811: キーボード表示中の持ち上げ（bottom のみ）。undefined ならキーボード無し。
   const snapKeyboardStyle = resolveBottomSheetKeyboardStyle(keyboardInset, null, true)
