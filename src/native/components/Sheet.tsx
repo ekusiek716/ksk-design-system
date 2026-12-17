@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   Animated,
   Dimensions,
-  Easing,
   Modal,
   KeyboardAvoidingView,
   Keyboard,
@@ -24,14 +23,23 @@ import { resolveTypo } from "../typography"
 import { resolveSheetViewportLayout } from "../sheet-viewport-layout"
 import { createRevealLifecycle } from "../modal-reveal-lifecycle"
 import {
+  CLOSE_OVERSHOOT_RATIO,
+  DRAG_THRESHOLD,
   resolveDragTranslateY,
+  resolveGrabStartTranslateY,
   resolveRejectedClose,
   resolveRelease,
   shouldCaptureDrag,
   shouldStartHandleDrag,
+  snapToTranslateY,
+  type SheetMotionPhase,
   type SnapGestureConfig,
 } from "../sheet-snap-gesture"
+import { createVelocityTracker } from "../../lib/motion"
+import { useLatestRef } from "../../lib/use-latest-ref"
+import { useHaptic } from "./Haptics"
 import { ToastOutlet } from "./Toast"
+import { useReduceMotionState } from "./use-reduce-motion"
 
 export type SheetSide = "bottom" | "top" | "left" | "right"
 
@@ -100,6 +108,30 @@ export interface SheetProps {
  */
 const REVEAL_SHOW_FALLBACK_DELAY = 800
 
+/**
+ * 入口のばねが止まらなかった場合に最終状態へ復旧するまでの猶予（#248）。
+ * ばね standard（減衰比 1・応答 0.35 秒）は、画面の高さほどの距離でも約 0.55 秒で止まる。
+ * それより十分長く取る（短いと、動いている途中で最終位置へ跳ぶ）。
+ */
+const SPRING_REVEAL_FALLBACK_DELAY = 1000
+
+/** scales.motion.spring.standard / momentum のうち Animated.spring に渡す値 */
+interface SpringPreset {
+  readonly stiffness: number
+  readonly damping: number
+  readonly mass: number
+}
+
+/** Animated.spring に渡すばねの 3 値（scales.motion.spring の換算値） */
+function springParams(preset: SpringPreset) {
+  return { stiffness: preset.stiffness, damping: preset.damping, mass: preset.mass }
+}
+
+/** px で動かすばねの止まる判定（px・px/秒）。土台の createSpringAnimator の既定と同じ */
+const PX_SPRING_REST = { restDisplacementThreshold: 0.5, restSpeedThreshold: 5 }
+/** 0〜1 で動かすばね（plain の入場）の止まる判定。画面の高さ 800px で約 0.8px・8px/秒に当たる */
+const UNIT_SPRING_REST = { restDisplacementThreshold: 0.001, restSpeedThreshold: 0.01 }
+
 export function Sheet(props: SheetProps) {
   const { side = "bottom", snapPoints } = props
   if (snapPoints && snapPoints.length > 0 && side === "bottom") {
@@ -109,9 +141,6 @@ export function Sheet(props: SheetProps) {
 }
 
 /* ───────────────────────────────────────────── plain sheet (既存挙動) */
-
-const PLAIN_DUR = 220
-const PLAIN_ANIMATION_FALLBACK_DELAY = PLAIN_DUR + 120
 
 function PlainSheet({
   open,
@@ -125,6 +154,9 @@ function PlainSheet({
 }: SheetProps) {
   const { theme, scales } = useTheme()
   const insets = useSafeAreaInsets()
+  // 視差効果を減らす設定では、入場の移動をやめて Crossfade のフェードにする（docs/motion-feel.md）
+  const { reduceMotion } = useReduceMotionState()
+  const reduceMotionRef = useLatestRef(reduceMotion)
   // useRef(new Animated.Value()).current は render 中の ref 読み取りになるため
   // useState の lazy initializer で一度だけ生成する（react-hooks/refs）
   const [anim] = useState(() => new Animated.Value(0))
@@ -133,7 +165,7 @@ function PlainSheet({
   // パネルが画面外（anim=0）に残るため onShow を起点にする（#248 / #250）
   const [revealLifecycle] = useState(() =>
     createRevealLifecycle({
-      animationFallbackDelay: PLAIN_ANIMATION_FALLBACK_DELAY,
+      animationFallbackDelay: SPRING_REVEAL_FALLBACK_DELAY,
       showFallbackDelay: REVEAL_SHOW_FALLBACK_DELAY,
     }),
   )
@@ -173,11 +205,21 @@ function PlainSheet({
     revealLifecycle.onModalShow((complete) => {
       anim.stopAnimation()
       anim.setValue(0)
-      Animated.timing(anim, {
-        toValue: 1,
-        duration: PLAIN_DUR,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
+      // 入場はばね standard（Web の下シートと同じ。行き過ぎない）。視差効果を減らす設定では
+      // 位置を動かさず、不透明度だけを Crossfade（150ms）で上げる
+      const reveal = reduceMotionRef.current
+        ? Animated.timing(anim, {
+            toValue: 1,
+            duration: scales.motion.duration.crossfade,
+            useNativeDriver: true,
+          })
+        : Animated.spring(anim, {
+            toValue: 1,
+            ...springParams(scales.motion.spring.standard),
+            ...UNIT_SPRING_REST,
+            useNativeDriver: true,
+          })
+      reveal.start(({ finished }) => {
         complete(finished)
         // 未完了（中断）なら complete 側が revealOpened で最終状態へ復旧する
         if (finished && openRef.current) setRevealed(true)
@@ -205,11 +247,15 @@ function PlainSheet({
   // パネル → 内側 Pressable → 本文ラッパーの順に明示する（#791）。
   const shrinkWhenBottom = side === "bottom" ? { flexShrink: 1 } : null
 
+  // 視差効果を減らす設定の入場は、位置を固定して不透明度だけを animated 値にする。
+  // 入場後（revealed）は #588 と同じく animated 値に頼らず固定値（不透明度 1・translate 0）で描く。
+  const fadeEntry = reduceMotion && !revealed
   const panel = (
     <Animated.View
       style={{
         ...shrinkWhenBottom,
-        transform: revealed
+        opacity: fadeEntry ? anim : 1,
+        transform: revealed || reduceMotion
           ? [{ translateX: 0 }, { translateY: 0 }]
           : [
               offset[side].translateX ? { translateX: offset[side].translateX } : { translateX: 0 },
@@ -311,8 +357,34 @@ function PlainSheet({
 
 /* ───────────────────────────────────────────── snap mode（web版踏襲） */
 
-const SNAP_DUR = 180
-const REVEAL_ANIMATION_FALLBACK_DELAY = SNAP_DUR + 120
+/**
+ * 閉じるばねの止まる判定。閉じた位置（目標の 1 割手前）に届いた所で終える。
+ * 速さは見ない（届いた時点ではまだ速い）。Infinity は native driver へ渡せないので大きな有限値。
+ */
+function closeSpringRest(target: number) {
+  return {
+    restDisplacementThreshold: Math.max(PX_SPRING_REST.restDisplacementThreshold, target - target / (1 + CLOSE_OVERSHOOT_RATIO)),
+    restSpeedThreshold: 1e6,
+  }
+}
+
+/** 掴んでいる間の状態。start は掴んだ時点の位置（native driver の値が届くまでは null＝動かさない） */
+interface SheetDrag {
+  start: number | null
+  /** grant の時点の g.dy（遊び幅の分を指の移動から引き、掴んだ瞬間に跳ばないようにする） */
+  grantDy: number
+  /** 掴んだ時点の段（動いている途中なら行き先） */
+  startActive: number
+  /** 動いている途中を掴んだか（動かさずに離したら続きをする） */
+  wasMoving: boolean
+  /** 遊び幅を越えて動かしたか（越えていなければタップ扱い） */
+  moved: boolean
+}
+
+function eventTime(e: { nativeEvent?: { timestamp?: number } } | undefined): number {
+  return e?.nativeEvent?.timestamp ?? Date.now()
+}
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
 }
@@ -331,6 +403,12 @@ function SnapBottomSheet({
 }: SheetProps) {
   const { theme, scales } = useTheme()
   const insets = useSafeAreaInsets()
+  const haptic = useHaptic()
+  const hapticRef = useLatestRef(haptic)
+  // 視差効果を減らす設定: 入場はフェード、離した後の着地は動かさずに置く（指に 1:1 の動きはそのまま）
+  const { reduceMotion } = useReduceMotionState()
+  const reduceMotionRef = useLatestRef(reduceMotion)
+  const springsRef = useLatestRef(scales.motion.spring)
   const points = useMemo(() => {
     const sorted = [...(snapPoints ?? [0.55, 0.92])]
       .map((p) => clamp(p, 0.1, 0.99))
@@ -405,11 +483,26 @@ function SnapBottomSheet({
   // useNativeDriver: true でカクつき無し。
   const [translateY] = useState(() => new Animated.Value(panelH))
   // translateY の JS 側ミラー。native driver 実行中は Animated.Value の内部値が
-  // 更新されない（RN は終了時にだけ JS へ同期する）ため、gesture の開始位置は
-  // 内部値ではなくこの ref を正本にする。
+  // 更新されない（RN は終了時にだけ JS へ同期する）ため、止まっているときの gesture の
+  // 開始位置は内部値ではなくこの ref を正本にする。動いている途中を掴んだときは
+  // stopAnimation のコールバックで受け取った値を使う（native driver では非同期）。
   const translateYRef = useRef(panelH)
-  // snap アニメーション実行中フラグ。実行中は gesture を受け取らない。
-  const animatingRef = useRef(false)
+  // 今の動き。closing（閉じる途中）だけは掴めない。moving（入場・段の移動）は掴み直せる。
+  const phaseRef = useRef<SheetMotionPhase>("idle")
+  // 動きの世代。古いばねの完了コールバックが新しい動きの状態を書き換えないようにする。
+  const animTokenRef = useRef(0)
+  // 掴んで止めたばねの世代（止めた理由が掴み直しなら、入場は「完了」として扱い保険で跳ばさない）
+  const grabbedTokenRef = useRef(-1)
+  const dragRef = useRef<SheetDrag | null>(null)
+  const [tracker] = useState(() => createVelocityTracker())
+  // 視差効果を減らす設定の入場フェード。終わったら #588 と同じく animated 値に頼らず固定値で描く。
+  const [fade] = useState(() => new Animated.Value(1))
+  const [entryFaded, setEntryFaded] = useState(false)
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (prevOpen !== open) {
+    setPrevOpen(open)
+    setEntryFaded(false)
+  }
   const openRef = useRef(open)
   // 下スワイプの close を親が拒否したときに snap へ戻す timer（#797）
   const rejectedCloseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -431,7 +524,7 @@ function SnapBottomSheet({
   })
   const [revealLifecycle] = useState(() =>
     createRevealLifecycle({
-      animationFallbackDelay: REVEAL_ANIMATION_FALLBACK_DELAY,
+      animationFallbackDelay: SPRING_REVEAL_FALLBACK_DELAY,
       showFallbackDelay: REVEAL_SHOW_FALLBACK_DELAY,
     }),
   )
@@ -454,44 +547,76 @@ function SnapBottomSheet({
     if (!keyboardReducedViewport) return
     // A keyboard can appear in the middle of a drag. Discard the transient
     // gesture offset so dismissal restores an actual snap, not a half-drag.
+    animTokenRef.current += 1
     translateY.stopAnimation()
-    animatingRef.current = false
+    phaseRef.current = "idle"
+    dragRef.current = null
     setTranslateY((maxSnap - activeRef.current) * H)
   }, [keyboardReducedViewport, translateY, setTranslateY, maxSnap, H])
 
+  /**
+   * ばねで toValue へ動かす。velocity は指を離した瞬間の速度（px/秒。RN の spring は秒で計算する）。
+   * closing は閉じる動き（掴めない・閉じた位置に届いた所で終える）。
+   * onComplete の finished は、掴み直しで止めたときも true（入場の保険で最終位置へ跳ばさない）。
+   */
   const animateTo = useCallback(
     (
       toValue: number,
-      duration: number,
-      onComplete?: (finished: boolean) => void,
+      options: {
+        velocity?: number
+        spring?: SpringPreset
+        closing?: boolean
+        onComplete?: (finished: boolean) => void
+      } = {},
     ) => {
-      animatingRef.current = true
-      Animated.timing(translateY, {
+      const { velocity = 0, closing = false, onComplete } = options
+      const spring = options.spring ?? springsRef.current.standard
+      animTokenRef.current += 1
+      const token = animTokenRef.current
+      phaseRef.current = closing ? "closing" : "moving"
+      translateYRef.current = toValue
+      Animated.spring(translateY, {
         toValue,
-        duration,
-        easing: Easing.out(Easing.cubic),
+        velocity,
+        ...springParams(spring),
+        ...(closing ? closeSpringRest(toValue) : PX_SPRING_REST),
         useNativeDriver: true,
       }).start(({ finished }) => {
-        animatingRef.current = false
-        // 中断時は setValue 側で ref を更新済み
-        if (finished) translateYRef.current = toValue
-        onComplete?.(finished)
+        const grabbed = !finished && grabbedTokenRef.current === token
+        if (animTokenRef.current === token) phaseRef.current = "idle"
+        onComplete?.(finished || grabbed)
       })
     },
-    [translateY],
+    [translateY, springsRef],
   )
 
+  /**
+   * 段へ動かす。速度があれば（投げた）momentum、無ければ standard のばね。
+   * 視差効果を減らす設定では、ばねを使わずその場で置く。
+   */
   const moveTo = useCallback(
     (
       targetActive: number,
-      duration = SNAP_DUR,
+      velocity = 0,
       onComplete?: (finished: boolean) => void,
     ) => {
-      const { maxSnap: max, H: height } = configRef.current
       activeRef.current = targetActive
-      animateTo((max - targetActive) * height, duration, onComplete)
+      const toValue = snapToTranslateY(targetActive, configRef.current)
+      if (reduceMotionRef.current) {
+        animTokenRef.current += 1
+        translateY.stopAnimation()
+        phaseRef.current = "idle"
+        setTranslateY(toValue)
+        onComplete?.(true)
+        return
+      }
+      animateTo(toValue, {
+        velocity,
+        spring: velocity !== 0 ? springsRef.current.momentum : springsRef.current.standard,
+        onComplete,
+      })
     },
-    [animateTo],
+    [animateTo, translateY, setTranslateY, reduceMotionRef, springsRef],
   )
 
   // 入口アニメーションが走れなかった時の復旧先（初期 snap 位置で即表示）。
@@ -500,28 +625,37 @@ function SnapBottomSheet({
   useEffect(() => {
     revealAtInitialSnapRef.current = () => {
       if (!openRef.current) return
+      animTokenRef.current += 1
       translateY.stopAnimation()
-      animatingRef.current = false
+      phaseRef.current = "idle"
       activeRef.current = initialActive
       setTranslateY(initialTranslateY)
+      fade.stopAnimation()
+      fade.setValue(1)
+      setEntryFaded(true)
     }
-  }, [initialActive, initialTranslateY, translateY, setTranslateY])
+  }, [initialActive, initialTranslateY, translateY, setTranslateY, fade])
 
   // onShow より先に走らせるため layout effect（#753。理由は createRevealLifecycle の注記）
   useLayoutEffect(() => {
     openRef.current = open
     clearTimeout(rejectedCloseTimerRef.current)
     revealLifecycle.cancel()
+    animTokenRef.current += 1
     translateY.stopAnimation()
-    animatingRef.current = false
+    phaseRef.current = "idle"
+    dragRef.current = null
     setTranslateY(configRef.current.panelH)
+    // 視差効果を減らす設定なら、入場フェードの始まり（透明）にしておく
+    fade.stopAnimation()
+    fade.setValue(reduceMotionRef.current ? 0 : 1)
     if (open) {
       // Modal は非表示時に children を unmount するため、再 open 時の
       // ScrollView は先頭に戻る。スクロール位置の記憶も一緒に捨てる。
       scrollTopRef.current = 0
       revealLifecycle.onOpen(() => revealAtInitialSnapRef.current())
     }
-  }, [open, revealLifecycle, translateY, setTranslateY])
+  }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef])
 
   useEffect(() => () => revealLifecycle.cancel(), [revealLifecycle])
   useEffect(() => () => clearTimeout(rejectedCloseTimerRef.current), [])
@@ -529,16 +663,30 @@ function SnapBottomSheet({
   const handleModalShow = () => {
     revealLifecycle.onModalShow(
       (complete) => {
+        animTokenRef.current += 1
         translateY.stopAnimation()
+        if (reduceMotionRef.current) {
+          // 視差効果を減らす: 初期 snap に置き、Crossfade（150ms）で不透明度だけを上げる
+          phaseRef.current = "idle"
+          activeRef.current = initialActive
+          setTranslateY(initialTranslateY)
+          fade.setValue(0)
+          Animated.timing(fade, {
+            toValue: 1,
+            duration: scales.motion.duration.crossfade,
+            useNativeDriver: true,
+          }).start(({ finished }) => {
+            if (finished && openRef.current) setEntryFaded(true)
+            complete(finished)
+          })
+          return
+        }
         setTranslateY(configRef.current.panelH)
-        moveTo(initialActive, SNAP_DUR, complete)
+        moveTo(initialActive, 0, complete)
       },
       () => revealAtInitialSnapRef.current(),
     )
   }
-
-  const startTYRef = useRef(0)
-  const startActiveRef = useRef(initialActive)
   // PanResponder invokes these closures only from gesture events. The hooks
   // rule cannot see that boundary and otherwise treats passing the callbacks
   // to React Native as a render-time ref read.
@@ -551,29 +699,63 @@ function SnapBottomSheet({
           active: activeRef.current,
           maxSnap: configRef.current.maxSnap,
           scrollTop: scrollTopRef.current,
-          animating: animatingRef.current,
+          phase: phaseRef.current,
         }),
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
-        startTYRef.current = translateYRef.current
-        startActiveRef.current = activeRef.current
+        const drag: SheetDrag = {
+          start: null,
+          grantDy: g.dy,
+          startActive: activeRef.current,
+          wasMoving: phaseRef.current === "moving",
+          // 本文は遊び幅を越えてから掴む（その時点でドラッグ）。ハンドルは触れた時点で掴む（まだタップ）
+          moved: Math.abs(g.dy) >= DRAG_THRESHOLD,
+        }
+        dragRef.current = drag
+        tracker.reset()
+        tracker.add(g.dy, eventTime(e))
+        if (!drag.wasMoving) {
+          drag.start = translateYRef.current
+          return
+        }
+        // 動いている途中（入場・段の移動）を掴んだ: その場で止め、見えている位置から指に付いてくる。
+        // native driver の値は非同期でしか読めないので、届くまでは動かさない（止めた位置のまま）。
+        grabbedTokenRef.current = animTokenRef.current
+        translateY.stopAnimation((value) => {
+          if (dragRef.current !== drag) return
+          translateYRef.current = value
+          drag.start = resolveGrabStartTranslateY(value, configRef.current)
+        })
       },
-      onPanResponderMove: (_, g) => {
+      onPanResponderMove: (e, g) => {
         if (keyboardReducedViewportRef.current) return
-        setTranslateY(resolveDragTranslateY(startTYRef.current, g.dy, configRef.current))
+        const drag = dragRef.current
+        if (!drag) return
+        tracker.add(g.dy, eventTime(e))
+        if (Math.abs(g.dy - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
+        if (drag.start === null) return
+        setTranslateY(resolveDragTranslateY(drag.start, g.dy - drag.grantDy, configRef.current))
       },
-      onPanResponderRelease: (_, g) => {
+      onPanResponderRelease: (e) => {
         if (keyboardReducedViewportRef.current) return
+        const drag = dragRef.current
+        dragRef.current = null
+        if (!drag) return
+        const velocity = tracker.velocity(eventTime(e))
+        tracker.reset()
         const config = configRef.current
-        const action = resolveRelease(
-          startTYRef.current,
-          g.dy,
-          startActiveRef.current,
-          config,
-        )
+        if (!drag.moved || drag.start === null) {
+          // 動かさずに離した（タップ）: 掴む前の動きを続ける。止まっていたなら今の段に置いたまま。
+          if (drag.wasMoving || translateYRef.current !== snapToTranslateY(drag.startActive, config)) {
+            moveTo(drag.startActive)
+          }
+          return
+        }
+        // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）
+        const action = resolveRelease(translateYRef.current, velocity, config)
         if (action.kind === "close") {
-          const startActive = startActiveRef.current
-          animateTo(config.panelH, SNAP_DUR, () => {
+          const startActive = drag.startActive
+          const notifyClose = () => {
             // finished を条件にすると、アニメーション中断時（バックグラウンド化等）に
             // 閉じ通知が失われ、不可視 panel + 透明 Modal が残って操作不能になる。
             // 二重通知だけを防ぎたいので「まだ open のときだけ通知」で判定する。
@@ -588,10 +770,32 @@ function SnapBottomSheet({
               const snap = resolveRejectedClose(openRef.current, startActive)
               if (snap !== null) moveTo(snap)
             }, 0)
+          }
+          // 視差効果を減らす設定では、出ていく動きを見せずにその場で閉じる（ほかの閉じ方と同じ）
+          if (reduceMotionRef.current) {
+            notifyClose()
+            return
+          }
+          // 離した速度のまま下へ出ていく。閉じた位置の 1 割先を目標にし、閉じた位置に届いた所で終える
+          animateTo(config.panelH * (1 + CLOSE_OVERSHOOT_RATIO), {
+            velocity,
+            spring: velocity !== 0 ? springsRef.current.momentum : springsRef.current.standard,
+            closing: true,
+            onComplete: notifyClose,
           })
           return
         }
-        moveTo(action.snap)
+        // 段が変わったときだけ触覚（決まった瞬間に出す。動きの終わりは待たない）
+        if (action.snap !== drag.startActive) hapticRef.current("selection")
+        moveTo(action.snap, velocity)
+      },
+      // 別の responder に奪われた: 掴んだ時点の段へ戻す（途中の位置に残さない）
+      onPanResponderTerminate: () => {
+        const drag = dragRef.current
+        dragRef.current = null
+        tracker.reset()
+        if (!drag || keyboardReducedViewportRef.current) return
+        moveTo(drag.startActive)
       },
     }
     return {
@@ -602,7 +806,7 @@ function SnapBottomSheet({
         // ScrollView responder and its scroll offset. Body scrolling keeps
         // the existing move threshold and full-snap rules.
         onStartShouldSetPanResponder: () => shouldStartHandleDrag(
-          animatingRef.current, keyboardReducedViewportRef.current,
+          phaseRef.current, keyboardReducedViewportRef.current,
         ),
         onPanResponderTerminationRequest: () => false,
       }),
@@ -610,11 +814,18 @@ function SnapBottomSheet({
   })
 
   // overlay opacity：translateY に追従（フル=濃く、閉=透明）
-  const overlayOpacity = translateY.interpolate({
-    inputRange: [0, panelH],
-    outputRange: [0.4, 0],
-    extrapolate: "clamp",
-  })
+  const overlayOpacity = useMemo(
+    () =>
+      translateY.interpolate({
+        inputRange: [0, panelH],
+        outputRange: [0.4, 0],
+        extrapolate: "clamp",
+      }),
+    [translateY, panelH],
+  )
+  // 視差効果を減らす設定の入場フェード中は、背景の暗さもパネルと一緒にフェードさせる
+  const fadedOverlayOpacity = useMemo(() => Animated.multiply(overlayOpacity, fade), [overlayOpacity, fade])
+  const fadeEntry = reduceMotion && !entryFaded
 
   return (
     <Modal
@@ -634,7 +845,7 @@ function SnapBottomSheet({
           top: 0,
           bottom: 0,
           backgroundColor: theme.overlay.dark,
-          opacity: overlayOpacity,
+          opacity: fadeEntry ? fadedOverlayOpacity : overlayOpacity,
         }}
       >
         <Pressable onPress={dismissible ? onClose : () => {}} style={{ flex: 1 }} />
@@ -671,9 +882,23 @@ function SnapBottomSheet({
               backgroundColor: surfaceColor ?? theme.surface.primary,
               borderTopLeftRadius: scales.borderRadius["2xl"],
               borderTopRightRadius: scales.borderRadius["2xl"],
+              opacity: fadeEntry ? fade : 1,
               transform: [{ translateY: keyboardReducedViewport ? 0 : translateY }],
             }}
           >
+            {/* 裾: 一番上の段より上へ引いた（端の抵抗）・投げて少し行き過ぎたときに、パネルの下に
+                画面の下端との隙間を見せない。パネルと同じ地で、パネルの下へ伸ばす（Web の Sheet と同じ） */}
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                top: "100%",
+                height: Math.round(H / 2),
+                backgroundColor: surfaceColor ?? theme.surface.primary,
+              }}
+            />
             <View
               {...pan.handle.panHandlers}
               style={{

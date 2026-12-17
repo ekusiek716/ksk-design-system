@@ -1,6 +1,7 @@
 import React from "react"
 import { View, Platform, type ViewProps, type ViewStyle } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
+import { useReduceTransparency } from "./use-reduce-transparency"
 
 export type GlassIntensity = "subtle" | "regular" | "thick"
 export type GlassTint = "light" | "dark" | "system"
@@ -58,6 +59,11 @@ const glassEffectStyleMap: Record<GlassIntensity, GlassEffectStyle> = {
  *   3. Web (RNW) → CSS の backdrop-filter で擬似
  *   4. それ以外 (Android / optional peer 未導入) → 半透明 surface
  *
+ * OS の「透明度を下げる」（iOS）が有効なときは、どの tier よりも先に不透明な面で描く
+ * （ぼかし・半透明・上辺の光をやめ、縁は低強調の線）。Web の glass.css の
+ * `prefers-reduced-transparency` と同じ考え方で、面の明暗は tint に合わせる
+ * （明るいガラス → 明るい面、暗いガラス → 暗い面。文字のコントラストを保つ）。
+ *
  * expo-glass-effect / expo-blur は optional peerDependency。
  * consumer 側でインストールすると自動で上位 tier に切り替わる。
  */
@@ -80,7 +86,8 @@ export function GlassView({
   children,
   ...rest
 }: GlassViewProps) {
-  const { scales, mode } = useTheme()
+  const { scales, mode, theme } = useTheme()
+  const reduceTransparency = useReduceTransparency()
   const radius = borderRadius ?? scales.borderRadius.lg
   const cfg = intensityMap[intensity]
   const resolvedTint: "light" | "dark" =
@@ -101,6 +108,25 @@ export function GlassView({
     backgroundColor: resolvedBackgroundFill,
     borderWidth: showRim ? 1 : 0,
     borderColor: resolvedRimColor,
+  }
+
+  // ── 透明度を下げる: 不透明な面（どの tier よりも優先） ──
+  if (reduceTransparency) {
+    return (
+      <View
+        style={[
+          baseStyle,
+          {
+            backgroundColor: resolveOpaqueGlassFill(resolvedTint, mode, theme.surface),
+            borderColor: theme.border["low-emphasis"],
+          },
+          style,
+        ]}
+        {...rest}
+      >
+        {children}
+      </View>
+    )
   }
 
   // ── Tier 1: iOS 26+ + expo-glass-effect ──
@@ -164,6 +190,19 @@ export function GlassView({
       {children}
     </View>
   )
+}
+
+/**
+ * 透明度を下げる設定のときの面の色。ガラスの明暗（tint）と同じ明暗の不透明な面を選ぶ。
+ * 明るいガラスの上の文字は暗く、暗いガラスの上の文字は明るいので、明暗をそろえれば読める。
+ */
+export function resolveOpaqueGlassFill(
+  tint: "light" | "dark",
+  mode: string,
+  surface: { primary: string; inverse: string },
+): string {
+  const modeTint = mode === "dark" ? "dark" : "light"
+  return tint === modeTint ? surface.primary : surface.inverse
 }
 
 const StyleAbsoluteFill = {

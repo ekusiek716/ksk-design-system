@@ -1,0 +1,104 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * native GlassView が OS の「透明度を下げる」（iOS）に従う。
+ * 有効なときは、ぼかし・半透明・上辺の光をやめ、ガラスの明暗（tint）と同じ明暗の不透明な面で描く
+ * （Web の glass.css の `prefers-reduced-transparency` と同じ考え方）。
+ *
+ * react-native-web には isReduceTransparencyEnabled が無いので、テストで差し込む。
+ */
+import * as React from "react"
+import { act } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { mount } from "./helpers"
+
+vi.mock("react-native", async () => await vi.importActual("react-native-web"))
+
+import { AccessibilityInfo, Text } from "react-native"
+import { GlassView, resolveOpaqueGlassFill } from "../src/native/components/GlassView"
+import { ThemeProvider } from "../src/native/theme/ThemeProvider"
+import { themes } from "../src/tokens/native"
+
+type A11yWithTransparency = typeof AccessibilityInfo & {
+  isReduceTransparencyEnabled?: () => Promise<boolean>
+}
+const a11y = AccessibilityInfo as A11yWithTransparency
+const original = a11y.isReduceTransparencyEnabled
+
+afterEach(() => {
+  a11y.isReduceTransparencyEnabled = original
+})
+
+async function render(node: React.ReactNode) {
+  const view = mount()
+  await act(async () => {
+    view.render(<ThemeProvider>{node}</ThemeProvider>)
+  })
+  return view
+}
+
+/** 文字の親で、inline の背景色を持つ最も近い要素（GlassView の面） */
+function surfaceOf(text: string): HTMLElement {
+  const el = [...document.querySelectorAll("div")].find((d) => d.textContent === text && d.children.length === 0)
+  let cur = el?.parentElement ?? null
+  while (cur && !cur.style.backgroundColor) cur = cur.parentElement
+  if (!cur) throw new Error("面が見つからない")
+  return cur
+}
+
+const rgb = (hex: string) => {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
+
+describe("native GlassView と「透明度を下げる」", () => {
+  it("無効（既定）なら従来どおり半透明のガラス", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(false)
+    await render(
+      <GlassView>
+        <Text>ガラス</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("ガラス").style.backgroundColor).toMatch(/^rgba\(255, 255, 255, 0\.18\)$/)
+  })
+
+  it("有効なら不透明な面（明るいガラス → surface.primary）で描き、半透明にしない", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    await render(
+      <GlassView>
+        <Text>読みやすい面</Text>
+      </GlassView>,
+    )
+    const surface = surfaceOf("読みやすい面")
+    expect(surface.style.backgroundColor).toBe(rgb(themes.default.light.surface.primary))
+    expect(surface.style.backdropFilter ?? "").toBe("")
+  })
+
+  it("暗いガラス（tint=dark）は暗い面（surface.inverse）にして、白い文字のコントラストを保つ", async () => {
+    a11y.isReduceTransparencyEnabled = () => Promise.resolve(true)
+    await render(
+      <GlassView tint="dark">
+        <Text>暗いガラス</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("暗いガラス").style.backgroundColor).toBe(rgb(themes.default.light.surface.inverse))
+  })
+
+  it("面の選び方: ガラスの明暗と同じ明暗の面", () => {
+    const surface = { primary: "P", inverse: "I" }
+    expect(resolveOpaqueGlassFill("light", "light", surface)).toBe("P")
+    expect(resolveOpaqueGlassFill("dark", "light", surface)).toBe("I")
+    expect(resolveOpaqueGlassFill("dark", "dark", surface)).toBe("P")
+    expect(resolveOpaqueGlassFill("light", "dark", surface)).toBe("I")
+  })
+
+  it("API が無い環境（Android の古い RN・react-native-web）では従来どおり", async () => {
+    a11y.isReduceTransparencyEnabled = undefined
+    await render(
+      <GlassView>
+        <Text>API なし</Text>
+      </GlassView>,
+    )
+    expect(surfaceOf("API なし").style.backgroundColor).toMatch(/0\.18\)$/)
+  })
+})

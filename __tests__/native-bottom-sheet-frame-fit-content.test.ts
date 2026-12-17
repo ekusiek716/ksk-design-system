@@ -81,8 +81,8 @@ describe("native Sheet の面色上書き（#448）", () => {
 
   it("既定は theme.surface.primary（従来どおり）で、パネル・footer 双方に効く", () => {
     const uses = sheetSource.match(/surfaceColor \?\? theme\.surface\.primary/g) ?? []
-    // PlainSheet のパネル / SnapBottomSheet のパネル / snap footer の3箇所
-    expect(uses).toHaveLength(3)
+    // PlainSheet のパネル / SnapBottomSheet のパネル / その裾（端の抵抗で見える下の隙間を埋める） / snap footer の4箇所
+    expect(uses).toHaveLength(4)
   })
 
   it("scrim（overlay）の色は surfaceColor の影響を受けない", () => {
