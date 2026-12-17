@@ -33,6 +33,8 @@ CLI公開後は `npx ksk-ds register-consumer-request` に同じ引数を渡す�
 
 通常のnpm公開後、DSの `scripts/update-consumers.sh VERSION` による一括bumpで通知します。指定versionの公開metadata・公開commitの台帳・修正PRの包含を確認し、該当app issueへbump PR付きの公開済みコメントと `ds:released` を付けます。同じapp issueに複数のDS依頼がある場合、公開台帳内の該当依頼がすべて公開・通知済みになるまで `ds:waiting` を残します。その間は `ds:released` と併存する場合があります。不正entryや処理失敗がある場合も待機ラベルを保持します。未公開fix・pending・未マージの修正は通知対象にしません。旧公開versionに台帳が無ければ待機します。
 
+公開commitは、npmの公開metadataの `gitHead` で決めます。2.23.0以降は `publish.yml` がtarballを公開する（issue #801）ためnpmが `gitHead` を記録しません。その場合は、公開時に `publish.yml` が作るタグ `v<version>` のcommitを使い、npmにprovenance（SLSA）があれば、そのcommit・パッケージ名・tarballのsha512・公開元repoが一致することも確かめます。タグが無い、またはprovenanceと食い違うときは通知せずに失敗します。台帳の読み取りと修正PRの包含の確認は、このcommitに対して行います。
+
 通知runtimeの引数契約は `--repo owner/repo --version VERSION --bump-pr URL [--apply]` です。通知は一括bumpの処理に任せ、単独の実通知は運用手順にしません。登録CLIは公開済みコメントを投稿しません。appは依存更新・暫定回避策撤去・動作確認を終えてから追従issueを閉じます。
 
 通知にはrepo owner本人（`ekusiek716`）のPATによるgh認証を使用します。対象repoのissue書き込み権限が必要で、別ユーザーやGitHub Appのinstallation tokenは通知主体に使いません。
