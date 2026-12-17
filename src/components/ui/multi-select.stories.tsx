@@ -66,7 +66,7 @@ const cautionBorderColor = () => {
 
 /** FormField の error がトリガーに届き、エラー枠（赤枠）になる。 */
 export const InvalidInFormField: Story = {
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-80">
       <FormField label="スキル" error="1つ以上選択してください">

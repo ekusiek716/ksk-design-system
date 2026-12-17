@@ -263,7 +263,7 @@ const cautionBorderColor = () => {
 
 /** FormField の error が Select（Root）経由でトリガーに届き、エラー枠（赤枠）になる。 */
 export const InvalidInFormField: Story = {
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-[260px]">
       <FormField label="カテゴリ" error="カテゴリを選択してください">

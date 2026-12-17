@@ -134,7 +134,7 @@ export const CompleteForm: Story = {
  * 行の区切り線は呼び出し側の divide-y。エラーは入力欄の下（右の列）に出て、ラベルは動かない。
  */
 export const HorizontalRows: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-[360px] divide-y divide-[var(--Border-Low-Emphasis)]">
       <FormField orientation="horizontal" label="かな" htmlFor="ffh-kana" className="py-2">
@@ -173,7 +173,7 @@ export const HorizontalRows: Story = {
  * FormField に `className="py-3"` を足さない。CollapsibleChipField の行と左端・上下がそろう。
  */
 export const GroupRows: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render() {
     const [roles, setRoles] = useState<string[]>(["受付"])
     const [attendance, setAttendance] = useState<"attending" | "declined" | undefined>("attending")

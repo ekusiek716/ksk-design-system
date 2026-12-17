@@ -204,7 +204,7 @@ const cautionBorderColor = () => {
 
 /** FormField の error がトリガーに届き、エラー枠（赤枠）になる。 */
 export const InvalidInFormField: Story = {
-  tags: ["interaction", "!autodocs"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="w-64">
       <FormField label="都道府県" error="都道府県を選択してください">

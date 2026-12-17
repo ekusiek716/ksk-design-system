@@ -163,7 +163,7 @@ export const CategoryAccent: Story = {
  * MonthCalendar の view に渡す。見出しと開閉ボタンを h2 + Button で自作しない。
  */
 export const HeaderAndExpandToggle: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: function Render(args) {
     const [month, setMonth] = React.useState(new Date(2026, 9, 1))
     const [selected, setSelected] = React.useState<string | undefined>(undefined)

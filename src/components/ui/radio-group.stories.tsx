@@ -135,7 +135,7 @@ export const HitTarget: Story = {
 
 /** 行全体が選択対象。説明・長いラベル・無効状態でも丸印は右端に保つ。 */
 export const CardRows: Story = {
-  tags: ["interaction", "vrt"],
+  tags: ["interaction-demo", "vrt"],
   render: () => (
     <RadioGroup variant="card" defaultValue="three" aria-label="学習を続ける目標">
       <RadioGroupItem value="three">3日</RadioGroupItem>

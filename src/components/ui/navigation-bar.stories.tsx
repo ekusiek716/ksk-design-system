@@ -122,7 +122,7 @@ export const GlassOverPhoto: Story = {
  * 高さ 44px・文字は title なしなら無制限・title ありなら 176px（max-w-44）で省略。中央タイトルは左右を同じだけ空けて中央のまま。Button で自作しない。
  */
 export const LabeledBack: Story = {
-  tags: ["interaction"],
+  tags: ["interaction-demo"],
   render: () => (
     <div className="bg-[var(--Surface-Primary)]">
       <NavigationBar title="設定" leftIcon="back" leftLabel="メニューに戻る" leftLabelVisible onLeft={() => {}} onShare={() => {}} />
