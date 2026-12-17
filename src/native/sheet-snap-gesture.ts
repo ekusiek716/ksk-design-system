@@ -55,13 +55,40 @@ export interface SnapGestureConfig {
 /** 今の動き。closing（閉じる途中）だけは掴めない */
 export type SheetMotionPhase = "idle" | "moving" | "closing"
 
+/**
+ * 中身の ScrollView が「一番上」とみなすスクロール位置の誤差（pt）。
+ * iOS の contentOffset.y は画素に丸めた端数（3 倍の画面で 1/3pt など）が残ることがあるので、0 ちょうどでは比べない。
+ * バウンス中の負の値も一番上として扱う。Web の swipeToClose（scrollTop <= 0）より 1pt だけ緩い。
+ */
+export const SCROLL_TOP_EPSILON = 1
+
+/**
+ * 中身のスクロールが始まった時点（onScroll）で本文が掴むときの最小の縦移動（pt）。
+ * ネイティブの ScrollView は遊び幅（DRAG_THRESHOLD）より先にスクロール（一番上ならバウンス）を始めることがあり、
+ * そのスクロールで ScrollView が指を取ると、本文が後から掴もうとしても断られる。スクロールが始まった時点で
+ * 指はもう動いているので、向きが分かる最小の量で判定する。
+ */
+export const SCROLL_CAPTURE_MIN_DY = 1
+
 export interface DragCaptureState {
   /** 現在の active snap 比率（動いている途中なら行き先） */
   active: number
   maxSnap: number
-  /** ScrollView の contentOffset.y */
+  /** ScrollView の contentOffset.y（Sheet は指を置いた時点の値を渡す） */
   scrollTop: number
   phase: SheetMotionPhase
+  /** 横の移動量。縦より大きい（同じも含む）動きは中身に任せる。省略時は 0 */
+  dx?: number
+  /**
+   * 中身が本文の高さに収まっていてスクロールしない。省略時は false。
+   * 収まっているときは、一番上の段でも縦の動きを上下ともシートが受け取る（上へは端の抵抗で少し伸びる）。
+   */
+  contentFits?: boolean
+}
+
+/** 中身のスクロール位置が一番上（SCROLL_TOP_EPSILON 以内。バウンス中の負の値も含む）か */
+export function isScrollAtTop(scrollTop: number): boolean {
+  return scrollTop <= SCROLL_TOP_EPSILON
 }
 
 /** snap 比率 → translateY */
@@ -75,18 +102,33 @@ export function dragMaxTranslateY(config: SnapGestureConfig): number {
 }
 
 /**
- * 本文のドラッグを sheet 側で受け取るか。
- * 動いている途中（入場・段の移動）も受け取る（掴み直し）。閉じる途中だけは受け取らない
- * （閉じ通知の後で開き直す経路を作らない）。
- * FULL では ScrollView が先頭にある時の下方向ドラッグだけ受け取る。
+ * 本文（ハンドル以外）のドラッグを sheet 側で受け取るか。iOS 標準のシート（UISheetPresentationController）に合わせる。
+ * - 動いている途中（入場・段の移動）も受け取る（掴み直し）。閉じる途中だけは受け取らない
+ *   （閉じ通知の後で開き直す経路を作らない）。
+ * - 縦の移動が minDistance 未満は受け取らない（タップと横スクロールを邪魔しない）。
+ * - 横向き（|dx| >= |dy|）は中身に任せる（Web の swipeToClose と同じ）。
+ * - 一番上の段: 中身が一番上（isScrollAtTop）のときの下向きだけ受け取る。上向きと、スクロールの途中は中身に任せる。
+ *   中身が収まっていてスクロールしない（contentFits）ときは上下とも受け取る。
+ * - それより下の段: 縦の動きは上下とも受け取る（先にシートを広げる。iOS 標準と同じ）。
  */
-export function shouldCaptureDrag(dy: number, state: DragCaptureState): boolean {
+export function shouldCaptureDrag(
+  dy: number,
+  state: DragCaptureState,
+  minDistance: number = DRAG_THRESHOLD,
+): boolean {
   if (state.phase === "closing") return false
-  if (Math.abs(dy) < DRAG_THRESHOLD) return false
-  if (state.active === state.maxSnap) {
-    return dy > 0 && state.scrollTop <= 0
+  if (dy === 0 || Math.abs(dy) < minDistance) return false
+  if (Math.abs(state.dx ?? 0) >= Math.abs(dy)) return false
+  if (state.active === state.maxSnap && !state.contentFits) {
+    return dy > 0 && isScrollAtTop(state.scrollTop)
   }
   return true
+}
+
+/** 中身が本文の高さに収まっていてスクロールしないか。どちらかの高さがまだ測れていない（0 以下）ときは false */
+export function contentFitsViewport(contentHeight: number, viewportHeight: number): boolean {
+  if (!(contentHeight > 0) || !(viewportHeight > 0)) return false
+  return contentHeight <= viewportHeight + SCROLL_TOP_EPSILON
 }
 
 /**

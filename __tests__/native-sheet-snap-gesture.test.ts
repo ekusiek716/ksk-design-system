@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest"
 import {
   CLOSE_PROJECTION_RATIO,
   DRAG_THRESHOLD,
+  SCROLL_CAPTURE_MIN_DY,
+  SCROLL_TOP_EPSILON,
+  contentFitsViewport,
+  isScrollAtTop,
   RUBBER_BAND_PX,
   dragMaxTranslateY,
   resolveDragTranslateY,
@@ -61,6 +65,56 @@ describe("shouldCaptureDrag", () => {
   it("FULL 以外では上下どちらも受け取る", () => {
     expect(shouldCaptureDrag(40, { ...base, scrollTop: 120 })).toBe(true)
     expect(shouldCaptureDrag(-40, base)).toBe(true)
+  })
+
+  it("横向き（|dx| >= |dy|）は、どの段でも中身に任せる", () => {
+    for (const active of [0.55, 0.92]) {
+      expect(shouldCaptureDrag(20, { ...base, active, dx: 30 })).toBe(false)
+      expect(shouldCaptureDrag(20, { ...base, active, dx: -20 })).toBe(false)
+      expect(shouldCaptureDrag(20, { ...base, active, dx: 19 })).toBe(true)
+    }
+  })
+
+  it("FULL の一番上は誤差 SCROLL_TOP_EPSILON（1pt）まで。バウンス中の負の値も一番上", () => {
+    const atFull = { ...base, active: 0.92 }
+    expect(SCROLL_TOP_EPSILON).toBe(1)
+    expect(shouldCaptureDrag(40, { ...atFull, scrollTop: 0.33 })).toBe(true)
+    expect(shouldCaptureDrag(40, { ...atFull, scrollTop: 1 })).toBe(true)
+    expect(shouldCaptureDrag(40, { ...atFull, scrollTop: 1.5 })).toBe(false)
+    expect(shouldCaptureDrag(40, { ...atFull, scrollTop: -12 })).toBe(true)
+    expect(isScrollAtTop(1)).toBe(true)
+    expect(isScrollAtTop(1.01)).toBe(false)
+  })
+
+  it("FULL でも、中身が収まっていてスクロールしないなら上下とも受け取る", () => {
+    const atFull = { ...base, active: 0.92, contentFits: true }
+    expect(shouldCaptureDrag(40, atFull)).toBe(true)
+    expect(shouldCaptureDrag(-40, atFull)).toBe(true)
+    expect(shouldCaptureDrag(-40, { ...atFull, contentFits: false })).toBe(false)
+  })
+
+  it("スクロールが始まった時点の判定（最小の縦移動 SCROLL_CAPTURE_MIN_DY）でも、向き・横・一番上の決まりは同じ", () => {
+    const atFull = { ...base, active: 0.92 }
+    expect(shouldCaptureDrag(2, atFull, SCROLL_CAPTURE_MIN_DY)).toBe(true)
+    expect(shouldCaptureDrag(2, atFull)).toBe(false)
+    expect(shouldCaptureDrag(-2, atFull, SCROLL_CAPTURE_MIN_DY)).toBe(false)
+    expect(shouldCaptureDrag(2, { ...atFull, dx: 3 }, SCROLL_CAPTURE_MIN_DY)).toBe(false)
+    expect(shouldCaptureDrag(2, { ...atFull, scrollTop: 40 }, SCROLL_CAPTURE_MIN_DY)).toBe(false)
+    expect(shouldCaptureDrag(0.5, atFull, SCROLL_CAPTURE_MIN_DY)).toBe(false)
+    expect(shouldCaptureDrag(0, base, 0)).toBe(false)
+  })
+})
+
+describe("contentFitsViewport（中身が収まっていてスクロールしないか）", () => {
+  it("中身の高さが見えている高さ + 1pt 以内なら収まっている", () => {
+    expect(contentFitsViewport(400, 500)).toBe(true)
+    expect(contentFitsViewport(501, 500)).toBe(true)
+    expect(contentFitsViewport(502, 500)).toBe(false)
+  })
+  it("どちらかがまだ測れていない（0 以下）ときは収まっていないとみなす（スクロールを奪わない）", () => {
+    expect(contentFitsViewport(0, 500)).toBe(false)
+    expect(contentFitsViewport(400, 0)).toBe(false)
+    expect(contentFitsViewport(Number.NaN, 500)).toBe(false)
   })
 })
 

@@ -187,6 +187,28 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   PanResponder が指を持っている間（掴んだ位置が届かず保険で戻した後も含む）は本文で掴み直さない。grant の後に
   断られた（onPanResponderReject）掴みは取り消し、その指の間は本文で掴もうとしない。`__tests__/native-sheet-nested-responder.test.tsx`
   が RN と同じ順番の responder で固定する。
+- **中身（本文の ScrollView）から引く**（iOS 標準の UISheetPresentationController に合わせる）: 判定は
+  `shouldCaptureDrag`。一番上の段では、指を置いた時点で中身が一番上（`SCROLL_TOP_EPSILON` = 1pt 以内。バウンス中の
+  負の値も含む）のときの下向きだけシートが受け取る。上向き・スクロールの途中から始めた指・横向き（|dx| >= |dy|）は
+  中身に任せる。下の段では縦の動きを上下とも受け取る（先にシートを広げる）。中身が収まっていてスクロールしない
+  （`contentFitsViewport`）ときは一番上の段でも上下とも受け取る（上へは端の抵抗で少し伸びる）。
+  - **遊び幅より先にネイティブのスクロールが始まる**: iOS の ScrollView は 6pt より前にスクロール（一番上ならバウンス）を
+    始めることがある。その onScroll で ScrollView が responder になると、スクロールを見た ScrollView は手放さない
+    （RN の ScrollView の `_handleResponderTerminationRequest`）ので、本文は後から断られ、中身だけが動いていた
+    （v2.25.0 以前からの動き）。本文は `onScrollShouldSetResponderCapture` で、ScrollView より先に同じ決まりで掴む
+    （縦の移動は `SCROLL_CAPTURE_MIN_DY` = 1pt から）。本文が responder の間は、RN は本文の祖先にしか聞かないので
+    ScrollView に取り返されない（ReactFabric の ResponderEventPlugin。responder と対象の共通の祖先から聞く）。
+  - **中身のスクロールを止める**: Fabric の ScrollView は、祖先が JS の responder でもネイティブのスクロールを止めない
+    （`_shouldDisableScrollInteraction` は `touchesShouldCancelInContentView` にしか使われない。旧 Paper は pan を
+    止めていた）。本文が掴んでいる間は `scrollEnabled={false}` にして、シートと中身が二重に動かないようにする
+    （描き直しは掴んだ・離したときだけ）。
+  - 離したときの段の決め方（速さ・位置）はハンドルと同じ。中身のスクロールで掴んだときは、その時点（指が既に
+    少し動いた所）から指に 1:1 で付いてくる（跳ばない）。scroll の `nativeEvent.timestamp` は秒なので、掴んだ時刻は
+    touchHistory のタッチの時刻を使う。
+  - **動かない場合**: 触れた時点で指を取り、手放さない部品の上から始めた指。iOS の TextInput は
+    `rejectResponderTermination` の既定が true で、本文の掴みを断る。`-debugSheet 1` では「動かず（断られた）」と出る。
+  - 確認は `__tests__/native-sheet-nested-responder.test.tsx`（RN と同じ順番の responder に、ScrollView のスクロールと
+    手放さない部品を足して再現）と `__tests__/native-sheet-snap-gesture.test.ts`（判定）。
 - **投げる・着地の予測**: 速度は `createVelocityTracker`（`nativeEvent.timestamp`、px/秒）。行き先は
   `pickSnapPoint`（減速 fast・`flickVelocity` 400px/秒）。予測が一番下の段の半分を下回ったか、一番下の段より
   下で下へ弾いたら閉じる（dismissible のときだけ）。タッチの時刻が受け取った時刻と食い違うときは受け取った時刻の

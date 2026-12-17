@@ -12,6 +12,7 @@ import {
   ScrollView,
   Text as RNText,
   View,
+  type GestureResponderEvent,
   type PanResponderCallbacks,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -25,11 +26,13 @@ import { createRevealLifecycle } from "../modal-reveal-lifecycle"
 import {
   chooseReleaseVelocity,
   CLOSE_OVERSHOOT_RATIO,
+  contentFitsViewport,
   decideRelease,
   DRAG_THRESHOLD,
   resolveDragTranslateY,
   resolveGrabStartTranslateY,
   resolveRejectedClose,
+  SCROLL_CAPTURE_MIN_DY,
   shouldCaptureDrag,
   shouldStartHandleDrag,
   snapToTranslateY,
@@ -40,6 +43,7 @@ import {
 import {
   createSheetGestureTracer,
   renderSheetReleaseDebugOverlay,
+  reportSheetGestureAbandoned,
   reportSheetRelease,
   type SheetGestureTrace,
 } from "../sheet-release-debug"
@@ -430,6 +434,41 @@ function receivedTime(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()
 }
 
+interface ResponderEventShape {
+  nativeEvent?: { timestamp?: number; contentOffset?: unknown }
+  touchHistory?: {
+    mostRecentTimeStamp?: number
+    numberActiveTouches?: number
+    indexOfSingleActiveTouch?: number
+    touchBank?: Array<{ startPageX?: number; startPageY?: number; currentPageX?: number; currentPageY?: number } | undefined>
+  }
+}
+
+/**
+ * 掴んだ時刻（ms、タッチの時計）。中身のスクロールで掴んだときの nativeEvent は ScrollView の metrics で、
+ * timestamp は秒（CACurrentMediaTime）なのでタッチの時計と混ぜない。そのときは touchHistory の最後のタッチの時刻を使う。
+ */
+function grantTime(e: ResponderEventShape | undefined): number {
+  if (e?.nativeEvent?.contentOffset !== undefined) {
+    const t = e.touchHistory?.mostRecentTimeStamp
+    return typeof t === "number" && Number.isFinite(t) && t > 0 ? t : Date.now()
+  }
+  return eventTime(e)
+}
+
+/** 指 1 本で触れているときの、触れた所からの移動量（touchHistory から）。2 本以上・読めないときは null */
+function singleTouchDelta(e: ResponderEventShape | undefined): { dx: number; dy: number } | null {
+  const history = e?.touchHistory
+  if (!history || history.numberActiveTouches !== 1) return null
+  const index = history.indexOfSingleActiveTouch
+  const touch = typeof index === "number" && index >= 0 ? history.touchBank?.[index] : undefined
+  if (!touch) return null
+  const { startPageX, startPageY, currentPageX, currentPageY } = touch
+  if (typeof startPageY !== "number" || typeof currentPageY !== "number") return null
+  const dx = typeof startPageX === "number" && typeof currentPageX === "number" ? currentPageX - startPageX : 0
+  return { dx, dy: currentPageY - startPageY }
+}
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
 }
@@ -477,6 +516,16 @@ function SnapBottomSheet({
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const scrollRef = useRef<ScrollView>(null)
   const scrollTopRef = useRef(0)
+  // 指を置いた時点の中身のスクロール位置。本文で掴むかはこの値で決める（指が動いてからのスクロール・バウンスで
+  // 揺れない。iOS 標準のシートと同じく、スクロールの途中から始めた指は中身のもの）
+  const touchStartScrollTopRef = useRef(0)
+  // 中身の高さと、中身が見えている高さ。中身が収まっていてスクロールしないかを決める（contentFitsViewport）
+  const scrollContentHRef = useRef(0)
+  const scrollViewportHRef = useRef(0)
+  // 本文が指を持っている間は中身のスクロールを止める。Fabric（新しい描画の仕組み）の ScrollView は、祖先が JS の
+  // responder になってもネイティブのスクロール（一番上ならバウンス）を止めないので、止めないとシートと中身が
+  // 二重に動く。React の描き直しは掴んだときと離したときだけ（指が動く間は描き直さない）
+  const [bodyDragging, setBodyDragging] = useState(false)
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardOpen(true))
     const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardOpen(false))
@@ -568,6 +617,8 @@ function SnapBottomSheet({
   if (prevOpen !== open) {
     setPrevOpen(open)
     setEntryFaded(false)
+    // 開閉で指の記録は捨てる（下の layout effect）。中身のスクロールも戻す
+    setBodyDragging(false)
   }
   const openRef = useRef(open)
   // 下スワイプの close を親が拒否したときに snap へ戻す timer（#797）
@@ -848,11 +899,28 @@ function SnapBottomSheet({
   // to React Native as a render-time ref read.
   // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() => {
+    // 本文で掴もうとしてよいか: 指を持っている（本文・ハンドル）間、この指で断られた後、キーボードで作業領域が
+    // 縮んでいる間は掴まない
+    const canTryBodyGrab = () =>
+      heldByRef.current === null && !bodyRejectedRef.current && !keyboardReducedViewportRef.current
+    // 本文で掴むかの判定の材料。スクロール位置は指を置いた時点の値
+    const bodyCaptureState = (dx: number) => ({
+      active: activeRef.current,
+      maxSnap: configRef.current.maxSnap,
+      scrollTop: touchStartScrollTopRef.current,
+      phase: phaseRef.current,
+      dx,
+      contentFits: contentFitsViewport(scrollContentHRef.current, scrollViewportHRef.current),
+    })
     const handlers: PanResponderCallbacks = {
       onStartShouldSetPanResponder: () => false,
-      // 新しい指: 前の指で断られた記録を消す。本文（ハンドルの祖先）の capture は、どこを触っても通る
+      // 新しい指: 前の指で断られた記録を消し、指を置いた時点の中身のスクロール位置を覚える。
+      // 本文（ハンドルの祖先）の capture は、どこを触っても通る
       onStartShouldSetPanResponderCapture: (e) => {
-        if ((e.nativeEvent?.touches?.length ?? 1) <= 1) bodyRejectedRef.current = false
+        if ((e.nativeEvent?.touches?.length ?? 1) <= 1) {
+          bodyRejectedRef.current = false
+          touchStartScrollTopRef.current = scrollTopRef.current
+        }
         return false
       },
       // 指を持っている間（ハンドルが responder）は本文で掴み直さない。ハンドルは本文の中にあるので、ハンドルを
@@ -860,18 +928,14 @@ function SnapBottomSheet({
       // grant を実行する（ResponderEventPlugin）。共有の grant が drag を作り直し、起点が今の位置に進むため、
       // シートが「各点での掴んだ所からの指の移動量」の合計だけ動いていた（指の数倍。速度の記録も消えた）
       onMoveShouldSetPanResponder: (_, g) =>
-        heldByRef.current === null &&
-        !bodyRejectedRef.current &&
-        !keyboardReducedViewportRef.current &&
-        shouldCaptureDrag(g.dy, {
-          active: activeRef.current,
-          maxSnap: configRef.current.maxSnap,
-          scrollTop: scrollTopRef.current,
-          phase: phaseRef.current,
-        }),
+        canTryBodyGrab() && shouldCaptureDrag(g.dy, bodyCaptureState(g.dx)),
       onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
-        tracer.grant(e, dragRef.current !== null)
+        tracer.grant(e, dragRef.current !== null, {
+          owner: heldByRef.current,
+          via: e.nativeEvent && "contentOffset" in e.nativeEvent ? "scroll" : heldByRef.current === "handle" ? "start" : "move",
+          scrollTopAtStart: touchStartScrollTopRef.current,
+        })
         // 前の掴みの位置がまだ届いていない（native driver）なら、translateYRef は見えている位置ではない。
         // 動いている途中と同じく stopAnimation で位置を受け取り直す
         const awaitingValue = pendingGrabRef.current !== null
@@ -885,7 +949,7 @@ function SnapBottomSheet({
           moved: Math.abs(g.dy) >= DRAG_THRESHOLD,
           lastDy: g.dy,
           releasedVelocity: null,
-          grantEventTime: eventTime(e),
+          grantEventTime: grantTime(e),
           grantReceivedTime: receivedTime(),
           measure: null,
           cancelled: false,
@@ -977,6 +1041,8 @@ function SnapBottomSheet({
         const drag = dragRef.current
         dragRef.current = null
         tracer.reject()
+        const abandoned = tracer.abandon()
+        if (abandoned) reportSheetGestureAbandoned({ reason: "rejected", gesture: abandoned })
         tracker.reset()
         receivedTracker.reset()
         if (!drag || drag.cancelled) return
@@ -991,7 +1057,8 @@ function SnapBottomSheet({
       onPanResponderTerminate: () => {
         const drag = dragRef.current
         dragRef.current = null
-        tracer.end()
+        const abandoned = tracer.abandon()
+        if (abandoned) reportSheetGestureAbandoned({ reason: "terminated", gesture: abandoned })
         tracker.reset()
         receivedTracker.reset()
         if (!drag || keyboardReducedViewportRef.current) return
@@ -1003,11 +1070,13 @@ function SnapBottomSheet({
     const owned = (owner: "body" | "handle"): PanResponderCallbacks => {
       const release = () => {
         if (heldByRef.current === owner) heldByRef.current = null
+        if (owner === "body") setBodyDragging(false)
       }
       return {
         ...handlers,
         onPanResponderGrant: (e, g) => {
           heldByRef.current = owner
+          if (owner === "body") setBodyDragging(true)
           handlers.onPanResponderGrant?.(e, g)
         },
         onPanResponderRelease: (e, g) => {
@@ -1025,8 +1094,22 @@ function SnapBottomSheet({
         },
       }
     }
+    const body = PanResponder.create(owned("body"))
+    // ネイティブの ScrollView は、遊び幅（6pt）より先にスクロール（一番上ならバウンス）を始めることがある。その
+    // onScroll で ScrollView が指を取ると、スクロールを見た ScrollView は手放さない（RN の ScrollView の
+    // _handleResponderTerminationRequest）ので、後から本文で掴もうとしても断られ、中身だけが動く。
+    // そこで中身のスクロールが届いた時点で、ScrollView より先（capture）に本文で掴むかを決める。決まりは move と同じ
+    // （shouldCaptureDrag）で、縦の移動は向きが分かる最小の量（SCROLL_CAPTURE_MIN_DY）から判定する。
+    // 本文が responder の間は、RN は本文の祖先にしか聞かないので、ScrollView に取り返されることもない。
+    ;(body.panHandlers as typeof body.panHandlers & {
+      onScrollShouldSetResponderCapture?: (e: GestureResponderEvent) => boolean
+    }).onScrollShouldSetResponderCapture = (e) => {
+      if (!canTryBodyGrab()) return false
+      const delta = singleTouchDelta(e as unknown as ResponderEventShape)
+      return delta !== null && shouldCaptureDrag(delta.dy, bodyCaptureState(delta.dx), SCROLL_CAPTURE_MIN_DY)
+    }
     return {
-      body: PanResponder.create(owned("body")),
+      body,
       handle: PanResponder.create({
         ...owned("handle"),
         // The handle owns its touch from the start, independently of the
@@ -1160,6 +1243,13 @@ function SnapBottomSheet({
             <ScrollView
               ref={scrollRef}
               onFocus={revealFocusedInput}
+              scrollEnabled={!bodyDragging}
+              onLayout={(e) => {
+                scrollViewportHRef.current = e.nativeEvent.layout.height
+              }}
+              onContentSizeChange={(_w, h) => {
+                scrollContentHRef.current = h
+              }}
               style={{ flex: 1 }}
               contentContainerStyle={{
                 paddingHorizontal: scales.spacing.scale[4],
