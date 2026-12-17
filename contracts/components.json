@@ -75,6 +75,7 @@
         "unstyled": "boolean — 視覚クラスを出さず挙動と a11y だけ提供（段階移行用 / issue #420）",
         "loading": "boolean (既定 false) — 処理中表示。ラベルを透明にしてスピナーを重ね（幅は不変）、aria-busy=\"true\" + aria-disabled=\"true\" でクリックを止める。native disabled は付けずフォーカスを保つ。native Button と同名",
         "loadingLabel": "ReactNode — loading 中にスピナーの横へ出す文言（i18n）。既定なし（スピナーのみ）で native Button と同じ。指定時はこれがアクセシブルネームになる",
+        "wrap": "boolean (既定 false) — 長い文言を折り返して親の幅に収める（opt-in）。**文字を大きくする設定（ブラウザの文字サイズ・--Product-Type-Unit で文字が root に追随する製品）に対応する画面**の、ラベルが長くなりうるボタンに付ける。true で whitespace-normal・max-w-full・text-center になり、高さ固定を h-auto + min-h（size ごとの今の高さ）に置き換える。1 行に収まるときは wrap 無しと同じ寸法。icon 系 size では寸法は変わらず、unstyled では無視される。Chip と同名",
         "layout": "\"horizontal\" | \"vertical\" (既定 horizontal) — vertical はアイコンを上・ラベルを下に積む縦長ボタン（高さ Control-Height-Xl・角丸 2xl）。unstyled のときは無視される（Web）",
         "elevation": "\"flat\" | \"raised\" (既定 flat) — Native のみ。ボタンの立体感。量はトークン scales.elevation で決まる"
       },
@@ -99,7 +100,8 @@
         "variant=inverse / ghost-inverse は暗背景・ヒーローセクション専用",
         "size=hero は hero / final-CTA 専用（ピル型 56px）",
         "size=xs / sm / icon-sm は透明な before 擬似要素で当たり判定を 44×44px に広げる（見た目の寸法は不変・issue #601）。隣と重ねないには見た目の端同士を sm / icon-sm で gap-3、xs で gap-5 以上空ける。glass 系 variant と overflow-hidden を足したボタンでは拡張されない",
-        "既存の手書き CSS を持つ画面の段階移行では unstyled を使う（variant / size は無視され、focus ring 以外の視覚クラスを出さない）"
+        "既存の手書き CSS を持つ画面の段階移行では unstyled を使う（variant / size は無視され、focus ring 以外の視覚クラスを出さない）",
+        "既定の Button は 1 行固定（whitespace-nowrap）・高さ固定。文字を大きくする設定に対応する画面で長い文言が窓から出るときは、className で h-auto や whitespace-normal を足さず wrap を使う。wrap は xs / sm の押せる範囲（44px）と最低の高さを保つ。server の buttonVariants({ wrap: true }) も同じ結果になる（twMerge に頼らず置き換え対象の class を外す）。native Button は minHeight で伸びる作りで高さ固定が無く、wrap 相当の口は持たない"
       ]
     },
     {
@@ -1721,6 +1723,9 @@
         "rounded",
         "square"
       ],
+      "props": {
+        "wrap": "boolean (既定 false) — 長い文言を折り返して親の幅に収める（opt-in）。**文字を大きくする設定に対応する画面**の、ラベルが長くなりうるチップに付ける。true で whitespace-normal・max-w-full・text-left になり、高さ固定を h-auto + min-h（size ごとの今の高さ）に置き換える。縦 margin と 44px の押せる範囲は変わらない。removable の × も同じ高さに伸びる。1 行に収まるときは wrap 無しと同じ寸法。size=tile では寸法は変わらない。Button と同名。native Chip も同名で持つ"
+      },
       "rules": [
         "選択の切り替えのちらつき（Android Chrome）は DS が抑える: 色のアニメーションは hover:hover かつ pointer:fine の端末だけ、本体・× ボタン・中の要素のタップのハイライトは透明。consumer の CSS で [data-slot=chip] の transition / -webkit-tap-highlight-color を打ち消さない（issue #725）",
         "Tag (表示専用) との違いは interactive 性",
@@ -1734,7 +1739,8 @@
         "removable の削除ボタンは横44px + 縦44px hit areaを確保する",
         "removable の × で消した Chip にフォーカスがあったとき、消えた後にフォーカスが body へ落ちないよう、同じ Chip が残るならその本体 → 次の Chip → 前の Chip → `removeFocusFallback`（入力欄の ref・要素を返す関数）へ自動で移す。無効の Chip は飛ばす。onRemove の中で自分でフォーカスを移した場合と、× にフォーカスが無い場合は何もしない。同じ並びの Chip は親要素の中（`<li>` で 1 個ずつ包むなら 1 段上）から探すので、並べる親は他の Chip と分ける",
         "selectedAppearance（issue #858）で選択中の見た目を選ぶ。\"primary\"（既定）は Brand 色の塗り + 白文字（Button default と同じ面）、\"subtle\" は Button variant=\"secondary-switch\" と同じ淡い面 + ブランド文字 + 枠（native は Button secondary と同じ）。画面に primary ボタンがある絞り込み・トグルは subtle にする（contracts/composition.json の ctaHierarchy: 目立つ塗りは主な操作 1 つだけ）。サイズ・色の選択タイルなど主な操作に近い選択は primary のまま。className の ! 付き上書きで選択中の色を戻さない",
-        "選択中の塗りを subtle にしても aria-pressed / aria-checked の意味論は変わらない（選択状態は見た目ではなく selected で表す）"
+        "選択中の塗りを subtle にしても aria-pressed / aria-checked の意味論は変わらない（選択状態は見た目ではなく selected で表す）",
+        "既定の Chip は 1 行固定（whitespace-nowrap）・高さ固定。文字を大きくする設定に対応する画面で長いラベルが窓から出るときは、className で h-auto や whitespace-normal を足さず wrap を使う（chipVariants({ wrap: true }) も同じ結果）。native Chip は高さ固定（28 / 32 / 36）なので同名の wrap を持つ"
       ],
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
@@ -2134,6 +2140,7 @@
         "ChipSelector（chip-selector.tsx）とは別コンポーネント。混同して置き換えない。",
         "onClear 未指定時、選択済み chip の再タップは解除でなく再選択用の再展開のみ（required field 対応）。",
         "label 指定時は幅 w-20 固定でフィールドリストの他行とラベル幅を揃える。",
+        "幅が足りないとき（狭い画面・ブラウザの文字サイズを上げた設定）は、外側が flex-wrap でチップ群（下限 min(10rem, 100%)）が次の行へ回り、内部のチップは wrap で長い選択肢名も折り返す。幅が足りるときは従来どおりラベルの横に 1 行で並ぶ。consumer が [&_[data-slot=collapsible-chip-field]]:flex-wrap のような className で折り返しを足す必要はない。native は label が 1 行（numberOfLines=1）で、チップ群は元から折り返す",
         "折りたたみ中の1チップは開閉トリガで aria-expanded を持ち、展開中は行が role=\"radiogroup\"・各チップが role=\"radio\" + aria-checked になる。矢印キー移動と roving tabindex 付き(issue #419)。",
         "展開で選択中チップへフォーカスが移り、Escape で畳んで元のチップへ戻る(issue #419)。",
         "label を持たない icon 先頭の行では radiogroup に名前が付かないので ariaLabel を必ず渡す(issue #419)。",

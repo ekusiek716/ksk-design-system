@@ -23,6 +23,22 @@ interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeo
    */
   haptic?: HapticType
   /**
+   * 長い文言を折り返して窓（親の幅）に収める（opt-in・既定 false。Chip の `wrap` と同じ名前・意味）。
+   *
+   * 既定の Button は 1 行固定（`whitespace-nowrap`）で高さも固定なので、ブラウザの文字サイズ設定を
+   * 上げたり幅の狭い画面に置いたりすると、長いラベルが窓から出て横スクロールになる。
+   * **文字を大きくする設定に対応する画面**（`--Product-Type-Unit` で文字が追随する製品など）の、
+   * 文言が長くなりうるボタンに付ける。
+   *
+   * true のとき: ラベルが折り返し（中央揃え）、高さは内容に合わせて伸び、最低の高さは size ごとの
+   * 今の高さ（`--Control-Height-*`）のまま。`max-w-full` で親の幅を超えない。1 行に収まるときは
+   * 見た目も寸法も `wrap` 無しと同じ。押せる範囲（xs / sm の 44px）も変わらない。
+   * `icon*` 系の size は正方形の固定寸法なので、渡しても寸法は変わらない。`unstyled` のときは無視される。
+   *
+   * 付けないと既定どおり 1 行固定のまま（既存の画面の見た目は変わらない）。
+   */
+  wrap?: boolean
+  /**
    * 視覚クラスを一切出さず、挙動と a11y だけを提供する（issue #420）。
    *
    * 既存の手書き CSS を持つ画面を段階移行するときに使う。base の
@@ -118,6 +134,7 @@ function Button({
   variant,
   size,
   layout,
+  wrap = false,
   asChild = false,
   haptic,
   unstyled = false,
@@ -198,7 +215,7 @@ function Button({
       className={
         unstyled
           ? cn(UNSTYLED_FOCUS_RING, className)
-          : cn(buttonVariants({ variant, size, layout, className }))
+          : cn(buttonVariants({ variant, size, layout, wrap, className }))
       }
       onClick={asChild && isDisabled ? undefined : handleClick}
       {...props}

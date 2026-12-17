@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { prepareChipRemoveFocus, type ChipRemoveFocusFallback } from "../../lib/chip-remove-focus"
 import { formatKskLabel, useKskLabels } from "../ui/ksk-labels"
 
-const chipVariants = cva(
+const baseChipVariants = cva(
   // #725: 色のアニメーションはマウス操作の端末（hover:hover かつ pointer:fine）だけ。Android の一部端末は
   // タッチでも hover:hover を報告し、selected の切り替えで Brand ⇄ Surface の色が補間されてちらつくため。
   // タップのハイライトは本体だけでなく中の要素（件数バッジ等）も透明にする。
@@ -71,7 +71,22 @@ const chipVariants = cva(
         rounded: "rounded-lg",
         square: "rounded-sm",
       },
+      // wrap — 長い文言を折り返して窓に収める（opt-in。既定は従来どおり 1 行・高さ固定）。
+      // 共通部分だけここに置き、高さ・縦 padding は下の compoundVariants（size ごと）が持つ。
+      // 高さ固定の `h-*` と `whitespace-nowrap` は chipVariants が wrap のときに取り除く（WRAP_REPLACED）。
+      wrap: {
+        true: "max-w-full whitespace-normal break-words text-left",
+      },
     },
+    compoundVariants: [
+      // wrap: 内容に合わせて伸び、1 行に収まるときは今の高さ（h-* だった値）が下限になる。
+      // 縦の margin（my-*）と before 擬似要素の 44px は変えないので、押せる範囲の計算（上の size の注釈）はそのまま。
+      // tile は正方形の固定寸法なので対象外（wrap を渡しても何も変わらない）。
+      { wrap: true, size: "xs", className: "h-auto min-h-5 py-0.5" },
+      { wrap: true, size: "sm", className: "h-auto min-h-7 py-1" },
+      { wrap: true, size: "md", className: "h-auto min-h-8 py-1" },
+      { wrap: true, size: "lg", className: "h-auto min-h-9 py-1.5" },
+    ],
     defaultVariants: {
       variant: "filled",
       size: "md",
@@ -79,6 +94,25 @@ const chipVariants = cva(
     },
   }
 )
+
+/** wrap のとき出力から取り除く class（置き換え先は wrap の compoundVariants の `h-auto min-h-*`）。完全一致で比べる */
+const WRAP_REPLACED = new Set(["whitespace-nowrap", "h-5", "h-7", "h-8", "h-9"])
+
+type ChipVariantsInput = Parameters<typeof baseChipVariants>[0]
+
+/**
+ * Chip の className を作る。`wrap` を渡さない（または false）ときは cva の出力をそのまま返す
+ * （class の文字列も並びも従来と同じ）。`wrap: true` のときだけ、置き換えられる class を外してから
+ * `className` を足す（twMerge に頼らず、生のまま使う consumer でも h-8 と h-auto が並ばない）。
+ */
+function chipVariants(props?: ChipVariantsInput): string {
+  if (!props?.wrap) return baseChipVariants(props)
+  const { className, class: classAlias, ...rest } = props
+  const own = baseChipVariants(rest)
+    .split(" ")
+    .filter((token) => token !== "" && !WRAP_REPLACED.has(token))
+  return [...own, className, classAlias].filter(Boolean).join(" ")
+}
 
 /** `<a>` には意味が無い、または別の意味になる `<button>` 専用の属性。リンクで描くときは付けない */
 const BUTTON_ONLY_PROPS = [
@@ -134,6 +168,20 @@ interface ChipProps
    * @default "primary"
    */
   selectedAppearance?: ChipSelectedAppearance
+  /**
+   * 長い文言を折り返して窓（親の幅）に収める（opt-in・既定 false。Button の `wrap` と同じ名前・意味）。
+   *
+   * 既定の Chip は 1 行固定（`whitespace-nowrap`）で高さも固定なので、ブラウザの文字サイズ設定を
+   * 上げたり幅の狭い画面に置いたりすると、長いラベルが窓から出て横スクロールになる。
+   * **文字を大きくする設定に対応する画面**の、ラベルが長くなりうる Chip（検索条件・絞り込みの選択肢など）に付ける。
+   *
+   * true のとき: ラベルが折り返し（左揃え）、高さは内容に合わせて伸び、最低の高さは size ごとの今の高さのまま。
+   * `max-w-full` で親の幅を超えない。1 行に収まるときは見た目も寸法も `wrap` 無しと同じ。縦 44px の押せる範囲も変わらない。
+   * `removable` のときは × も本体と同じ高さに伸びる。`size="tile"`（正方形の固定寸法）では寸法は変わらない。
+   *
+   * 付けないと既定どおり 1 行固定のまま（既存の画面の見た目は変わらない）。
+   */
+  wrap?: boolean
   /** 売り切れ状態（斜線オーバーレイ + disabled） */
   soldOut?: boolean
   /** 削除可能（× ボタン表示） */
@@ -183,6 +231,7 @@ function Chip({
   variant = "filled",
   size,
   shape,
+  wrap = false,
   href,
   selected,
   selectedAppearance = "primary",
@@ -277,6 +326,15 @@ function Chip({
     tile: "h-12 w-11",
   }[actualSize]
 
+  // wrap のときの ×: 本体の縦 margin（size の my-*）と同じ値で、高さは本体に合わせて伸ばす
+  const removeWrapSize = {
+    xs: "h-auto my-3",
+    sm: "h-auto my-2",
+    md: "h-auto my-1.5",
+    lg: "h-auto my-1",
+    tile: "",
+  }[actualSize]
+
   const removeButtonShape =
     actualShape === "square" || actualSize === "tile"
       ? "rounded-r-sm"
@@ -287,7 +345,7 @@ function Chip({
   if (removable) {
     const actionClassName = cn(
       "relative",
-      chipVariants({ variant, size, shape }),
+      chipVariants({ variant, size, shape, wrap }),
       "rounded-r-none",
       // × を本体ラベル直後に寄せるため右パディングを詰める
       actualSize !== "tile" && "pr-1",
@@ -308,7 +366,7 @@ function Chip({
         data-variant={variant}
         data-selected={selected || undefined}
         data-sold-out={isSoldOut || undefined}
-        className={cn("inline-flex items-center [-webkit-tap-highlight-color:transparent] [&_*]:[-webkit-tap-highlight-color:transparent]", className)}
+        className={cn("inline-flex items-center [-webkit-tap-highlight-color:transparent] [&_*]:[-webkit-tap-highlight-color:transparent]", wrap && "max-w-full items-stretch", className)}
       >
         {asLink ? (
           <a href={href} className={actionClassName} {...toAnchorProps(props)}>
@@ -348,6 +406,8 @@ function Chip({
             selected && isSubtle && "border border-l-0 border-[var(--Border-Accent-Primary)] bg-[var(--Surface-Accent-Primary-Light)] text-[var(--Text-Accent-Primary)] hover:bg-[var(--Hover-Secondary-Button)]",
             reserveBorder && "border border-l-0 border-transparent",
             removeButtonSize,
+            // wrap: 本体が伸びても × が同じ高さで続くよう、本体と同じ縦 margin を持たせて伸ばす（h-* は上で上書き）
+            wrap && removeWrapSize,
             actualSize !== "tile" && "[@media(hover:hover)_and_(pointer:fine)]:w-[max(2rem,var(--Chip-Remove-Width))] [@media(any-pointer:coarse)]:min-w-11",
             removeButtonShape,
           )}
@@ -370,7 +430,7 @@ function Chip({
         data-selected={selected || undefined}
         className={cn(
           "relative",
-          chipVariants({ variant, size, shape }),
+          chipVariants({ variant, size, shape, wrap }),
           selectedStyles,
           reserveBorder && "border border-transparent",
           className,
@@ -397,7 +457,7 @@ function Chip({
       disabled={disabled}
       className={cn(
         "relative",
-        chipVariants({ variant, size, shape }),
+        chipVariants({ variant, size, shape, wrap }),
         selectedStyles,
         reserveBorder && "border border-transparent",
         soldOutStyles,

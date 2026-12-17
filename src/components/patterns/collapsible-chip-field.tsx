@@ -48,6 +48,8 @@ interface CollapsibleChipFieldProps<K extends string> {
  *   onClear 未指定の場合は再選択用に展開のみ（required field 対応）
  *
  * leading（icon/label）は w-20 固定幅、行は min-h-[36px] で高さ固定。
+ * 幅が足りないとき（狭い画面・ブラウザの文字サイズを上げた設定）は、チップ群が次の行へ回り、
+ * チップ自体も `wrap` で折り返すので、窓から出ない。幅が足りるときの見た目は変わらない。
  * 内部で DS の Chip（selected/onClick 制御）を使用。
  *
  * ### アクセシビリティ（issue #419）
@@ -220,7 +222,10 @@ function CollapsibleChipField<K extends string>({
   ) : null
 
   return (
-    <div data-slot="collapsible-chip-field" className="flex items-start gap-4 py-3">
+    // flex-wrap: ブラウザの文字サイズ設定を上げたときや狭い幅で、ラベル（w-20 固定）の横にチップ群が収まらなくなったら
+    // チップ群を次の行へ回す（折り返さないと窓から出て横スクロールになる）。収まるときは従来どおり 1 行で、見た目は変わらない。
+    // 折り返した行の間は gap-y-0（ラベルが min-h-11 で縦の余白を持つ）。
+    <div data-slot="collapsible-chip-field" className="flex flex-wrap items-start gap-x-4 gap-y-0 py-3">
       {leading}
       <div
         ref={rowRef}
@@ -238,12 +243,16 @@ function CollapsibleChipField<K extends string>({
         role={expanded ? "radiogroup" : undefined}
         aria-label={expanded && !labelledByLabel ? ariaLabel : undefined}
         aria-labelledby={expanded && labelledByLabel ? labelId : undefined}
-        className="flex gap-2 flex-1 flex-wrap min-h-11 items-center"
+        // min-w-[min(10rem,100%)]: チップ群が 10rem（文字サイズ設定に追随）より狭くなるなら、ラベルの横に潰して並べず次の行へ回す
+        // （チップ自体も wrap で折り返せるので、これが無いとラベルの横で 1 文字ずつの縦長に潰れる）
+        className="flex gap-2 flex-1 flex-wrap min-h-11 min-w-[min(10rem,100%)] items-center"
       >
         {visible.map((key, index) => (
           <Chip
             key={key}
             size="md"
+            // 長い選択肢名が窓から出ないよう折り返せるようにする。1 行に収まるときは wrap 無しと同じ見た目・同じ高さ
+            wrap
             data-value={key}
             // 強制展開中は前回選択も含めて全部グレー（再選択モード感を出す）
             selected={!forcedExpand && selected === key}

@@ -439,6 +439,12 @@ React Native には `scales.zIndex`（`nav` / `modal` / `toast` など）とし�
   （倍率は `--Product-Type-Scale` の役割。em は入れ子で複利になる）。React Native は `Text` の
   `allowFontScaling`（既定 true）で OS の文字サイズ設定に元々追随しているため対象外。
 
+  **文字を大きくする設定に対応する画面では、Button / Chip に `wrap` を付ける**（opt-in）。既定の Button / Chip は
+  1 行固定・高さ固定なので、root 200% の幅 390px で長い文言が窓から出て横スクロールになる。`wrap` はラベルを折り返し、
+  高さを内容に合わせて伸ばす（最低の高さは今の高さ。押せる範囲 44px も保つ）。1 行に収まるときの見た目は変わらない。
+  `CollapsibleChipField` は幅が足りないとき、チップ群が次の行へ回り、チップも折り返す（付ける props は無い）。
+  className で `h-auto` / `whitespace-normal` を足す回避は使わない。
+
 ## Components
 
 代表例（トークン参照で構成）。
