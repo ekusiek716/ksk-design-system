@@ -671,6 +671,39 @@ export const TouchTargetsDoNotOverlap: Story = {
 }
 
 /**
+ * 長い文言を折り返して窓に収める（`wrap`・opt-in。issue はこの story の PR を参照）。
+ *
+ * **文字を大きくする設定に対応する画面**（`--Product-Type-Unit` で文字が root に追随する製品など）で、
+ * 文言が長くなりうるボタンに付ける。既定の Button は 1 行固定・高さ固定なので、ブラウザの文字を 200% に
+ * した幅 390px 等で長いラベルが窓から出て横スクロールになる。`wrap` を付けると、ラベルが折り返し、
+ * 高さは内容に合わせて伸びる（最低の高さは size ごとの今の高さ。xs / sm の押せる範囲 44px も保つ）。
+ * 1 行に収まるときは付けなくても付けても同じ見た目。付けないと従来どおり（下の 1 つ目は付けない例・2 つ目以降は付けた例）。
+ */
+export const WrapAtNarrowWidth: Story = {
+  tags: ["interaction", "!autodocs"],
+  render: () => (
+    <div data-testid="wrap-host" className="flex w-[220px] flex-col items-start gap-3 p-4">
+      <Button data-testid="no-wrap">組み合わせをすべて見る（既定は 1 行のまま）</Button>
+      <Button data-testid="wrap" wrap>組み合わせをすべて見る（wrap は折り返す）</Button>
+      <Button data-testid="wrap-sm" size="sm" variant="secondary" wrap>この箱を置いて、残りの幅で探す</Button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const host = canvasElement.querySelector<HTMLElement>('[data-testid="wrap-host"]')!
+    const limit = host.getBoundingClientRect().right
+    const noWrap = canvasElement.querySelector<HTMLElement>('[data-testid="no-wrap"]')!
+    const wrap = canvasElement.querySelector<HTMLElement>('[data-testid="wrap"]')!
+    const wrapSm = canvasElement.querySelector<HTMLElement>('[data-testid="wrap-sm"]')!
+    // 既定は従来どおり窓から出る（既定の挙動を変えていない）
+    await expect(noWrap.getBoundingClientRect().right).toBeGreaterThan(limit)
+    // wrap は窓に収まり、高さが伸びる
+    await expect(wrap.getBoundingClientRect().right).toBeLessThanOrEqual(limit + 0.5)
+    await expect(wrap.getBoundingClientRect().height).toBeGreaterThan(40)
+    await expect(wrapSm.getBoundingClientRect().right).toBeLessThanOrEqual(limit + 0.5)
+  },
+}
+
+/**
  * 処理中（`loading`）。ラベルを透明にしてスピナーを重ねるので幅が変わらない。
  * `loadingLabel` を渡すとスピナーの横に文言を出す（i18n 用・既定なし）。
  * スピナーの色はボタンの文字色に追従する。

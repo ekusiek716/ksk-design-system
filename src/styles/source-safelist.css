@@ -107,6 +107,7 @@
 @source inline("[@media(hover:none)]:opacity-100");
 @source inline("[@media(hover:none)]:pointer-events-none");
 @source inline("[@media(hover:none)]:size-11");
+@source inline("[overflow-wrap:anywhere]");
 @source inline("[scrollbar-width:none]");
 @source inline("absolute");
 @source inline("active:bg-[var(--Active-Destructive-Button)]");
@@ -913,6 +914,8 @@
 @source inline("min-h-14");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-5");
+@source inline("min-h-7");
 @source inline("min-h-8");
 @source inline("min-h-9");
 @source inline("min-h-[100dvh]");
@@ -922,7 +925,11 @@
 @source inline("min-h-[max(2.75rem,var(--Nav-Item-Min-Height))]");
 @source inline("min-h-[max(2.75rem,var(--Settings-Row-Min-Height))]");
 @source inline("min-h-[max(44px,var(--Control-Height-Lg))]");
+@source inline("min-h-[var(--Control-Height-Lg)]");
+@source inline("min-h-[var(--Control-Height-Md)]");
+@source inline("min-h-[var(--Control-Height-Sm)]");
 @source inline("min-h-[var(--Control-Height-Xl)]");
+@source inline("min-h-[var(--Control-Height-Xs)]");
 @source inline("min-h-[var(--Field-Min-Height)]");
 @source inline("min-h-[var(--Nav-Pill-Min-Height)]");
 @source inline("min-h-dvh");
@@ -953,6 +960,7 @@
 @source inline("min-w-[72px]");
 @source inline("min-w-[78px]");
 @source inline("min-w-[8rem]");
+@source inline("min-w-[min(6rem,100%)]");
 @source inline("min-w-[var(--radix-select-trigger-width)]");
 @source inline("min-w-fit");
 @source inline("min-w-full");
@@ -1158,6 +1166,8 @@
 @source inline("rounded-2xl");
 @source inline("rounded-[5px]");
 @source inline("rounded-[inherit]");
+@source inline("rounded-[min(var(--Chip-Radius),1.125rem)]");
+@source inline("rounded-[min(var(--Control-Radius),1.75rem)]");
 @source inline("rounded-[var(--Chip-Radius)]");
 @source inline("rounded-[var(--Control-Radius)]");
 @source inline("rounded-[var(--Field-Radius)]");
@@ -1169,6 +1179,7 @@
 @source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
+@source inline("rounded-r-[min(var(--Chip-Radius),1.125rem)]");
 @source inline("rounded-r-[var(--Chip-Radius)]");
 @source inline("rounded-r-lg");
 @source inline("rounded-r-none");
@@ -1455,6 +1466,7 @@
 @source inline("w-full");
 @source inline("w-max");
 @source inline("w-px");
+@source inline("whitespace-normal");
 @source inline("whitespace-nowrap");
 @source inline("whitespace-pre-line");
 @source inline("z-0");

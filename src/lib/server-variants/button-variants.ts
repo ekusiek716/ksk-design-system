@@ -93,7 +93,7 @@ const PRESS_VARIANTS = [
  *   リングは glass.css が :focus-visible のときに box-shadow の先頭へ重ねる二重リング
  *   （--glass-focus-ring。写真・ブラー面の上でも溶けない白 + 濃色）が担う。
  */
-const buttonVariants = cva(
+const baseButtonVariants = cva(
   "inline-flex items-center justify-center gap-[var(--Control-Gap)] whitespace-nowrap typo-label-md focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer",
   {
     variants: {
@@ -170,6 +170,14 @@ const buttonVariants = cva(
         horizontal: "",
         vertical: "flex-col gap-1 h-[var(--Control-Height-Xl)] rounded-2xl py-2 typo-label-sm",
       },
+      // wrap — 長い文言を折り返して窓に収める（opt-in。既定は従来どおり 1 行・高さ固定）。
+      // 共通部分だけここに置き、高さ・縦 padding は下の compoundVariants（size ごと）が持つ。
+      // 高さ固定の h 系の class と `whitespace-nowrap` は buttonVariants が wrap のときに取り除く（WRAP_REPLACED）。
+      wrap: {
+        // overflow-wrap:anywhere: 区切りの無い長い 1 語（識別子・ファイル名・URL）も折る。break-word では
+        // 最小幅（min-content）が縮まず、flex の中身が親の幅を超えたままになる（Codex の指摘 P2）。
+        true: "max-w-full whitespace-normal [overflow-wrap:anywhere] text-center",
+      },
     },
     compoundVariants: [
       {
@@ -187,6 +195,19 @@ const buttonVariants = cva(
         size: ["xs", "sm", "icon-sm"],
         className: TOUCH_TARGET_EXTENSION,
       },
+      // wrap: 高さの下限と縦 padding（size ごと）。置き換え対象の class は buttonVariants が外す。
+      // layout=vertical は自前の高さ・縦 padding を持つので、size ごとの下限と重ねない（min-h が 2 つ並ぶのを避ける）。
+      // 内容に合わせて伸び、1 行に収まるときは今の高さ（固定していた高さの値）が下限になる。
+      // 押せる範囲（ksk-tap-target の 44px）は擬似要素が持つので変わらない。
+      // icon 系（size-*）は正方形の固定寸法なので対象外（wrap を渡しても寸法は変わらない）。
+      { wrap: true, layout: "horizontal", size: "xs", className: "h-auto min-h-[var(--Control-Height-Xs)] py-0.5" },
+      { wrap: true, layout: "horizontal", size: "sm", className: "h-auto min-h-[var(--Control-Height-Sm)] py-1" },
+      { wrap: true, layout: "horizontal", size: "default", className: "h-auto min-h-[var(--Control-Height-Md)] py-2" },
+      { wrap: true, layout: "horizontal", size: "lg", className: "h-auto min-h-[var(--Control-Height-Lg)] py-2" },
+      { wrap: true, layout: "horizontal", size: "xl", className: "h-auto min-h-[var(--Control-Height-Xl)] py-2" },
+      { wrap: true, layout: "horizontal", size: "hero", className: "h-auto py-2" },
+      { wrap: true, layout: "horizontal", size: "match", className: "h-auto min-h-[var(--Control-Height-Lg)] py-2" },
+      { wrap: true, layout: "vertical", className: "h-auto min-h-[var(--Control-Height-Xl)]" },
     ],
     defaultVariants: {
       variant: "default",
@@ -195,6 +216,49 @@ const buttonVariants = cva(
     },
   }
 )
+
+/**
+ * wrap のとき出力から取り除く class（置き換え先は wrap の compoundVariants の `h-auto` と `min-h` の class）。完全一致で比べる。
+ * 内容に合わせて伸びるよう、高さ固定の h 系の class と 1 行固定の `whitespace-nowrap` を外す。
+ */
+const WRAP_REPLACED = new Set([
+  "whitespace-nowrap",
+  "h-[var(--Control-Height-Xs)]",
+  "h-[var(--Control-Height-Sm)]",
+  "h-[var(--Control-Height-Md)]",
+  "h-[var(--Control-Height-Lg)]",
+  "h-[var(--Control-Height-Xl)]",
+])
+
+/**
+ * wrap のとき別の class に差し替える class（位置は変えない）。
+ * 角丸 `--Control-Radius` は既定で 9999px（ピル）。折り返して背が高くなると両端が大きな半円になり、
+ * 3 行以上で文字が曲線にかかる。上限（1.75rem = Xl の高さ 56px の半分）を付けると、1 行のときは
+ * ブラウザが角丸を高さの半分に収めるので見た目は同じまま、背が高くなっても丸みが増えない。
+ */
+const WRAP_SWAPPED = new Map([
+  ["rounded-[var(--Control-Radius)]", "rounded-[min(var(--Control-Radius),1.75rem)]"],
+])
+
+type ButtonVariantsInput = Parameters<typeof baseButtonVariants>[0]
+
+/**
+ * Button の className を作る。`wrap` を渡さない（または false）ときは cva の出力をそのまま返す
+ * （class の文字列も並びも従来と同じ）。
+ *
+ * `wrap: true` のときだけ、置き換えられる class（WRAP_REPLACED）を外し、角丸を差し替えて（WRAP_SWAPPED）から `className` を足す。
+ * twMerge を使わずに済ませるのは、このファイルを Server Component（class-names）から軽く
+ * 使えるようにするため。consumer の `className` は外さず、そのまま後ろに付く。
+ */
+function buttonVariants(props?: ButtonVariantsInput): string {
+  if (!props?.wrap) return baseButtonVariants(props)
+  const { className, class: classAlias, ...rest } = props
+  const own = baseButtonVariants(rest)
+    .split(" ")
+    .filter((token) => token !== "" && !WRAP_REPLACED.has(token))
+    .map((token) => WRAP_SWAPPED.get(token) ?? token)
+  return [...own, className, classAlias].filter(Boolean).join(" ")
+}
 
 type ButtonVariantsProps = VariantProps<typeof buttonVariants>
 

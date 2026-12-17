@@ -341,3 +341,41 @@ export const RoundedShape: Story = {
     </div>
   ),
 }
+
+/**
+ * 長い文言を折り返して窓に収める（`wrap`・opt-in）。Button の `wrap` と同じ名前・意味。
+ *
+ * **文字を大きくする設定に対応する画面**（`--Product-Type-Unit` で文字が root に追随する製品など）で、
+ * ラベルが長くなりうるチップ（検索条件・絞り込みの選択肢など）に付ける。既定の Chip は 1 行固定・高さ固定なので、
+ * ブラウザの文字を 200% にした幅 390px 等で長いラベルが窓から出て横スクロールになる。`wrap` を付けると
+ * ラベルが折り返し（左揃え）、高さは内容に合わせて伸びる（最低の高さは size ごとの今の高さ。縦 44px の
+ * 押せる範囲も保つ）。`removable` の × も同じ高さに伸びる。1 行に収まるときは付けても見た目は同じ。
+ * 下の 1 つ目は付けない例（従来どおり窓から出る）、2 つ目以降は付けた例。
+ */
+export const WrapAtNarrowWidth: Story = {
+  tags: ["interaction", "!autodocs"],
+  render: () => (
+    <div data-testid="wrap-host" className="flex w-[220px] flex-col items-start gap-1 p-4">
+      <Chip data-testid="no-wrap" size="sm">余白が少ない（左右・高さ 20mm 以内）(3)</Chip>
+      <Chip data-testid="wrap" size="sm" wrap>余白が少ない（左右・高さ 20mm 以内）(3)</Chip>
+      <Chip data-testid="wrap-removable" size="sm" wrap removable onRemove={() => undefined}>
+        余白が少ない（左右・高さ 20mm 以内）(3)
+      </Chip>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const host = canvasElement.querySelector<HTMLElement>('[data-testid="wrap-host"]')!
+    const limit = host.getBoundingClientRect().right
+    const noWrap = canvasElement.querySelector<HTMLElement>('[data-testid="no-wrap"]')!
+    const wrap = canvasElement.querySelector<HTMLElement>('[data-testid="wrap"]')!
+    // removable のとき data-testid は本体のボタンに付く。外側の span（data-slot="chip"）が全体
+    const body = canvasElement.querySelector<HTMLElement>('[data-testid="wrap-removable"]')!
+    const removable = body.closest<HTMLElement>('[data-slot="chip"]')!
+    await expect(noWrap.getBoundingClientRect().right).toBeGreaterThan(limit)
+    await expect(wrap.getBoundingClientRect().right).toBeLessThanOrEqual(limit + 0.5)
+    await expect(wrap.getBoundingClientRect().height).toBeGreaterThan(28)
+    await expect(removable.getBoundingClientRect().right).toBeLessThanOrEqual(limit + 0.5)
+    const remove = removable.querySelector<HTMLElement>('[data-slot="chip-remove"]')!
+    await expect(Math.round(remove.getBoundingClientRect().height)).toBe(Math.round(body.getBoundingClientRect().height))
+  },
+}

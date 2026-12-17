@@ -32,6 +32,16 @@ export interface ChipProps extends Omit<PressableProps, "children" | "style"> {
    * @default "primary"
    */
   selectedAppearance?: ChipSelectedAppearance
+  /**
+   * 長い文言を折り返して親の幅に収める（opt-in・既定 false。Web の `wrap` と同じ名前・意味）。
+   *
+   * 既定の Chip は高さ固定（28 / 32 / 36）で 1 行なので、OS の文字サイズ設定を上げたり
+   * 幅の狭い画面に置いたりすると、長いラベルが枠からはみ出す。**文字を大きくする設定に対応する画面**の、
+   * ラベルが長くなりうる Chip に付ける。true のとき、ラベルが折り返し、高さは内容に合わせて伸び
+   * （最低の高さは size ごとの今の高さ）、親の幅を超えない。`removable` の × も同じ高さに伸びる。
+   * 1 行に収まるときは見た目も寸法も `wrap` 無しと同じ。付けないと従来どおり。
+   */
+  wrap?: boolean
   disabled?: boolean
   count?: number
   removable?: boolean
@@ -48,6 +58,7 @@ export function Chip({
   shape = "pill",
   selected: selectedProp,
   selectedAppearance = "primary",
+  wrap = false,
   disabled = false,
   count,
   removable = false,
@@ -106,7 +117,7 @@ export function Chip({
   const border = selected ? selectedPalette.border : palette.border
 
   return (
-    <View style={{ flexDirection: "row", alignSelf: "flex-start" }}>
+    <View style={wrap ? { flexDirection: "row", alignSelf: "flex-start", maxWidth: "100%" } : { flexDirection: "row", alignSelf: "flex-start" }}>
       <Pressable
         disabled={disabled}
         accessibilityRole={role}
@@ -118,7 +129,10 @@ export function Chip({
         {...webAriaFromState(role, webState)}
         style={({ pressed }) => [
           {
-            height: heightMap[size],
+            // wrap: 高さ固定をやめ、今の高さを下限にして内容に合わせて伸ばす（縮めて親の幅に収める）
+            ...(wrap
+              ? { minHeight: heightMap[size], paddingVertical: 4, flexShrink: 1 }
+              : { height: heightMap[size] }),
             paddingHorizontal: padHMap[size],
             flexDirection: "row",
             alignItems: "center",
@@ -134,7 +148,7 @@ export function Chip({
         ]}
         {...rest}
       >
-        <RNText style={[resolveTypo("label.sm"), { color: fg }]}>{children}</RNText>
+        <RNText style={[resolveTypo("label.sm"), { color: fg }, wrap && { flexShrink: 1 }]}>{children}</RNText>
         {count !== undefined && (
           <View
             style={{
@@ -167,7 +181,8 @@ export function Chip({
           accessibilityState={{ disabled }}
           {...webAriaFromState("button", { disabled })}
           style={({ pressed }) => ({
-            height: heightMap[size],
+            // wrap: 本体が伸びたら × も同じ高さに伸ばす
+            ...(wrap ? { minHeight: heightMap[size], alignSelf: "stretch" as const } : { height: heightMap[size] }),
             paddingHorizontal: 10,
             alignItems: "center",
             justifyContent: "center",

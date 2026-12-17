@@ -273,3 +273,31 @@ export const AlignedWithFormFieldRows: Story = {
     await expect(group.getAttribute("aria-labelledby")).toBe(chipLabel.id)
   },
 }
+
+/**
+ * 幅が足りないとき（狭い画面・ブラウザの文字サイズ設定を上げた状態）は、チップ群がラベルの横に潰れず
+ * 次の行へ回る。ラベル（w-20 固定）とチップ群は折り返せ、チップ自体も長い選択肢名を折り返すので窓から出ない。
+ * 幅が足りるときは従来どおりラベルの横に 1 行で並ぶ（見た目は変わらない）。
+ * ここでは幅 180px の枠で、チップ群が 6rem（96px）を確保できない状態を作っている。
+ */
+export const WrapsWhenNarrow: Story = {
+  tags: ["interaction", "!autodocs"],
+  render: () => (
+    <div data-testid="narrow-host" className="w-[180px] p-0">
+      <CollapsibleChipField<Category>
+        label="並び替え"
+        options={OPTIONS}
+        selected=""
+        onSelect={() => undefined}
+        getLabel={(k) => LABELS[k]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const host = canvasElement.querySelector<HTMLElement>('[data-testid="narrow-host"]')!
+    const label = canvasElement.querySelector<HTMLElement>('[data-slot="collapsible-chip-field-label"]')!
+    const group = canvasElement.querySelector<HTMLElement>('[role="radiogroup"]')!
+    await expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth)
+    await expect(group.getBoundingClientRect().top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom - 0.5)
+  },
+}
