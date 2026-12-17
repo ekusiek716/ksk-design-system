@@ -140,7 +140,7 @@ export function provenanceCommit(data, release) {
 const publishedLine = (release) => (release.gitHead ? `- 公開gitHead: ${release.gitHead}`
   : `- 公開commit: ${release.commit}（npm metadataにgitHeadが無いため、タグv${release.version}とnpm provenanceで照合）`);
 export const noticeMarker = (dsIssue, consumerIssue) => `<!-- ksk-ds-release-notice:${dsIssue}:${consumerIssue} -->`;
-const bumpPrLine = (bumpPr, manualBranch) => `- アプリ取り込みPR: ${bumpPr}${manualBranch ? `（手作業のPR（ブランチ: ${manualBranch}）。package・lockの版とintegrityをマージcommitで照合）` : ''}`;
+const bumpPrLine = (bumpPr, manualBranch) => `- アプリ取り込みPR: ${bumpPr}${manualBranch ? `（手作業のPR（ブランチ: \`${manualBranch}\`）。package・lockの版とintegrityをマージcommitで照合）` : ''}`;
 export function noticeBody(entry, number, release, commit, bumpPr, manualBranch = null) {
   return `${noticeMarker(entry.dsIssue, number)}\nDS側の修正がv${release.version}で公開済み。アプリ取り込み・動作確認待ちです。\n\n`
     + `- DS依頼: https://github.com/${DS_REPO}/issues/${entry.dsIssue}\n`

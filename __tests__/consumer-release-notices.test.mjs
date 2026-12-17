@@ -530,7 +530,7 @@ test('マージ済みの手作業bump PRは、ブランチ名が違っても版�
   assert.equal(result.results[0].status, 'notified');
   const text = posts(f)[0].body.body;
   assert.ok(text.includes(bumpPr));
-  assert.ok(text.includes(`手作業のPR（ブランチ: ${manualBranch}）`));
+  assert.ok(text.includes(`手作業のPR（ブランチ: \`${manualBranch}\`）`));
   assert.ok(f.calls.some((call) => call.path.endsWith('/contents/package.json') && call.url.includes(`ref=${bumpMerge}`)));
   assert.ok(!f.calls.some((call) => call.path.includes('/contents/package') && call.url.includes(`ref=${head}`)));
   assert.deepEqual(f.labels.get(168), [{ name: 'ds:released' }]);
@@ -576,16 +576,23 @@ test('手作業のbump PRでも、repo・base・head repoが違えば通さな�
     assert.equal(writes(f).length, 0);
   }
 });
-test('手作業のbump PRは、マージcommitが不正・ブランチ名が通知文に使えない形なら通さない', async () => {
+test('手作業のbump PRは、マージcommitが不正・ブランチ名が通知文に使えない形なら、内容を読まずに通さない', async () => {
+  const branch = (ref) => manualBump({ head: { ref, sha: head, repo: { full_name: repo } } });
   for (const bump of [manualBump({ merge_commit_sha: 'main' }), manualBump({ merge_commit_sha: null }),
-    manualBump({ head: { ref: 'x\n- evil: [a](http://e)', sha: head, repo: { full_name: repo } } })]) {
+    branch('x\n- evil: [a](http://e)'), branch('a`b'), branch('a'.repeat(101)), branch('')]) {
     const f = fixture(manual({ bump }));
-    assert.equal((await f.exec()).exitCode, 1);
+    const result = await f.exec();
+    assert.equal(result.exitCode, 1);
+    assert.match(result.errors[0].message, /マージcommit SHAが不正|ブランチ名が不正/);
     assert.equal(writes(f).length, 0);
+    assert.ok(!f.calls.some((call) => call.path.includes('/contents/package')));
+  }
+  for (const ref of ['a'.repeat(100), 'chore/ds_2.25.0-wrap']) {
+    assert.equal((await fixture(manual({ bump: branch(ref) })).exec()).exitCode, 0, ref);
   }
 });
 test('手作業のbump PRの旧通知補足にも、手作業の注記を付ける', async () => {
   const f = fixture(manual({ comments: [botComment] }));
   assert.equal((await f.exec()).exitCode, 0);
-  assert.ok(posts(f)[0].body.body.includes(`手作業のPR（ブランチ: ${manualBranch}）`));
+  assert.ok(posts(f)[0].body.body.includes(`手作業のPR（ブランチ: \`${manualBranch}\`）`));
 });
