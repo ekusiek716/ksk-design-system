@@ -44,7 +44,9 @@ describe("native Button variant=glass の containerStyle（#754）", () => {
     render(<Button variant="glass">始める</Button>)
     const { outer, inner } = layers()
     expect(outer.style).toMatchObject({ minHeight: 44, overflow: "hidden", opacity: 1 })
-    expect(outer.style.borderRadius).toBeGreaterThan(100)
+    // ピルは 1 行の高さ（minHeight 44）の半分 22 で止める（複数行で両端が大きな半円にならないため。
+    // 1 行のときは react-native が高さの半分に丸めるので、full のときと見た目は同じ）
+    expect(outer.style.borderRadius).toBe(22)
     expect(outer.props.hitSlop).toBeUndefined()
     expect(inner.style).toMatchObject({ minHeight: 44, paddingHorizontal: 20 })
   })

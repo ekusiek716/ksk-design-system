@@ -166,6 +166,17 @@ describe("折り返して背が高くなっても、角丸が増えない", () =
     expect(rect(slot("button")).height).toBeGreaterThan(radius * 2) // 背は半径の 2 倍を超えて伸びている
   })
 
+  // glass 系も同じ上限が効く（native の glass Button が複数行で両端の半円から文字がはみ出した件の Web 側の確認）
+  it.each(["glass", "glass-inverse", "glass-accent"] as const)(
+    "Button variant=%s の wrap: 角丸は 1.75rem まで",
+    async (variant) => {
+      await mount(<Button variant={variant} wrap>{LONG}</Button>, { largeText: true })
+      const radius = Number.parseFloat(getComputedStyle(slot("button")).borderTopLeftRadius)
+      expect(radius).toBeLessThanOrEqual(56.5) // 1.75rem @ root 32px
+      expect(rect(slot("button")).height).toBeGreaterThan(radius * 2)
+    },
+  )
+
   it("Chip wrap（本体と ×）: 角丸は 1.125rem まで", async () => {
     await mount(<Chip wrap removable onRemove={() => undefined}>{LONG}</Chip>, { largeText: true })
     const body = slot("chip").querySelector("button:not([data-slot])")!
