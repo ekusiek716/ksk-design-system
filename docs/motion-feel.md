@@ -192,7 +192,33 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   負の値も含む）のときの下向きだけシートが受け取る。上向き・スクロールの途中から始めた指・横向き（|dx| >= |dy|）は
   中身に任せる。下の段では縦の動きを上下とも受け取る（先にシートを広げる）。中身が収まっていてスクロールしない
   （`contentFitsViewport`）ときは一番上の段でも上下とも受け取る（上へは端の抵抗で少し伸びる）。
-  - **遊び幅より先にネイティブのスクロールが始まる**: iOS の ScrollView は 6pt より前にスクロール（一番上ならバウンス）を
+  - **実機の順番（確認済み・受付の iOS シミュレーターでの実測、2026-12-17 23:03〜23:06、PR #988 の ffc5e1b）**:
+    中身から下へ引くと、ネイティブのスクロール（一番上ならバウンス）が始まり、本文の PanResponder には grant も
+    reject も一度も来なかった（`-debugSheet` の表示が更新されない）。6.7pt ずつの move でも掴まれないので、JS には
+    6pt 以上の move が届く前に指が切れている、と見ている（**仮説**: UIScrollView の pan が始まると JS のタッチが
+    touchCancel で取り消される。RN のソースでは、RCTSurfaceTouchHandler（`React/Fabric/RCTSurfaceTouchHandler.mm`
+    380〜408 行）は子孫の gesture recognizer には止められない作りで、取り消しの経路は RN の中に見えない。
+    UIScrollView の `touchesShouldCancelInContentView`（`RCTScrollViewComponentView.mm` 730〜735 行）は、祖先が
+    JS の responder のときだけ NO を返す。確かめ方: 下の `-debugSheet` の「中身の指」の行で `cancel 1`・`move 0` か）。
+  - **バウンスでシートを動かす（指が切れても動く経路）**: 中身の ScrollView 自身のネイティブのイベントを使う。
+    `onScrollBeginDrag` で中身が一番上（`canStartBouncePull`）なら、そのドラッグの間 `onScroll` の負の
+    `contentOffset.y`（バウンス）の量から指の量を推定してシートを動かす（`estimateFingerFromBounce`。UIScrollView の
+    抵抗の式 `(1 - 1 / (x * c / d + 1)) * d`、c = 0.55 の逆。**仮説**: 係数は iOS の実装を読めないので、実機の
+    `-debugSheet` の「指の量」と実際の指の量で確かめる）。中身のバウンスは同じ量だけ上へ打ち消す（`contentCounterY`。
+    native driver の `Animated.event` で contentOffset.y を受け取るので、JS の遅れで中身が揺れない）。離したら
+    （`onScrollEndDrag`）つまみと同じ決まりで段を決め、バウンスが戻りきるまで打ち消しを続ける。
+    - JS に指が届き続けているとき（`onTouchMove` が来る）は、推定ではなく指の位置で動かす。途中で切れたら、最後の量から
+      推定で続ける（跳ばない）。
+    - ScrollView が自分の位置（シートと一緒に動く）からの指の量でバウンスを決めている場合、この推定ではシートは指の
+      約半分しか動かない（指より速く動いて暴れることはない形を選んだ。差分で積み上げる案は、逆の場合に暴走するので採らない）。
+    - 一番上から始まらないドラッグ・そのドラッグで中身が上へスクロールした後・上向きは、これまでどおり中身のもの。
+      下へ引いた後に始めの所より上へ戻して中身がスクロールしてから離したら、弾きにせず元の段へ戻す。
+    - 下の段でも、一番上から下へ引けばシートが動く。**下の段で中身から上へ引いてシートを広げる動きは、指が切れると
+      この経路では扱えない**（中身が普通にスクロールする）。
+    - Android の ScrollView はバウンスしない（contentOffset.y が負にならない）ので、この経路は働かない。
+    - 確認は `__tests__/native-sheet-nested-responder.test.tsx` の「実機の順番」の節（触れる → 少し動く →
+      ネイティブのドラッグが始まり、JS の指は touchCancel で切れる、の順番を再現）。
+  - **遊び幅より先にネイティブのスクロールが始まる（JS に指が届き続ける場合）**: iOS の ScrollView は 6pt より前にスクロール（一番上ならバウンス）を
     始めることがある。その onScroll で ScrollView が responder になると、スクロールを見た ScrollView は手放さない
     （RN の ScrollView の `_handleResponderTerminationRequest`）ので、本文は後から断られ、中身だけが動いていた
     （v2.25.0 以前からの動き）。本文は `onScrollShouldSetResponderCapture` で、ScrollView より先に同じ決まりで掴む

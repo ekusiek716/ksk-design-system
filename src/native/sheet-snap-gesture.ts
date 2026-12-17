@@ -132,6 +132,44 @@ export function contentFitsViewport(contentHeight: number, viewportHeight: numbe
 }
 
 /**
+ * iOS の UIScrollView が端を越えて引かれたときの抵抗の係数（一般に知られている式 `(1 - 1 / (x * c / d + 1)) * d` の c）。
+ * 確認済みではない（仮説）: iOS のソースは読めないので、実機の -debugSheet で「推定した指の量」と実際の指の量を比べて確かめる。
+ */
+export const IOS_SCROLL_RUBBER_BAND_COEFFICIENT = 0.55
+
+/**
+ * 中身のバウンスの量（contentOffset.y の負の値の大きさ、pt）から、指を動かした量（pt）を推定する。
+ * UIScrollView の抵抗の式 b = (1 - 1 / (x * c / d + 1)) * d（d は ScrollView の見えている高さ）を x について解いた
+ * x = b * d / (c * (d - b))。小さいうちは x ≒ b / c（バウンスの約 1.8 倍）。
+ *
+ * 使う場面: iOS では中身のネイティブのスクロールが始まると、JS に指の位置が届かなくなる（受付の実測 2026-12-17。
+ * 原因の確かめは docs/motion-feel.md）。そのとき指の量を知る手がかりは ScrollView のバウンスの量しか無い。
+ * 式がずれていても、シートが指より速く動く（暴れる）ことはない形にしてある（ScrollView が自分の位置からの指の量で
+ * バウンスを決めている場合は、指の約半分の量になる）。d が測れていない・b が範囲外のときは 0 か上限で丸める。
+ */
+export function estimateFingerFromBounce(bounce: number, dimension: number): number {
+  if (!(bounce > 0)) return 0
+  if (!(dimension > 0)) return bounce / IOS_SCROLL_RUBBER_BAND_COEFFICIENT
+  // b は d に届かない（式の漸近線）。端数で d を越えた値が来ても無限大にしない
+  const b = Math.min(bounce, dimension * 0.95)
+  return (b * dimension) / (IOS_SCROLL_RUBBER_BAND_COEFFICIENT * (dimension - b))
+}
+
+/**
+ * 中身のネイティブのドラッグ（onScrollBeginDrag）が始まった時点で、そのドラッグのバウンスでシートを動かしてよいか。
+ * 中身が一番上（isScrollAtTop）から始まったドラッグだけ。閉じる途中・キーボードで作業領域が縮んでいる間・
+ * ほかの指の持ち主（ハンドル・本文）がいる間は動かさない。段は問わない（どの段でも、一番上から下へ引けばシートが動く）。
+ */
+export function canStartBouncePull(state: {
+  offsetY: number
+  phase: SheetMotionPhase
+  keyboardReducedViewport: boolean
+  held: boolean
+}): boolean {
+  return state.phase !== "closing" && !state.keyboardReducedViewport && !state.held && isScrollAtTop(state.offsetY)
+}
+
+/**
  * ハンドルは触れた時点で掴む（本文のスクロール位置に関係なく）。動いている途中も掴める。
  * 閉じる途中・キーボードで作業領域が縮んでいる間は掴まない。
  */
