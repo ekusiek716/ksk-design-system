@@ -43,14 +43,15 @@ async function mountWithToast(onHaptic?: (kind: HapticKind) => void) {
       </HapticsProvider>,
     ),
   )
+  let id = ""
   act(() => {
-    toast("保存しました", { duration: 0 })
+    id = toast("保存しました", { duration: 0 })
   })
   // 入場の動き（fade-in-up）が終わるのを待つ
   await sleep(400)
   const card = document.querySelector<HTMLElement>('[data-slot="toast"]')!
   const polite = document.querySelector<HTMLElement>('[data-slot="toast-live-polite"]')!
-  return { card, polite }
+  return { card, polite, id }
 }
 
 const translateY = (el: HTMLElement) => {
@@ -173,6 +174,20 @@ it("戻る途中で掴むと、見えている位置から付いてくる", asyn
   expect(translateY(card)).toBeCloseTo(caught + 12, 5)
   await sleep(120)
   second.fire("pointerup", second.y + 12)
+})
+
+it("払っている最中に toast.dismiss で消えたら、離しても戻らずに下へ帰って外れる", async () => {
+  const { card, id } = await mountWithToast()
+  const { y, fire } = pointer(card)
+  fire("pointerdown", y)
+  fire("pointermove", y + 12)
+  fire("pointermove", y + 16)
+  // 指を止めてから（速度 0）、払っている最中にアプリ側から消し、すぐ離す（まだ高さの半分を越えていない）
+  await sleep(80)
+  act(() => toast.dismiss(id))
+  expect(card.getAttribute("data-state")).toBe("closed")
+  fire("pointerup", y + 16)
+  await waitFor(() => !card.isConnected)
 })
 
 it("閉じるボタンで消すと、下へ帰りながら薄くなってから外れる", async () => {

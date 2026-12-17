@@ -479,9 +479,12 @@ function ToastCard({
     el.style.opacity = y > 0 ? String(Math.max(0, 1 - y / exitDistance())) : ""
   }
 
+  /** 退場の保険のタイマー。requestAnimationFrame は裏のタブで止まるので、時間でも退場を終える */
+  const exitTimer = React.useRef<number | undefined>(undefined)
   const finishExit = React.useCallback(() => {
     if (exitedRef.current) return
     exitedRef.current = true
+    window.clearTimeout(exitTimer.current)
     finishToastExit(id)
     onExited(id)
   }, [id, onExited])
@@ -521,6 +524,8 @@ function ToastCard({
       finishExit()
       return
     }
+    window.clearTimeout(exitTimer.current)
+    exitTimer.current = window.setTimeout(finishExit, TOAST_EXIT_TIMEOUT_MS)
     if (prefersReducedMotion()) {
       driver.stop()
       fadeOut()
@@ -547,8 +552,16 @@ function ToastCard({
       return
     }
     if (swipedOut.current) return
+    // 払っている最中に消えた（toast.dismiss 等）: 払う操作を打ち切り、その位置から帰す
+    // （離したときの戻りのばねで退場を上書きしない）
+    if (pendingPointerId.current !== null) {
+      pendingPointerId.current = null
+      draggingRef.current = false
+    }
     exitRef.current(0)
   }, [leaving, exitRef, id, onExited])
+
+  React.useEffect(() => () => window.clearTimeout(exitTimer.current), [])
 
   // 描かれている間だけ「退場を待つ対象」にする。外れた（退場が終わった・Toaster ごと unmount 等）ら
   // auto-root の待ちを解く
@@ -572,7 +585,6 @@ function ToastCard({
     if (leaving || (e.pointerType === "mouse" && e.button !== 0) || e.isPrimary === false || draggingRef.current) return
     // 戻る途中なら、その場で止めて見えている位置から掴む
     driver.stop()
-    finishEnterAnimation()
     pendingPointerId.current = e.pointerId
     startX.current = e.clientX
     startY.current = e.clientY
@@ -601,6 +613,8 @@ function ToastCard({
       }
       draggingRef.current = true
       toastStore.hold(id, "drag")
+      // 入場の動き（CSS の keyframe）が残っていると直接書いた位置が効かないので、払い始めたら終点へ進める
+      finishEnterAnimation()
       // マウスで払うとき、押した所から始まった文字の選択を残さない
       window.getSelection?.()?.removeAllRanges()
       try {

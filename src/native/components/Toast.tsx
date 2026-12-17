@@ -280,23 +280,26 @@ export function ToastOutlet({ active = true }: ToastOutletProps = {}) {
   const enabled = active && ctx !== null && ctx.presentation === "auto"
   useToastOutletRegistration(id, enabled)
   const topOutlet = useTopToastOutlet()
-  if (!ctx || !enabled || topOutlet !== id || ctx.items.length === 0) return null
-  return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-    >
-      <ToastStack items={ctx.items} dismiss={ctx.dismiss} />
-    </View>
-  )
+  if (!ctx || !enabled || topOutlet !== id) return null
+  // 0 件でも ToastStack は残す（最後の 1 件の退場の動きを途中で切らないため。0 件なら何も描かない）
+  return <ToastStack items={ctx.items} dismiss={ctx.dismiss} fill />
 }
 
-function ToastStack({ items, dismiss }: { items: ToastItem[]; dismiss: (id: string) => void }) {
+function ToastStack({
+  items,
+  dismiss,
+  fill = false,
+}: {
+  items: ToastItem[]
+  dismiss: (id: string) => void
+  /** 出口（Modal の中）用: 画面全体を覆う box-none の View で包む */
+  fill?: boolean
+}) {
   const { scales } = useTheme()
   // 消えた通知は、上へ帰る動きが終わるまで描き続ける
   const [entries, removeEntry] = usePresenceList(items)
   if (entries.length === 0) return null
-  return (
+  const stack = (
     <View
       pointerEvents="box-none"
       style={{
@@ -318,6 +321,12 @@ function ToastStack({ items, dismiss }: { items: ToastItem[]; dismiss: (id: stri
           onExited={() => removeEntry(item.id)}
         />
       ))}
+    </View>
+  )
+  if (!fill) return stack
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+      {stack}
     </View>
   )
 }

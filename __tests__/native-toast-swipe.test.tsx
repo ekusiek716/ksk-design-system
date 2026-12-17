@@ -37,7 +37,7 @@ import {
   type PanResponderCallbacks,
   type PanResponderGestureState,
 } from "react-native"
-import { ToastProvider, toast } from "../src/native/components/Toast"
+import { ToastOutlet, ToastProvider, toast } from "../src/native/components/Toast"
 import { HapticsProvider, type HapticKind } from "../src/native/components/Haptics"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import { scales } from "../src/tokens/native"
@@ -95,13 +95,13 @@ afterEach(() => {
 
 const HEIGHT = 60
 
-function render(onHaptic?: (kind: HapticKind) => void) {
+function render(onHaptic?: (kind: HapticKind) => void, { outlet = false } = {}) {
   act(() =>
     root.render(
       <ThemeProvider>
         <HapticsProvider onHaptic={onHaptic}>
           <ToastProvider>
-            <></>
+            {outlet ? <ToastOutlet /> : <></>}
           </ToastProvider>
         </HapticsProvider>
       </ThemeProvider>,
@@ -181,6 +181,14 @@ describe("native Toast の払って消す・消える向き", () => {
 
   it("× で消すと、上へ帰ってから外れる", () => {
     render()
+    springs.length = 0
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click())
+    expect(springs[springs.length - 1]).toMatchObject({ toValue: -HEIGHT, velocity: 0 })
+    expect(shown()).toBe(false)
+  })
+
+  it("出口（ToastOutlet）に描いた最後の 1 件も、上へ帰る動きのあとに外れる（0 件で出口ごと外さない）", () => {
+    render(undefined, { outlet: true })
     springs.length = 0
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click())
     expect(springs[springs.length - 1]).toMatchObject({ toValue: -HEIGHT, velocity: 0 })
