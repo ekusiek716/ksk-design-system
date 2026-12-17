@@ -51,7 +51,7 @@ function fixture(options = {}) {
       base: { ref: 'main', repo: { full_name: repo } } });
     if (path === `/repos/${repo}/pulls/200/files`) return json(options.files ?? [{ filename: 'package.json' }, { filename: 'package-lock.json' }]);
     if (path === `/repos/${repo}/contents/package.json` || path === `/repos/${repo}/contents/package-lock.json`) {
-      assert.equal(u.searchParams.get('ref'), head);
+      assert.equal(u.searchParams.get('ref'), options.contentsRef ?? head);
       const version = options.release?.version ?? '1.99.0';
       const pkg = path.endsWith('package-lock.json')
         ? options.lock ?? { packages: { 'node_modules/ksk-design-system': { version, integrity: 'sha512-YWJjZA==' } } }
@@ -514,4 +514,78 @@ test('gitHead無しでも旧公開版contract 404はタグのcommitでlegacy判�
   const f = fixture(published({ legacy: true }));
   assert.equal((await f.exec()).results[0].status, 'legacy-release');
   assert.ok(f.calls.some((call) => call.path === `/repos/${DS_REPO}/commits/${tagCommit}`));
+});
+
+// ── 手作業のbump PR（ブランチ名が chore/bump-ds-<version> でない）: マージ済みに限り許す ──
+const bumpMerge = 'f'.repeat(40);
+const manualBranch = 'chore/ds-1.99.0-wrap';
+const manualBump = (extra = {}) => ({ state: 'closed', merged: true, merge_commit_sha: bumpMerge,
+  head: { ref: manualBranch, sha: head, repo: { full_name: repo } }, base: { ref: 'main', repo: { full_name: repo } }, ...extra });
+const manual = (extra = {}) => ({ bump: manualBump(), contentsRef: bumpMerge, ...extra });
+
+test('マージ済みの手作業bump PRは、ブランチ名が違っても版とintegrityが一致すれば通知する（マージcommitのpackage/lockを読む）', async () => {
+  const f = fixture(manual());
+  const result = await f.exec();
+  assert.equal(result.exitCode, 0, JSON.stringify(result));
+  assert.equal(result.results[0].status, 'notified');
+  const text = posts(f)[0].body.body;
+  assert.ok(text.includes(bumpPr));
+  assert.ok(text.includes(`手作業のPR（ブランチ: ${manualBranch}）`));
+  assert.ok(f.calls.some((call) => call.path.endsWith('/contents/package.json') && call.url.includes(`ref=${bumpMerge}`)));
+  assert.ok(!f.calls.some((call) => call.path.includes('/contents/package') && call.url.includes(`ref=${head}`)));
+  assert.deepEqual(f.labels.get(168), [{ name: 'ds:released' }]);
+});
+test('標準のブランチ名のマージ済みPRは、従来どおりPR headを読み、手作業の注記を付けない', async () => {
+  const f = fixture({ bump: { state: 'closed', merged: true, merge_commit_sha: bumpMerge,
+    head: { ref: 'chore/bump-ds-1.99.0', sha: head, repo: { full_name: repo } }, base: { ref: 'main', repo: { full_name: repo } } } });
+  assert.equal((await f.exec()).exitCode, 0);
+  assert.ok(!posts(f)[0].body.body.includes('手作業'));
+});
+test('手作業のbump PRでも、dry-runは書き込まずwould-notifyを返す', async () => {
+  const f = fixture(manual());
+  const result = await f.exec({ apply: false });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.results[0].status, 'would-notify');
+  assert.equal(writes(f).length, 0);
+});
+test('手作業のbump PRでも、版・integrityが一致しなければ書き込まない', async () => {
+  const lock = (version, integrity) => ({ packages: { 'node_modules/ksk-design-system': { version, integrity } } });
+  for (const options of [{ package: { dependencies: { 'ksk-design-system': '^1.0.0' } } },
+    { lock: lock('1.0.0', 'sha512-YWJjZA==') }, { lock: lock('1.99.0', 'sha512-ZA==') }, { files: [] },
+    { files: [{ filename: 'package.json' }] }]) {
+    const f = fixture(manual(options));
+    assert.equal((await f.exec()).exitCode, 1);
+    assert.equal(writes(f).length, 0);
+  }
+});
+test('ブランチ名が違うPRは、マージ済みでなければ通さない（OPEN・closed未マージ）', async () => {
+  for (const bump of [manualBump({ state: 'open', merged: false }), manualBump({ merged: false }),
+    manualBump({ state: 'open', merged: false, merge_commit_sha: null })]) {
+    const f = fixture({ bump, contentsRef: head });
+    assert.equal((await f.exec()).exitCode, 1);
+    assert.equal(writes(f).length, 0);
+    assert.ok(!f.calls.some((call) => call.path.includes('/contents/package')));
+  }
+});
+test('手作業のbump PRでも、repo・base・head repoが違えば通さない', async () => {
+  for (const bump of [manualBump({ base: { ref: 'develop', repo: { full_name: repo } } }),
+    manualBump({ base: { ref: 'main', repo: { full_name: 'evil/app' } } }),
+    manualBump({ head: { ref: manualBranch, sha: head, repo: { full_name: 'evil/fork' } } })]) {
+    const f = fixture(manual({ bump }));
+    assert.equal((await f.exec()).exitCode, 1);
+    assert.equal(writes(f).length, 0);
+  }
+});
+test('手作業のbump PRは、マージcommitが不正・ブランチ名が通知文に使えない形なら通さない', async () => {
+  for (const bump of [manualBump({ merge_commit_sha: 'main' }), manualBump({ merge_commit_sha: null }),
+    manualBump({ head: { ref: 'x\n- evil: [a](http://e)', sha: head, repo: { full_name: repo } } })]) {
+    const f = fixture(manual({ bump }));
+    assert.equal((await f.exec()).exitCode, 1);
+    assert.equal(writes(f).length, 0);
+  }
+});
+test('手作業のbump PRの旧通知補足にも、手作業の注記を付ける', async () => {
+  const f = fixture(manual({ comments: [botComment] }));
+  assert.equal((await f.exec()).exitCode, 0);
+  assert.ok(posts(f)[0].body.body.includes(`手作業のPR（ブランチ: ${manualBranch}）`));
 });

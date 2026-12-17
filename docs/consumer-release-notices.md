@@ -35,6 +35,8 @@ CLI公開後は `npx ksk-ds register-consumer-request` に同じ引数を渡す�
 
 公開commitは、npmの公開metadataの `gitHead` で決めます。2.23.0以降は `publish.yml` がtarballを公開する（issue #801）ためnpmが `gitHead` を記録しません。その場合は、公開時に `publish.yml` が作るタグ `v<version>` のcommitを使い、npmのprovenance（SLSA）のcommit・パッケージ名・tarballのdigest・公開元repoとworkflowが一致することも確かめます。タグは書き込み権限で付け替えられるため、タグだけでは信頼しません。タグかprovenanceが無い、または両者が食い違うときは通知せずに失敗します。provenanceはregistryが返す内容の照合で、Sigstore署名の検証まではしません。台帳の読み取りと修正PRの包含の確認は、このcommitに対して行います。
 
+bump PRは、標準ではブランチ `chore/bump-ds-<version>`（`update-consumers.sh` が作る）です。DS以外の変更も含めて手作業で作ったPRはブランチ名が違うため、**マージ済み**（state が closed かつ merged）に限り、ブランチ名を問わず通します。ブランチ名は目印にすぎず、安全の担保は次の照合です: PRが依頼元と同じrepoで、baseが `main`、headも同じrepo。マージcommit（`merge_commit_sha`＝実際にmainに入った内容）の `package.json` が指定versionを指し、lockfileのversionとintegrityがnpmの公開metadataと一致すること。通知とbump PR補足の「アプリ取り込みPR」の行に、手作業のPRであることとブランチ名を書きます。未マージ（OPEN・未マージでclosed）のPRは、これまでどおり標準のブランチ名でないと通しません。標準のブランチ名のPRは、これまでどおりPRのheadを読みます。
+
 通知runtimeの引数契約は `--repo owner/repo --version VERSION --bump-pr URL [--apply]` です。通知は一括bumpの処理に任せ、単独の実通知は運用手順にしません。登録CLIは公開済みコメントを投稿しません。appは依存更新・暫定回避策撤去・動作確認を終えてから追従issueを閉じます。
 
 通知にはrepo owner本人（`ekusiek716`）のPATによるgh認証を使用します。対象repoのissue書き込み権限が必要で、別ユーザーやGitHub Appのinstallation tokenは通知主体に使いません。
