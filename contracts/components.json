@@ -612,8 +612,8 @@
       ],
       "props": {
         "orientation": "\"horizontal\" | \"vertical\" (既定 \"horizontal\") — Tabs（Root）に渡す。\"vertical\" では TabsList を縦に並べて左に置き、列の幅は Tabs の幅の半分まで（長いラベルはタブの中で折り返す）、TabsContent は右の残り幅を取る。矢印キーは上下で移動する。横向きの見た目は変わらない",
-        "value": "string — 選択中のタブの値（制御するとき）。Web の切り替え通知は onValueChange で、onChange は HTML の change イベントなのでタブの切り替えでは呼ばれない",
-        "TabsList.variant": "\"default\" | \"pill\" (既定 default) — default は角丸のセグメント（パネル切替タブ）、pill は完全な丸のフィルタ / トグル的なセグメント。TabsTrigger は TabsList の variant に従う（Trigger には渡さない）",
+        "value": "string — 選択中のタブの値。Web は制御するときだけ渡し（通知は onValueChange。onChange は HTML の change イベントなのでタブの切り替えでは呼ばれない）、Native は value と onChange(value) が必須",
+        "TabsList.variant": "Web のみ。\"default\" | \"pill\" (既定 default) — default は角丸のセグメント（パネル切替タブ）、pill は完全な丸のフィルタ / トグル的なセグメント。TabsTrigger は TabsList の variant に従う（Trigger には渡さない）",
         "TabsTrigger.value / TabsContent.value": "string（必須）— 同じ値でタブとパネルを結ぶ"
       },
       "rules": [
@@ -637,7 +637,7 @@
       "props": {
         "size": "\"default\" | \"lg\" — Accordion ルートで指定すると context 経由で Trigger/Content へ伝わる（既定 \"default\"）。Trigger/Content に直接渡すと個別上書きできる。lg は Trigger: typo-label-lg py-6 / Content: typo-body-lg",
         "invalid": "boolean — AccordionItem（または AccordionTrigger）に渡す。中の入力にエラーがあることを、閉じたままでも見出しの警告の印と読み上げ用の「エラーあり」（KskLabels の accordionInvalid、AccordionTrigger の invalidLabel で差し替え）で示す。フォームの仕組みには依存せず、呼び出し側が errors から真偽を渡す。項目を自動で開くことはしない。Trigger の指定が Item より優先",
-        "type": "\"single\" | \"multiple\"（Web は必須）— single は同時に 1 つだけ開く、multiple は複数を同時に開ける",
+        "type": "\"single\" | \"multiple\"（Web は必須）— single は同時に 1 つだけ開く（開いた項目を閉じ直せるようにするには collapsible を渡す）、multiple は複数を同時に開ける",
         "AccordionTrigger.invalidLabel": "string — エラーの印の読み上げ専用の語。省略時は KskLabelsProvider の accordionInvalid（Provider 無しは「エラーあり」）"
       }
     },
@@ -894,7 +894,7 @@
         "semantics": "\"tabs\" | \"radio\" (既定 \"tabs\") — 読み上げの役割(issue #741)。tabs=tablist/tab（表示の切り替え）、radio=radiogroup/radio（フォームの値選び）。見た目・矢印キー操作は同じ",
         "name": "string — semantics=\"radio\" のときのフォーム送信名(issue #741)。<form> の中で選択中の value が FormData に入る",
         "disabled": "boolean (既定 false) — すべての項目を押せなくする(issue #763。native と同じ名前)。SettingsListRow の関数 rightSlot では disabled={control.disabled} で行と一緒に止める",
-        "value / onChange / onValueChange": "value: 選択中の項目の value、onChange: (value) => void で選び直しを受ける（Web は両方必須・Native は省略可）。onValueChange は Web の @deprecated な別名（onChange が優先）"
+        "value / onChange / onValueChange": "value: 選択中の項目の value、onChange: (value) => void で選び直しを受ける。Web は value 必須で、onChange か @deprecated な別名 onValueChange のどちらか一方が必須（型で強制。両方あれば onChange が優先）。Native は value・onChange とも省略可"
       },
       "rules": [
         "Use for 2-4 options only. 1行固定の segmented control で折り返せない。",
@@ -1957,10 +1957,10 @@
         "dismissLabel": "string (既定 \"閉じる\"、KskLabelsProvider の celebrationDismiss) — タップで閉じる不可視ボタンの aria-label（issue #428）",
         "active": "boolean (既定 true) — false のあいだは何も描画しない。部品は自分では消えないので、出し入れはこの prop で行う",
         "trigger": "\"confetti\" | \"emoji\" | \"both\" | \"none\" (既定 confetti) — 何を出すか。none は何も描画しない",
-        "placement": "\"overlay\" | \"inline\" (既定 overlay) — overlay は画面全体に重ねる（fixed・操作は後ろへ通す）、inline は置いた場所に出す",
-        "durationMs / autoDismissMs": "number (durationMs の既定 2600) — confetti の再生時間と、onDone を呼ぶまでの時間（ms）。autoDismissMs を渡すとそちらが優先。この時間が過ぎても部品は消えない（消すのは呼び出し側が active を false にする）",
-        "onDone": "() => void — durationMs（autoDismissMs が優先）経過後に 1 回呼ぶ。その場の関数で渡してよい（#812）",
-        "title / description": "string — カードの見出し・本文（cardless のとき、または未指定のときは出ない）。読み上げ（role=status の aria-label）は title（省略時は KskLabels の celebrationTitle「達成しました」。この既定は画面に出ない）と description をつなげた文"
+        "placement": "\"overlay\" | \"inline\" (既定 overlay) — overlay は画面全体に重ねる（Web は fixed で操作は後ろへ通す。Native は透明な Modal）、inline は置いた場所に出す",
+        "durationMs / autoDismissMs": "number (durationMs の既定 2600) — onDone を呼ぶまでの時間（ms）で、effect=\"fall\" では confetti の長さの目安にもなる（burst の粒の長さは duration）。autoDismissMs を渡すとそちらが優先。この時間が過ぎても部品は消えない（消すのは呼び出し側が active を false にする）",
+        "onDone": "() => void — durationMs（autoDismissMs が優先）経過後に 1 回呼ぶ。interactive で onTapDismiss が無いときは、カードのタップでも呼ぶ。その場の関数で渡してよい（#812）",
+        "title / description": "string — カードの見出し・本文（cardless のとき、または未指定のときは出ない）。Web の読み上げ（role=status の aria-label）は title（省略時は KskLabels の celebrationTitle「達成しました」。この既定は画面に出ない）と description をつなげた文。Native の読み上げは accessibilityRole=\"alert\" で、title 省略時の既定文は付かない"
       }
     },
     {
@@ -2058,7 +2058,7 @@
       "props": {
         "hideOnInputFocus": "boolean（既定 true）— keyboardBehavior=\"hide\" のとき、タッチ主体端末の入力フォーカスでも隠す。false なら viewport のキーボード検知だけを使う。pointer/hover能力から物理キーボード接続は判別できない",
         "showLabel": "boolean (既定 false) — ラベルを見せる。false でも label が aria-label になる（fullWidth のときは常に表示）",
-        "mobileOnly": "boolean (既定 true) — lg 以上の幅では隠す（lg:hidden）。PC でも出すなら false"
+        "mobileOnly": "boolean (既定 true) — Web のみ。lg 以上の幅では隠す（lg:hidden）。PC でも出すなら false"
       }
     },
     {
@@ -3158,9 +3158,9 @@
         "decreaseLabel": "string (既定 \"数量を減らす\") — 減少ボタンの aria-label（issue #428）",
         "increaseLabel": "string (既定 \"数量を増やす\") — 増加ボタンの aria-label（issue #428）",
         "deleteLabel": "string (既定 \"削除\") — trash 状態時の減少ボタンの aria-label（issue #428）",
-        "value": "number（必須）— 現在の数量。変更は onChange で受け、呼び出し側が value を更新する",
+        "value": "number（Web は必須）— 現在の数量。変更は onChange で受け、呼び出し側が value を更新する",
         "min / max": "number (既定 min 1・max 99) — 範囲。減らす・増やすボタンがこの範囲で止まる",
-        "showTrash / onDelete": "showTrash: boolean (既定 false) — true で value が min 以下のとき、減らすボタンがゴミ箱になり、押すと onChange ではなく onDelete を呼ぶ"
+        "showTrash / onDelete": "Web のみ。showTrash: boolean (既定 false) — true で value が min 以下のとき、減らすボタンがゴミ箱になり、押すと onChange ではなく onDelete を呼ぶ"
       },
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
@@ -3302,7 +3302,7 @@
       "props": {
         "navLabel": "string (既定 \"フィルター\") — nav 要素の aria-label（issue #428）",
         "moreFiltersLabel": "string (既定 \"絞り込み\") — 絞り込みボタンの aria-label（issue #428）",
-        "sortOptions / selectedSort / onSortSelect / onSortClick": "sortOptions を渡すと並べ替えのドロップダウン（selectedSort が選択中、選ぶと onSortSelect(value)）。sortOptions が無く onSortClick だけ渡すと、押すと onSortClick を呼ぶボタンになる"
+        "sortOptions / selectedSort / onSortSelect / onSortClick": "Web のみ（Native は sortLabel + onPressSort）。並べ替えの欄は resultCount・sortLabel・sortOptions のどれかを渡したときだけ出る。sortOptions を渡すとドロップダウン（selectedSort が選択中、選ぶと onSortSelect(value)）、sortOptions が無く onSortClick を渡すと押すと onSortClick を呼ぶボタンになる（onSortClick だけでは欄が出ないので sortLabel か resultCount も渡す）"
       }
     },
     {

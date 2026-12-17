@@ -7,13 +7,14 @@
 //   stale   : 契約に書いた props の名前が、型のどこにも無い（改名・削除・typo）
 //   missing : DS が宣言した公開 props が、契約にも文章にも出てこない（書き漏れ）
 //
-// stale（契約にあるが型に無い）は 1 件でもあれば失敗する（npm run check は --strict で呼ぶ）。
+// --strict では、stale（契約にあるが型に無い）が 1 件でもあるか、照合から抜ける契約（型を引けない部品・読めないキー）が
+// あれば失敗する（npm run check は --strict で呼ぶ）。
 // missing（書き漏れ）は警告だけ。契約の props 欄は「目立つ props だけを書く」運用なので、
 // 全部を埋めることは目的にしない。件数は毎回出すので増減を追える。
 //   node scripts/check-contract-props.mjs            警告と件数（stale があっても exit 0）
 //   node scripts/check-contract-props.mjs --report   ずれの全件を部品ごとに一覧
 //   node scripts/check-contract-props.mjs --json     同じ内容を JSON で
-//   node scripts/check-contract-props.mjs --strict   stale が 1 件でもあれば exit 1（npm run check で使用）
+//   node scripts/check-contract-props.mjs --strict   上の失敗条件で exit 1（npm run check で使用）
 //
 // props の「名前の揺れ」は scripts/check-prop-vocabulary.mjs の担当（型だけを見る）。
 // こちらは「契約の文字列 ⇔ 型」の食い違いだけを見る。詳細は scripts/lib/contract-props.mjs。
@@ -60,5 +61,10 @@ const strict = args.has("--strict")
 console.log(`契約の props と型の照合（${strict ? "stale は失敗・missing は警告のみ" : "警告のみ"}）: 照合 ${result.checked} 部品 / 契約にあるが型に無い ${result.stale.length} 件 / 型にあるが契約に書き漏れ ${missingUndocumented.length} 件（うち native にしか無い ${nativeOnly(missingUndocumented).length} 件。文章には出てくるもの ${result.missing.length - missingUndocumented.length} 件は除く）— 詳細は npm run lint:contract-props -- --report`)
 if (strict && result.stale.length > 0) {
   console.error(`✗ 契約の props が型に無い名前が ${result.stale.length} 件ある。契約（${CONTRACT_PATH}）の props 欄を実際の型に合わせて直す（props ではない説明は rules / description へ）`)
+  process.exit(1)
+}
+// 型を引けない部品・読めないキーは照合から黙って抜けるので、strict では失敗にして検査の穴を作らない
+if (strict && (result.unresolved.length > 0 || result.unparsedKeys.length > 0)) {
+  console.error(`✗ 照合できない契約がある: 型を引けない部品 ${result.unresolved.join(", ") || "なし"} / 読み取れないキー ${result.unparsedKeys.join(", ") || "なし"}（export 名と契約の name / exportedAs / aliases の対応、props のキーの書式を直す）`)
   process.exit(1)
 }
