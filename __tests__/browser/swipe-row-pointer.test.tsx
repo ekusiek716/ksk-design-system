@@ -97,22 +97,43 @@ async function drag(el: HTMLElement, dx: number, button: Button = "left") {
   await mouse("mouseReleased", x + dx, y, button)
 }
 
-const translateX = (el: HTMLElement) => el.style.transform
+/** 行本体の今の横位置（px）。閉じた位置では transform を外すので 0 */
+const translateX = (el: HTMLElement) => {
+  const m = /translateX\((-?[\d.]+)px\)/.exec(el.style.transform)
+  return m ? Number(m[1]) : 0
+}
+
+/** 行が止まる（ばねが着地する）まで待ち、止まった位置を返す */
+async function settled(el: HTMLElement, timeout = 2000) {
+  const start = performance.now()
+  let last = NaN
+  let stableSince = performance.now()
+  while (performance.now() - start < timeout) {
+    await new Promise((r) => requestAnimationFrame(() => r(null)))
+    const now = translateX(el)
+    if (now !== last) {
+      last = now
+      stableSince = performance.now()
+    } else if (performance.now() - stableSince > 100) {
+      return now
+    }
+  }
+  return translateX(el)
+}
 
 it("children のボタンを単純にクリックすると onClick が呼ばれる（行がポインタを握らない）", async () => {
   const onClick = vi.fn()
   const { child, main } = mount(onClick)
   await userEvent.click(child)
   expect(onClick).toHaveBeenCalledTimes(1)
-  expect(translateX(main)).toBe("translateX(0px)")
+  expect(translateX(main)).toBe(0)
 })
 
 it("横ドラッグで行が開き、直後に children の onClick は呼ばれない", async () => {
   const onClick = vi.fn()
   const { child, main } = mount(onClick)
   await drag(child, -120)
-  await new Promise((r) => setTimeout(r, 50))
-  expect(translateX(main)).toBe("translateX(-72px)")
+  expect(await settled(main)).toBe(-72)
   expect(onClick).not.toHaveBeenCalled()
   // 閾値未満の小さな揺れはクリック扱いのまま届く
   await drag(child, 3)
@@ -135,7 +156,7 @@ it("行の外で離した後、ボタンを押さずに行へ戻っても行は�
     await mouse("mouseMoved", x + dx, y, "none")
   }
   await new Promise((r) => setTimeout(r, 50))
-  expect(translateX(main)).toBe("translateX(0px)")
+  expect(translateX(main)).toBe(0)
   expect(onClick).not.toHaveBeenCalled()
 })
 
@@ -153,15 +174,13 @@ it("2 本目の指が触れても、1 本目を離せば行はスナップする
   fire("pointerdown", 11, true, x)
   fire("pointermove", 11, true, x - 30)
   fire("pointermove", 11, true, x - 60)
-  expect(translateX(main)).toBe("translateX(-60px)")
+  expect(translateX(main)).toBe(-60)
   // 2 本目の指（isPrimary=false）が触れる
   fire("pointerdown", 12, false, x + 40)
-  // 1 本目を離すと、開いた側（-72px）へスナップし、ドラッグ状態も解ける
+  // 1 本目を離すと、開いた側（-72px）へばねで落ち着き、ドラッグ状態も解ける
   fire("pointerup", 11, true, x - 60)
-  expect(translateX(main)).toBe("translateX(-72px)")
-  expect(main.className).toContain("transition-transform")
   fire("pointerup", 12, false, x + 40)
-  expect(translateX(main)).toBe("translateX(-72px)")
+  expect(await settled(main)).toBe(-72)
 })
 
 it("右ボタンのドラッグでは行が開かない", async () => {
@@ -170,6 +189,6 @@ it("右ボタンのドラッグでは行が開かない", async () => {
   container!.addEventListener("contextmenu", (e) => e.preventDefault())
   await drag(child, -120, "right")
   await new Promise((r) => setTimeout(r, 50))
-  expect(translateX(main)).toBe("translateX(0px)")
+  expect(translateX(main)).toBe(0)
   expect(onClick).not.toHaveBeenCalled()
 })

@@ -135,6 +135,16 @@ export {
   type ToastProviderProps,
   type ToastOutletProps,
 } from "./Toast"
+// 触覚の差し込み口（Web の ksk-design-system と同じ形）。docs/haptics.md
+export {
+  HapticsProvider,
+  configureHaptics,
+  useHaptic,
+  triggerHaptic,
+  type HapticKind,
+  type HapticHandler,
+  type HapticsProviderProps,
+} from "./Haptics"
 export { ErrorBoundary, type ErrorBoundaryProps } from "./ErrorBoundary"
 export { MenuDrawer, type MenuDrawerProps, type MenuDrawerItem, type MenuDrawerSection } from "./MenuDrawer"
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog"

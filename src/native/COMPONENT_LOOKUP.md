@@ -4,7 +4,7 @@
 
 React Native / Expo consumer は、新規 UI を作る前にこの一覧で既存コンポーネントを確認してください。すべて `ksk-design-system/native/ui` から import します。
 
-- Public native component exports: 161
+- Public native component exports: 162
 - Import: `import { Button, Screen } from "ksk-design-system/native/ui"`
 
 | Component | Source | Section |
@@ -72,6 +72,7 @@ React Native / Expo consumer は、新規 UI を作る前にこの一覧で既�
 | `Dialog` | `src/native/components/Dialog.tsx` | Phase 3: Overlay |
 | `DropdownMenu` | `src/native/components/DropdownMenu.tsx` | Phase 3: Overlay |
 | `ErrorBoundary` | `src/native/components/ErrorBoundary.tsx` | Phase 3: Overlay |
+| `HapticsProvider` | `src/native/components/Haptics.tsx` | Phase 3: Overlay |
 | `KeyboardAwareSheetFooter` | `src/native/components/KeyboardAwareSheetFooter.tsx` | Phase 3: Overlay |
 | `MenuDrawer` | `src/native/components/MenuDrawer.tsx` | Phase 3: Overlay |
 | `Popover` | `src/native/components/Popover.tsx` | Phase 3: Overlay |

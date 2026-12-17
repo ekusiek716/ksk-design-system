@@ -1,5 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { AccessibilityInfo, Animated, View, Text as RNText, Pressable } from "react-native"
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { AccessibilityInfo, Animated, Easing, PanResponder, View, Text as RNText, Pressable } from "react-native"
+import { scales as tokenScales } from "../../tokens/native"
+import { createVelocityTracker, decelerationRates, projectPosition, rubberBand } from "../../lib/motion"
+import { rubberBandInverse } from "../../lib/motion/rubber-band"
+import { useLatestRef } from "../../lib/use-latest-ref"
+import { usePresenceList } from "../../lib/use-presence-list"
+import { useHaptic } from "./Haptics"
+import { useReduceMotionState } from "./use-reduce-motion"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { createToastOutletId, useToastOutletRegistration, useTopToastOutlet } from "../toast-outlet-stack"
@@ -274,21 +281,26 @@ export function ToastOutlet({ active = true }: ToastOutletProps = {}) {
   const enabled = active && ctx !== null && ctx.presentation === "auto"
   useToastOutletRegistration(id, enabled)
   const topOutlet = useTopToastOutlet()
-  if (!ctx || !enabled || topOutlet !== id || ctx.items.length === 0) return null
-  return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-    >
-      <ToastStack items={ctx.items} dismiss={ctx.dismiss} />
-    </View>
-  )
+  if (!ctx || !enabled || topOutlet !== id) return null
+  // 0 件でも ToastStack は残す（最後の 1 件の退場の動きを途中で切らないため。0 件なら何も描かない）
+  return <ToastStack items={ctx.items} dismiss={ctx.dismiss} fill />
 }
 
-function ToastStack({ items, dismiss }: { items: ToastItem[]; dismiss: (id: string) => void }) {
+function ToastStack({
+  items,
+  dismiss,
+  fill = false,
+}: {
+  items: ToastItem[]
+  dismiss: (id: string) => void
+  /** 出口（Modal の中）用: 画面全体を覆う box-none の View で包む */
+  fill?: boolean
+}) {
   const { scales } = useTheme()
-  if (items.length === 0) return null
-  return (
+  // 消えた通知は、上へ帰る動きが終わるまで描き続ける
+  const [entries, removeEntry] = usePresenceList(items)
+  if (entries.length === 0) return null
+  const stack = (
     <View
       pointerEvents="box-none"
       style={{
@@ -298,35 +310,250 @@ function ToastStack({ items, dismiss }: { items: ToastItem[]; dismiss: (id: stri
         right: 0,
         alignItems: "center",
         gap: scales.spacing.scale[2],
-        // 直書きを残す理由: Web の --Z-Toast（1100）とは別物。ここは Modal の外の兄弟 View 同士の前後だけを決める
-        // native 固有の値で、Web の段（scales.zIndex.toast）に寄せると既存の前後関係が変わる。
-        // 残す直書きの一覧と理由は __tests__/native-motion-z-tokens-contract.test.ts。
         zIndex: 9999,
       }}
     >
-      {items.map((t) => (
-        <ToastView key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+      {entries.map(({ item, leaving }) => (
+        <ToastView
+          key={item.id}
+          toast={item}
+          leaving={leaving}
+          onDismiss={() => dismiss(item.id)}
+          onExited={() => removeEntry(item.id)}
+        />
       ))}
+    </View>
+  )
+  if (!fill) return stack
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+      {stack}
     </View>
   )
 }
 
-function ToastView({ toast: item, onDismiss }: { toast: ToastItem; onDismiss: () => void }) {
+/** 払って消すと判定する、予測した着地の位置（通知の高さに対する比率） */
+const TOAST_DISMISS_RATIO = 0.5
+/** 払う操作とみなす縦の移動量（px） */
+const TOAST_DRAG_THRESHOLD = 8
+/** 入場の動きの始まりの位置（上から下りてくる） */
+const TOAST_ENTER_OFFSET = -20
+/** Animated.spring の止まる判定（px・px/秒）。土台の createSpringAnimator の既定と同じ */
+const SPRING_REST = { restDisplacementThreshold: 0.5, restSpeedThreshold: 5 }
+const standardSpring = tokenScales.motion.spring.standard
+/** 標準のイージング。読み込み時には作らず、最初に使うときに 1 回だけ作る（Easing を持たない react-native のモックでも読み込めるように） */
+let cachedEasingStandard: ((t: number) => number) | null = null
+function easingStandard(): (t: number) => number {
+  cachedEasingStandard ??= Easing.bezier(...(tokenScales.motion.easing.standard as [number, number, number, number]))
+  return cachedEasingStandard
+}
+
+/**
+ * 1 件の通知。
+ *
+ * 動き（docs/motion-feel.md）:
+ * - 上から下りてくる（位置はばね standard、濃さは `scales.motion.duration.base`）。
+ * - 入ってきた向き（上）へ払って消せる。掴んでいる間は指に 1:1、下へは端の抵抗で粘る。
+ *   離した瞬間の速度から勢いのまま止まる位置を予測し、通知の高さの半分を越えるなら消す
+ *   （短く速く払っても消える）。越えなければ、その速度を初速にしたばねで戻る。
+ * - 消える動き（払った・× ・時間切れ・dismiss）は、入ってきた向き（上）へ帰りながら薄くなる
+ *   （濃さは位置に連動）。払って消したときに触覚（"light"）を出す。
+ * - 視差効果を減らす設定のときは、位置は動かさず `scales.motion.duration.crossfade` のフェードで出し入れする。
+ */
+function ToastView({
+  toast: item,
+  leaving,
+  onDismiss,
+  onExited,
+}: {
+  toast: ToastItem
+  leaving: boolean
+  onDismiss: () => void
+  onExited: () => void
+}) {
   const { theme, scales } = useTheme()
-  // render 中の ref 読み取りを避けるため useState の lazy initializer で一度だけ生成
+  const haptic = useHaptic()
+  const { reduceMotion } = useReduceMotionState()
   const [opacity] = useState(() => new Animated.Value(0))
-  const [translate] = useState(() => new Animated.Value(-20))
+  const [translate] = useState(() => new Animated.Value(TOAST_ENTER_OFFSET))
+  const [tracker] = useState(() => createVelocityTracker())
+  // 高さ（onLayout）。払う距離・消える位置・位置に連動した濃さに使う
+  const [height, setHeight] = useState<number | null>(null)
+  const heightRef = useLatestRef(height)
+  const reduceMotionRef = useLatestRef(reduceMotion)
+  const hapticRef = useLatestRef(haptic)
+  const onDismissRef = useLatestRef(onDismiss)
+  const onExitedRef = useLatestRef(onExited)
+  const leavingRef = useLatestRef(leaving)
+  const positionRef = useRef(TOAST_ENTER_OFFSET)
+  const swipedOutRef = useRef(false)
+  const exitedRef = useRef(false)
+  const dragRef = useRef<{ active: boolean; start: number | null; grantDy: number }>({ active: false, start: null, grantDy: 0 })
 
+  const finishExit = () => {
+    if (exitedRef.current) return
+    exitedRef.current = true
+    onExitedRef.current()
+  }
+  const finishExitRef = useLatestRef(finishExit)
+
+  /** 上（入ってきた向き）へ帰りながら薄くなる。速度は px/秒（上が負） */
+  const exit = (velocity: number) => {
+    const h = heightRef.current
+    // 高さが分からない（まだ描かれていない）なら、見せる動きが無いのですぐ外す
+    if (h === null) {
+      translate.stopAnimation()
+      finishExitRef.current()
+      return
+    }
+    if (reduceMotionRef.current) {
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: tokenScales.motion.duration.crossfade,
+        easing: easingStandard(),
+        useNativeDriver: true,
+      }).start(() => finishExitRef.current())
+      return
+    }
+    positionRef.current = -h
+    Animated.spring(translate, {
+      toValue: -h,
+      velocity: Math.min(0, velocity),
+      stiffness: standardSpring.stiffness,
+      damping: standardSpring.damping,
+      mass: standardSpring.mass,
+      ...SPRING_REST,
+      useNativeDriver: true,
+    }).start(() => finishExitRef.current())
+  }
+  const exitRef = useLatestRef(exit)
+
+  /** 元の位置へ戻す（視差効果を減らす設定ならその場へ置く） */
+  const settleBack = (velocity: number) => {
+    positionRef.current = 0
+    if (reduceMotionRef.current) {
+      translate.stopAnimation()
+      translate.setValue(0)
+      return
+    }
+    Animated.spring(translate, {
+      toValue: 0,
+      velocity,
+      stiffness: standardSpring.stiffness,
+      damping: standardSpring.damping,
+      mass: standardSpring.mass,
+      ...SPRING_REST,
+      useNativeDriver: true,
+    }).start()
+  }
+  const settleBackRef = useLatestRef(settleBack)
+
+  // 入場: 濃さは base の時間、位置はばね。視差効果を減らす設定が分かったら位置の動きは止めてその場へ置く
   useEffect(() => {
-    // 180ms は Web の Fast(150) / Base(200) のどちらでもない native 固有の尺。値は変えず直書きを残す（理由は契約テスト）
-    Animated.parallel([
-      Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(translate, { toValue: 0, duration: 180, useNativeDriver: true }),
-    ]).start()
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: tokenScales.motion.duration.base,
+      easing: easingStandard(),
+      useNativeDriver: true,
+    }).start()
+    positionRef.current = 0
+    Animated.spring(translate, {
+      toValue: 0,
+      stiffness: standardSpring.stiffness,
+      damping: standardSpring.damping,
+      mass: standardSpring.mass,
+      ...SPRING_REST,
+      useNativeDriver: true,
+    }).start()
   }, [opacity, translate])
+  useEffect(() => {
+    if (!reduceMotion || leavingRef.current || dragRef.current.active) return
+    translate.stopAnimation()
+    translate.setValue(0)
+    positionRef.current = 0
+  }, [reduceMotion, translate, leavingRef])
 
-  // ダークの状態色の地は半透明。画面の上に浮く Toast は下が透けると読めないので、
-  // Surface-Primary に重ねた実色を敷く（web の toast.tsx と同じ見た目）。
+  // 一覧から消えた（× ・時間切れ・dismiss）: 入ってきた向きへ帰す。払って消したときは動きが続いているので何もしない。
+  // 払っている最中なら、離したときに消す
+  useEffect(() => {
+    if (!leaving) return
+    // 消える動きが一覧から外れる前に終わっていた（払ってすぐ止まった等）なら、ここで外す
+    if (exitedRef.current) {
+      onExitedRef.current()
+      return
+    }
+    if (swipedOutRef.current || dragRef.current.active) return
+    exitRef.current(0)
+  }, [leaving, exitRef, onExitedRef])
+
+  // ref を読むのはドラッグのイベントの中だけ（描画中には読まない）。SwipeRow.tsx と同じ理由で止める。
+  // eslint-disable-next-line react-hooks/refs
+  const [responder] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        !swipedOutRef.current && Math.abs(g.dy) > TOAST_DRAG_THRESHOLD && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderGrant: (e, g) => {
+        const drag = { active: true, start: null as number | null, grantDy: g.dy }
+        dragRef.current = drag
+        tracker.reset()
+        tracker.add(g.dy, e?.nativeEvent?.timestamp ?? Date.now())
+        // 戻る途中・入場の途中でも、見えている位置から付いてくる（native driver の値は非同期で届く）
+        translate.stopAnimation((value) => {
+          if (dragRef.current !== drag) return
+          // 下へ粘っている位置で掴んだら、抵抗を掛ける前の位置を起点にする（もう一度抵抗が掛かって跳ばないように）
+          drag.start = value > 0 ? rubberBandInverse(value, heightRef.current ?? 64) : value
+        })
+      },
+      onPanResponderMove: (e, g) => {
+        tracker.add(g.dy, e?.nativeEvent?.timestamp ?? Date.now())
+        const drag = dragRef.current
+        if (drag.start === null) return
+        const raw = drag.start + g.dy - drag.grantDy
+        const h = heightRef.current ?? 64
+        // 上（入ってきた向き）は指に 1:1、下は端の抵抗で粘る
+        const next = raw <= 0 ? raw : rubberBand(raw, h)
+        positionRef.current = next
+        translate.setValue(next)
+      },
+      onPanResponderRelease: (e) => {
+        dragRef.current = { active: false, start: null, grantDy: 0 }
+        const h = heightRef.current ?? 64
+        const velocity = tracker.velocity(e?.nativeEvent?.timestamp ?? Date.now())
+        const projected = projectPosition(positionRef.current, velocity, decelerationRates.fast)
+        if (projected < -h * TOAST_DISMISS_RATIO) {
+          swipedOutRef.current = true
+          hapticRef.current("light")
+          exitRef.current(velocity)
+          if (!leavingRef.current) onDismissRef.current()
+          return
+        }
+        // 払っている間に時間切れ等で消えていたら、ここで帰す
+        if (leavingRef.current) {
+          exitRef.current(velocity)
+          return
+        }
+        settleBackRef.current(velocity)
+      },
+      onPanResponderTerminate: () => {
+        dragRef.current = { active: false, start: null, grantDy: 0 }
+        if (leavingRef.current) exitRef.current(0)
+        else settleBackRef.current(0)
+      },
+    }),
+  )
+
+  // 位置に連動した濃さ: 上へ高さ 1 枚ぶん動いたら 0
+  const linkedOpacity = useMemo(
+    () =>
+      height === null
+        ? opacity
+        : Animated.multiply(
+            opacity,
+            translate.interpolate({ inputRange: [-height, 0], outputRange: [0, 1], extrapolate: "clamp" }),
+          ),
+    [height, opacity, translate],
+  )
+
   const onPrimary = (c: string) => flattenSurface(c, theme.surface.primary)
   const palette = {
     default: { bg: theme.surface.primary, fg: theme.text["high-emphasis"] },
@@ -339,8 +566,14 @@ function ToastView({ toast: item, onDismiss }: { toast: ToastItem; onDismiss: ()
   return (
     <Animated.View
       accessibilityRole="alert"
+      // 消えていく間は押せない・読ませない
+      pointerEvents={leaving ? "none" : "auto"}
+      accessibilityElementsHidden={leaving || undefined}
+      importantForAccessibility={leaving ? "no-hide-descendants" : undefined}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+      {...responder.panHandlers}
       style={{
-        opacity,
+        opacity: linkedOpacity,
         transform: [{ translateY: translate }],
         backgroundColor: palette.bg,
         borderRadius: scales.borderRadius.lg,

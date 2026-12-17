@@ -5,6 +5,12 @@ patch / minor は原則破壊変更なし、自動アップグレード可（例
 
 ## 未リリース（次回のまとめリリース）の導入注意
 
+以下は次回リリースに入る予定の変更です。consumerへの展開・アプリ配布は別工程で、次回のまとめ展開で反映します。
+
+- **挙動の変更: Toast を払って消せるようにし、消えるときは入ってきた向きへ帰るようにした（Web・native）**: Web は下へ、native（ToastProvider。上から出る）は上へ払うと消えます（短く速く払っても消え、ゆっくり動かして止めてから離すとばねで戻る）。閉じるボタン・時間切れ・`toast.dismiss` で消えるときも、入ってきた向きへ帰りながら薄くなります。動きを減らす設定のときは位置を動かさずフェードで出し入れします。native の入場の 180ms の直書きはトークン（`scales.motion.duration.base`・ばね standard）にしました。**影響（Web）**: 消えたトーストのカードは退場の動きの間（約 0.4 秒）DOM に残り、`data-state="closed"`・`inert` になります（読み上げ領域の文言はすぐ外れます）。アプリ側のテストで「消した直後にカードが無い」ことを確かめている箇所は、`[data-slot="toast"][data-state="open"]` を数えるか、外れるまで待ってください（レイアウトの無い jsdom ではこれまでどおりすぐ外れます）。カードに `touch-action: pan-x` が付きます。
+- **挙動の変更: SwipeRow を速く払って開閉でき、開いた行を掴んでも跳ばないようにした（Web・native）**: 離した瞬間の速度から止まる位置を予測して開閉を決め、その速度を初速にしたばねで落ち着きます。端を越えて引くと粘ります（Web は開く側のアクションの帯が伸び、native は一番左のアクションの色で隙間を埋めます）。native で開いた行を掴むと閉じた位置へ跳んでいた不具合を直しました。**影響（Web）**: 閉じた行本体の `style.transform` は `translateX(0px)` ではなく空になり、`transition-transform` のクラスは付かなくなりました（動きは requestAnimationFrame のばね）。アクションのボタンは `w-[72px]` から `min-w-[72px] flex-1` になりました（開いた幅は同じ 72px × 個数）。行の位置を `style.transform` で確かめるテストは、着地を待ってから読んでください。
+- **機能追加: 触覚の差し込み口 `HapticsProvider` / `configureHaptics` / `useHaptic` / `triggerHaptic`（Web・native 同じ形）**: expo-haptics・Capacitor Haptics などの関数を渡すと、SwipeRow の開閉・Toast を払って消したとき・Web の `Button` の `haptic` で鳴ります。渡さなければ従来どおり（Web は `navigator.vibrate`、native は何もしない）。DS の依存は増えません。`Button` の `haptic` は `"selection"` / `"success"` / `"error"` を受け取れるようになりました（追加のみ）。接続例は [触覚の差し込み口](https://github.com/ekusiek716/ksk-design-system/blob/main/docs/haptics.md)。
+
 ## v2.24.0 の導入注意
 
 以下はv2.24.0の導入注意です。consumerへの展開・アプリ配布は別工程で、次回のまとめ展開で反映します。
