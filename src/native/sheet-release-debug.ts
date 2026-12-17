@@ -55,6 +55,34 @@ export interface SheetGestureTrace {
   /** 最初に掴んだときと、離したときの drag の起点（translateY）。null は位置が届く前 */
   startAtGrant: number | null
   startAtRelease: number | null
+  /** 最初に掴んだのは本文（中身から引いた）か、ハンドル（つまみ）か */
+  owner: "body" | "handle" | null
+  /**
+   * 何で掴んだか。start: 触れた時点（ハンドル）、move: 遊び幅（6pt）を越えた move（本文）、
+   * scroll: 遊び幅より先に中身のスクロール（一番上ならバウンス）が始まった時点（本文。指が JS に届いているとき）、
+   * bounce: 中身のネイティブのバウンス（onScroll の負の contentOffset.y）から指の量を推定して動かした（本文。
+   * iOS でネイティブのスクロールが始まり、JS に指が届かなくなったとき）
+   */
+  via: "start" | "move" | "scroll" | "bounce"
+  /** 指を置いた時点の中身のスクロール位置（pt。本文で掴むかはこの値で決める。1pt 以内なら一番上） */
+  scrollTopAtStart: number
+}
+
+/** 掴みの情報（Sheet が grant のときに渡す） */
+export interface SheetGestureGrantMeta {
+  owner: "body" | "handle" | null
+  via: "start" | "move" | "scroll" | "bounce"
+  scrollTopAtStart: number
+}
+
+/**
+ * Sheet が掴んだのに、シートを動かさないまま指を手放した（-debugSheet の診断）。
+ * rejected: 掴んだ直後に、今の持ち主（スクロール中の ScrollView・入力欄など）に断られた。
+ * terminated: 動かしている途中で、別の部品に奪われた（掴んだ段へ戻した）。
+ */
+export interface SheetGestureAbandonedInfo {
+  reason: "rejected" | "terminated"
+  gesture: SheetGestureTrace
 }
 
 interface TouchRecordLike {
@@ -69,6 +97,14 @@ interface TouchHistoryLike {
 interface ResponderEventLike {
   nativeEvent?: { pageY?: number }
   touchHistory?: TouchHistoryLike
+}
+
+/** 掴んだ指の位置。中身のスクロールで掴んだとき（nativeEvent に pageY が無い）は touchHistory の今の位置 */
+function grantPageYOf(e: unknown): number {
+  const y = pageYOf(e)
+  if (Number.isFinite(y)) return y
+  const current = activeTouch(e)?.currentPageY
+  return typeof current === "number" ? current : NaN
 }
 
 function activeTouch(e: unknown): TouchRecordLike | undefined {
@@ -87,10 +123,10 @@ function pageYOf(e: unknown): number {
  * 1 回の指は touchHistory の startTimeStamp で見分ける（読めないときは、掴んでいない状態からの grant を新しい指とみなす）。
  */
 export function createSheetGestureTracer() {
-  let trace: (Omit<SheetGestureTrace, "releaseDy" | "pageDy"> & { grantPageY: number; touchStart: number | undefined }) | null = null
+  let trace: (Omit<SheetGestureTrace, "releaseDy" | "pageDy"> & { grantPageY: number; touchStart: number | undefined; lastPageY: number }) | null = null
   return {
-    grant(e: unknown, dragging: boolean) {
-      if (!listener) return
+    grant(e: unknown, dragging: boolean, meta: SheetGestureGrantMeta = { owner: null, via: "move", scrollTopAtStart: NaN }) {
+      if (!listener && !abandonListener) return
       const touchStart = activeTouch(e)?.startTimeStamp
       const sameTouch = trace !== null && (touchStart !== undefined ? trace.touchStart === touchStart : dragging)
       if (!sameTouch) {
@@ -102,7 +138,11 @@ export function createSheetGestureTracer() {
           lastCurrentPageY: NaN,
           startAtGrant: null,
           startAtRelease: null,
-          grantPageY: pageYOf(e),
+          owner: meta.owner,
+          via: meta.via,
+          scrollTopAtStart: meta.scrollTopAtStart,
+          grantPageY: grantPageYOf(e),
+          lastPageY: grantPageYOf(e),
           touchStart,
         }
       }
@@ -121,14 +161,27 @@ export function createSheetGestureTracer() {
       const touch = activeTouch(e)
       trace.lastPreviousPageY = touch?.previousPageY ?? NaN
       trace.lastCurrentPageY = touch?.currentPageY ?? NaN
+      const y = pageYOf(e)
+      if (Number.isFinite(y)) trace.lastPageY = y
     },
     /** 離した: 記録を返して閉じる（登録が無ければ undefined） */
     release(e: unknown, releaseDy: number, startAtRelease: number | null): SheetGestureTrace | undefined {
       const t = trace
       trace = null
       if (!listener || !t) return undefined
-      const { grantPageY, touchStart: _touchStart, ...rest } = t
+      const { grantPageY, touchStart: _touchStart, lastPageY: _lastPageY, ...rest } = t
       return { ...rest, releaseDy, pageDy: pageYOf(e) - grantPageY, startAtRelease }
+    },
+    /**
+     * 掴んだが、シートを動かさないまま手放した（断られた・奪われた）: 記録を返して閉じる（登録が無ければ undefined）。
+     * g.dy は届かないので NaN、pageY の差は最後に届いた指の位置まで
+     */
+    abandon(): SheetGestureTrace | undefined {
+      const t = trace
+      trace = null
+      if (!abandonListener || !t) return undefined
+      const { grantPageY, touchStart: _touchStart, lastPageY, ...rest } = t
+      return { ...rest, releaseDy: NaN, pageDy: lastPageY - grantPageY, startAtRelease: null }
     },
     end() {
       trace = null
@@ -136,7 +189,131 @@ export function createSheetGestureTracer() {
   }
 }
 
+/**
+ * 本文（中身）に触れた 1 回の指について、JS に届いたタッチと、中身の ScrollView のネイティブのドラッグ（-debugSheet の診断）。
+ * どこで指が切れたかを見分けるためのもの。例: touchStarts 1・touchCancels 1・touchMoves 0 で、beginDrags 1・minOffsetY が負
+ * なら、ネイティブのスクロール（バウンス）が始まった時点で JS のタッチが取り消された。
+ */
+export interface SheetBodyTouchTrace {
+  /** 本文に届いた touchStart / touchMove / touchEnd / touchCancel の回数（onTouch*。responder の有無に関係なく届く分） */
+  touchStarts: number
+  touchMoves: number
+  touchEnds: number
+  touchCancels: number
+  /** 届いた touchMove の中で一番大きかった、触れた所からの縦の移動（pt、下向きが正）。move が届かなければ NaN */
+  touchMaxDy: number
+  /** 中身の ScrollView の onScrollBeginDrag / onScrollEndDrag の回数（ネイティブのドラッグの始まりと終わり） */
+  beginDrags: number
+  endDrags: number
+  /** ドラッグの始まりの contentOffset.y と、ドラッグ中（始まり〜終わり）の最小（負ならバウンス）。無ければ NaN */
+  beginOffsetY: number
+  minOffsetY: number
+  /** onScrollEndDrag の velocity.y（ネイティブの値そのまま。pt/ms、中身が上へ進む向きが正）。無ければ NaN */
+  endDragVelocityY: number
+  /**
+   * バウンスでシートを動かしたか。none: 動かしていない、touch: JS に届いている指の位置で動かした、
+   * bounce: バウンスの量から指の量を推定して動かした
+   */
+  pull: "none" | "touch" | "bounce"
+  /** 動かしたときの、最大のバウンスの量（pt）と、最後に使った指の量（pt。推定か実測）。動かしていなければ NaN */
+  pullMaxBounce: number
+  pullFinger: number
+}
+
+function emptyBodyTouchTrace(): SheetBodyTouchTrace {
+  return {
+    touchStarts: 0,
+    touchMoves: 0,
+    touchEnds: 0,
+    touchCancels: 0,
+    touchMaxDy: NaN,
+    beginDrags: 0,
+    endDrags: 0,
+    beginOffsetY: NaN,
+    minOffsetY: NaN,
+    endDragVelocityY: NaN,
+    pull: "none",
+    pullMaxBounce: NaN,
+    pullFinger: NaN,
+  }
+}
+
+/**
+ * 本文の指と中身のネイティブのドラッグの記録係（SheetBodyTouchTrace）。登録（onBodyTouch）が無ければ何もしない。
+ * 1 回の指: 指も中身のドラッグも終わった後の touchStart か、まだドラッグの無い記録が無いときの onScrollBeginDrag から始まる。
+ * 指が終わったとき（touchEnd / touchCancel）・ドラッグの始まりと終わりで、その時点の記録を届ける。
+ */
+export function createSheetBodyTouchTracer() {
+  let trace: SheetBodyTouchTrace | null = null
+  let touching = false
+  let dragging = false
+  let startPageY = NaN
+  // touchStart は新しい指なので、指も中身のドラッグも終わっていれば記録を作り直す。onScrollBeginDrag は、今の記録に
+  // まだドラッグが無ければ同じ指のもの（指が先に切れて、その後にドラッグの始まりが届く順番でも記録を消さない）
+  const beginTouch = () => {
+    if (trace === null || (!touching && !dragging)) trace = emptyBodyTouchTrace()
+    return trace
+  }
+  const beginDragTrace = () => {
+    if (trace === null || dragging || trace.beginDrags > 0) trace = emptyBodyTouchTrace()
+    return trace
+  }
+  const emit = () => {
+    if (bodyTouchListener && trace) bodyTouchListener({ ...trace })
+  }
+  return {
+    touchStart(pageY: number) {
+      if (!bodyTouchListener) return
+      const t = beginTouch()
+      touching = true
+      startPageY = pageY
+      t.touchStarts += 1
+    },
+    touchMove(pageY: number) {
+      if (!bodyTouchListener || !trace) return
+      trace.touchMoves += 1
+      const dy = pageY - startPageY
+      if (Number.isFinite(dy) && !(dy <= trace.touchMaxDy)) trace.touchMaxDy = dy
+    },
+    touchEnd(cancelled: boolean) {
+      if (!bodyTouchListener || !trace) return
+      touching = false
+      if (cancelled) trace.touchCancels += 1
+      else trace.touchEnds += 1
+      emit()
+    },
+    beginDrag(offsetY: number) {
+      if (!bodyTouchListener) return
+      const t = beginDragTrace()
+      dragging = true
+      t.beginDrags += 1
+      t.beginOffsetY = offsetY
+      t.minOffsetY = offsetY
+      emit()
+    },
+    scroll(offsetY: number) {
+      if (!bodyTouchListener || !trace || !dragging) return
+      if (!(offsetY >= trace.minOffsetY)) trace.minOffsetY = offsetY
+    },
+    pull(source: "touch" | "bounce", bounce: number, finger: number) {
+      if (!bodyTouchListener || !trace) return
+      trace.pull = source
+      if (!(bounce <= trace.pullMaxBounce)) trace.pullMaxBounce = bounce
+      trace.pullFinger = finger
+    },
+    endDrag(velocityY: number) {
+      if (!bodyTouchListener || !trace) return
+      dragging = false
+      trace.endDrags += 1
+      trace.endDragVelocityY = velocityY
+      emit()
+    },
+  }
+}
+
 let listener: ((info: SheetReleaseDebugInfo) => void) | null = null
+let abandonListener: ((info: SheetGestureAbandonedInfo) => void) | null = null
+let bodyTouchListener: ((trace: SheetBodyTouchTrace) => void) | null = null
 let overlay: React.ComponentType | null = null
 
 /**
@@ -144,15 +321,29 @@ let overlay: React.ComponentType | null = null
  * アプリの起動時に 1 回だけ呼ぶ（開いている Sheet には次の描画から反映される）。
  */
 export function setSheetReleaseDebug(
-  options: { onRelease?: (info: SheetReleaseDebugInfo) => void; overlay?: React.ComponentType } | null,
+  options: {
+    onRelease?: (info: SheetReleaseDebugInfo) => void
+    /** 掴んだのにシートを動かさないまま手放したとき（中身・入力欄に断られた等） */
+    onAbandon?: (info: SheetGestureAbandonedInfo) => void
+    /** 本文に触れた指と中身のネイティブのドラッグ（どこで指が切れたか）。指が終わったとき・ドラッグの始まりと終わりで届く */
+    onBodyTouch?: (trace: SheetBodyTouchTrace) => void
+    overlay?: React.ComponentType
+  } | null,
 ): void {
   listener = options?.onRelease ?? null
+  abandonListener = options?.onAbandon ?? null
+  bodyTouchListener = options?.onBodyTouch ?? null
   overlay = options?.overlay ?? null
 }
 
 /** Sheet が離したときに呼ぶ。登録が無ければ何もしない */
 export function reportSheetRelease(info: SheetReleaseDebugInfo): void {
   listener?.(info)
+}
+
+/** Sheet が、掴んだのにシートを動かさないまま手放したときに呼ぶ。登録が無ければ何もしない */
+export function reportSheetGestureAbandoned(info: SheetGestureAbandonedInfo): void {
+  abandonListener?.(info)
 }
 
 /** 登録した部品を描く要素。登録が無ければ null（Sheet は何も描かない） */

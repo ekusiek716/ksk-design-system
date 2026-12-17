@@ -55,13 +55,40 @@ export interface SnapGestureConfig {
 /** 今の動き。closing（閉じる途中）だけは掴めない */
 export type SheetMotionPhase = "idle" | "moving" | "closing"
 
+/**
+ * 中身の ScrollView が「一番上」とみなすスクロール位置の誤差（pt）。
+ * iOS の contentOffset.y は画素に丸めた端数（3 倍の画面で 1/3pt など）が残ることがあるので、0 ちょうどでは比べない。
+ * バウンス中の負の値も一番上として扱う。Web の swipeToClose（scrollTop <= 0）より 1pt だけ緩い。
+ */
+export const SCROLL_TOP_EPSILON = 1
+
+/**
+ * 中身のスクロールが始まった時点（onScroll）で本文が掴むときの最小の縦移動（pt）。
+ * ネイティブの ScrollView は遊び幅（DRAG_THRESHOLD）より先にスクロール（一番上ならバウンス）を始めることがあり、
+ * そのスクロールで ScrollView が指を取ると、本文が後から掴もうとしても断られる。スクロールが始まった時点で
+ * 指はもう動いているので、向きが分かる最小の量で判定する。
+ */
+export const SCROLL_CAPTURE_MIN_DY = 1
+
 export interface DragCaptureState {
   /** 現在の active snap 比率（動いている途中なら行き先） */
   active: number
   maxSnap: number
-  /** ScrollView の contentOffset.y */
+  /** ScrollView の contentOffset.y（Sheet は指を置いた時点の値を渡す） */
   scrollTop: number
   phase: SheetMotionPhase
+  /** 横の移動量。縦より大きい（同じも含む）動きは中身に任せる。省略時は 0 */
+  dx?: number
+  /**
+   * 中身が本文の高さに収まっていてスクロールしない。省略時は false。
+   * 収まっているときは、一番上の段でも縦の動きを上下ともシートが受け取る（上へは端の抵抗で少し伸びる）。
+   */
+  contentFits?: boolean
+}
+
+/** 中身のスクロール位置が一番上（SCROLL_TOP_EPSILON 以内。バウンス中の負の値も含む）か */
+export function isScrollAtTop(scrollTop: number): boolean {
+  return scrollTop <= SCROLL_TOP_EPSILON
 }
 
 /** snap 比率 → translateY */
@@ -75,18 +102,85 @@ export function dragMaxTranslateY(config: SnapGestureConfig): number {
 }
 
 /**
- * 本文のドラッグを sheet 側で受け取るか。
- * 動いている途中（入場・段の移動）も受け取る（掴み直し）。閉じる途中だけは受け取らない
- * （閉じ通知の後で開き直す経路を作らない）。
- * FULL では ScrollView が先頭にある時の下方向ドラッグだけ受け取る。
+ * 本文（ハンドル以外）のドラッグを sheet 側で受け取るか。iOS 標準のシート（UISheetPresentationController）に合わせる。
+ * - 動いている途中（入場・段の移動）も受け取る（掴み直し）。閉じる途中だけは受け取らない
+ *   （閉じ通知の後で開き直す経路を作らない）。
+ * - 縦の移動が minDistance 未満は受け取らない（タップと横スクロールを邪魔しない）。
+ * - 横向き（|dx| >= |dy|）は中身に任せる（Web の swipeToClose と同じ）。
+ * - 一番上の段: 中身が一番上（isScrollAtTop）のときの下向きだけ受け取る。上向きと、スクロールの途中は中身に任せる。
+ *   中身が収まっていてスクロールしない（contentFits）ときは上下とも受け取る。
+ * - それより下の段: 縦の動きは上下とも受け取る（先にシートを広げる。iOS 標準と同じ）。
  */
-export function shouldCaptureDrag(dy: number, state: DragCaptureState): boolean {
+export function shouldCaptureDrag(
+  dy: number,
+  state: DragCaptureState,
+  minDistance: number = DRAG_THRESHOLD,
+): boolean {
   if (state.phase === "closing") return false
-  if (Math.abs(dy) < DRAG_THRESHOLD) return false
-  if (state.active === state.maxSnap) {
-    return dy > 0 && state.scrollTop <= 0
+  if (dy === 0 || Math.abs(dy) < minDistance) return false
+  if (Math.abs(state.dx ?? 0) >= Math.abs(dy)) return false
+  if (state.active === state.maxSnap && !state.contentFits) {
+    return dy > 0 && isScrollAtTop(state.scrollTop)
   }
   return true
+}
+
+/** 中身が本文の高さに収まっていてスクロールしないか。どちらかの高さがまだ測れていない（0 以下）ときは false */
+export function contentFitsViewport(contentHeight: number, viewportHeight: number): boolean {
+  if (!(contentHeight > 0) || !(viewportHeight > 0)) return false
+  return contentHeight <= viewportHeight + SCROLL_TOP_EPSILON
+}
+
+/**
+ * iOS の UIScrollView が端を越えて引かれたときの抵抗の係数（一般に知られている式 `(1 - 1 / (x * c / d + 1)) * d` の c）。
+ * 確認済みではない（仮説）: iOS のソースは読めないので、実機の -debugSheet で「推定した指の量」と実際の指の量を比べて確かめる。
+ */
+export const IOS_SCROLL_RUBBER_BAND_COEFFICIENT = 0.55
+
+/**
+ * 中身のバウンスの量（contentOffset.y の負の値の大きさ、pt）から、指を動かした量（pt）を推定する。
+ * UIScrollView の抵抗の式 b = (1 - 1 / (x * c / d + 1)) * d（d は ScrollView の見えている高さ）を x について解いた
+ * x = b * d / (c * (d - b))。小さいうちは x ≒ b / c（バウンスの約 1.8 倍）。
+ *
+ * 使う場面: iOS では中身のネイティブのスクロールが始まると、JS に指の位置が届かなくなる（受付の実測 2026-12-17。
+ * 原因の確かめは docs/motion-feel.md）。そのとき指の量を知る手がかりは ScrollView のバウンスの量しか無い。
+ * 式がずれていても、シートが指より速く動く（暴れる）ことはない形にしてある（ScrollView が自分の位置からの指の量で
+ * バウンスを決めている場合は、指の約半分の量になる）。d が測れていない・b が範囲外のときは 0 か上限で丸める。
+ */
+export function estimateFingerFromBounce(bounce: number, dimension: number): number {
+  if (!(bounce > 0)) return 0
+  if (!(dimension > 0)) return bounce / IOS_SCROLL_RUBBER_BAND_COEFFICIENT
+  // b は d に届かない（式の漸近線）。端数で d を越えた値が来ても無限大にしない
+  const b = Math.min(bounce, dimension * 0.95)
+  return (b * dimension) / (IOS_SCROLL_RUBBER_BAND_COEFFICIENT * (dimension - b))
+}
+
+/** バウンスから推定した指の量を、前にシートへ渡した量とならす割合（smoothBouncePull） */
+export const BOUNCE_PULL_SMOOTHING = 0.5
+
+/**
+ * バウンスから推定した指の量を、前にシートへ渡した量 previous とならす（previous + 割合 × (estimate − previous)）。
+ * ScrollView がバウンスを何に対する指の量で決めているかは確かめていない（仮説）ので、どちらでも暴れない形にする:
+ * - 画面に対する指の量で決めている場合: 推定 = 指の量なので、数フレームで指に追いつく（1:1）。
+ * - シートと一緒に動く自分の位置からの指の量で決めている場合: 推定 = 指 − シートの量。ならさずに渡すと
+ *   毎フレーム「指」と「0」を行き来する。割合 0.5 なら、指の半分の位置ですぐ落ち着く（揺れない）。
+ */
+export function smoothBouncePull(previous: number, estimate: number): number {
+  return previous + BOUNCE_PULL_SMOOTHING * (estimate - previous)
+}
+
+/**
+ * 中身のネイティブのドラッグ（onScrollBeginDrag）が始まった時点で、そのドラッグのバウンスでシートを動かしてよいか。
+ * 中身が一番上（isScrollAtTop）から始まったドラッグだけ。閉じる途中・キーボードで作業領域が縮んでいる間・
+ * ほかの指の持ち主（ハンドル・本文）がいる間は動かさない。段は問わない（どの段でも、一番上から下へ引けばシートが動く）。
+ */
+export function canStartBouncePull(state: {
+  offsetY: number
+  phase: SheetMotionPhase
+  keyboardReducedViewport: boolean
+  held: boolean
+}): boolean {
+  return state.phase !== "closing" && !state.keyboardReducedViewport && !state.held && isScrollAtTop(state.offsetY)
 }
 
 /**

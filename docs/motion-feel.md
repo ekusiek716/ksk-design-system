@@ -187,6 +187,61 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   PanResponder が指を持っている間（掴んだ位置が届かず保険で戻した後も含む）は本文で掴み直さない。grant の後に
   断られた（onPanResponderReject）掴みは取り消し、その指の間は本文で掴もうとしない。`__tests__/native-sheet-nested-responder.test.tsx`
   が RN と同じ順番の responder で固定する。
+- **中身（本文の ScrollView）から引く**（iOS 標準の UISheetPresentationController に合わせる）: 判定は
+  `shouldCaptureDrag`。一番上の段では、指を置いた時点で中身が一番上（`SCROLL_TOP_EPSILON` = 1pt 以内。バウンス中の
+  負の値も含む）のときの下向きだけシートが受け取る。上向き・スクロールの途中から始めた指・横向き（|dx| >= |dy|）は
+  中身に任せる。下の段では縦の動きを上下とも受け取る（先にシートを広げる）。中身が収まっていてスクロールしない
+  （`contentFitsViewport`）ときは一番上の段でも上下とも受け取る（上へは端の抵抗で少し伸びる）。
+  - **実機の順番（確認済み・受付の iOS シミュレーターでの実測、2026-12-17 23:03〜23:06、PR #988 の ffc5e1b）**:
+    中身から下へ引くと、ネイティブのスクロール（一番上ならバウンス）が始まり、本文の PanResponder には grant も
+    reject も一度も来なかった（`-debugSheet` の表示が更新されない）。6.7pt ずつの move でも掴まれないので、JS には
+    6pt 以上の move が届く前に指が切れている、と見ている（**仮説**: UIScrollView の pan が始まると JS のタッチが
+    touchCancel で取り消される。RN のソースでは、RCTSurfaceTouchHandler（`React/Fabric/RCTSurfaceTouchHandler.mm`
+    380〜408 行）は子孫の gesture recognizer には止められない作りで、取り消しの経路は RN の中に見えない。
+    UIScrollView の `touchesShouldCancelInContentView`（`RCTScrollViewComponentView.mm` 730〜735 行）は、祖先が
+    JS の responder のときだけ NO を返す。確かめ方: 下の `-debugSheet` の「中身の指」の行で `cancel 1`・`move 0` か）。
+  - **バウンスでシートを動かす（指が切れても動く経路）**: 中身の ScrollView 自身のネイティブのイベントを使う。
+    `onScrollBeginDrag` で中身が一番上（`canStartBouncePull`）なら、そのドラッグの間 `onScroll` の負の
+    `contentOffset.y`（バウンス）の量から指の量を推定してシートを動かす（`estimateFingerFromBounce`。UIScrollView の
+    抵抗の式 `(1 - 1 / (x * c / d + 1)) * d`、c = 0.55 の逆。**仮説**: 係数は iOS の実装を読めないので、実機の
+    `-debugSheet` の「指の量」と実際の指の量で確かめる）。中身のバウンスは同じ量だけ上へ打ち消す（`contentCounterY`。
+    native driver の `Animated.event` で contentOffset.y を受け取るので、JS の遅れで中身が揺れない）。離したら
+    （`onScrollEndDrag`）つまみと同じ決まりで段を決め、バウンスが戻りきるまで打ち消しを続ける。
+    - JS に指が届き続けているとき（`onTouchMove` が来る）は、推定ではなく指の位置で動かす。起点はネイティブのドラッグが
+      始まった時点の指の位置（スクロールの遊び幅の分は数えない。跳ばない）。途中で切れたら、最後の量から推定で続ける。
+    - 推定の量は、前にシートへ渡した量と半分ずつならしてから渡す（`smoothBouncePull`、割合 0.5）。ScrollView がバウンスを
+      「画面に対する指の量」で決めていれば、数フレームで指に追いつく（1:1）。「シートと一緒に動く自分の位置からの指の量」で
+      決めていれば、シートを動かすとバウンスが減るので、ならさずに渡すと毎フレーム指と 0 を行き来する。ならすと指の約半分で
+      すぐ落ち着き、揺れない（**仮説**: どちらの測り方かは確かめていない。`-debugSheet` の `指の量` と `g.dy` で見分ける）。
+      差分で積み上げる案（今の位置 + 推定）は、前者の測り方だとシートが止まらず流れていくので採らない。離す時点で、ならしの
+      遅れを最後の推定まで取り戻す（止めてから離せば、どちらの測り方でも落ち着き先と同じ値）。
+    - 一番上から始まらないドラッグ・そのドラッグで中身が上へスクロールした後・上向きは、これまでどおり中身のもの。
+      下へ引いた後に始めの所より上へ戻して中身がスクロールしてから離したら、弾きにせず元の段へ戻す。
+    - 下の段でも、一番上から下へ引けばシートが動く。**下の段で中身から上へ引いてシートを広げる動きは、指が切れると
+      この経路では扱えない**（中身が普通にスクロールする）。
+    - Android の ScrollView はバウンスしない（contentOffset.y が負にならない）ので、この経路は働かない。
+    - 確認は `__tests__/native-sheet-nested-responder.test.tsx` の「実機の順番」の節（触れる → 少し動く →
+      ネイティブのドラッグが始まり、JS の指は touchCancel で切れる、の順番を再現）。
+  - **遊び幅より先にネイティブのスクロールが始まる（JS に指が届き続ける場合）**: iOS の ScrollView は 6pt より前にスクロール（一番上ならバウンス）を
+    始めることがある。その onScroll で ScrollView が responder になると、スクロールを見た ScrollView は手放さない
+    （RN の ScrollView の `_handleResponderTerminationRequest`）ので、本文は後から断られ、中身だけが動いていた
+    （v2.25.0 以前からの動き）。本文は `onScrollShouldSetResponderCapture` で、ScrollView より先に同じ決まりで掴む
+    （縦の移動は `SCROLL_CAPTURE_MIN_DY` = 1pt から）。本文が responder の間は、RN は本文の祖先にしか聞かないので
+    ScrollView に取り返されない（ReactFabric の ResponderEventPlugin。responder と対象の共通の祖先から聞く）。
+  - **中身のスクロールを止める**: Fabric の ScrollView は、祖先が JS の responder でもネイティブのスクロールを止めない
+    （`_shouldDisableScrollInteraction` は `touchesShouldCancelInContentView` にしか使われない。旧 Paper は pan を
+    止めていた）。本文が掴んでいる間は `scrollEnabled={false}` にして、シートと中身が二重に動かないようにする
+    （描き直しは掴んだ・離したときだけ）。
+  - 離したときの段の決め方（速さ・位置）はハンドルと同じ。中身のスクロールで掴んだときは、その時点から指に 1:1 で
+    付いてくる。掴む前の指の移動（数 pt）はシートに反映しない（跳ばないため。move で掴むときの遊び幅 6pt と同じ扱い）。
+    掴んでから 6pt 未満で離したらタップ扱い（元の段のまま）。scroll の `nativeEvent.timestamp` は秒なので、掴んだ時刻は
+    touchHistory のタッチの時刻を使う。
+  - 一番上から始めた指でも、その指の間に中身が上へスクロールしたら（一番上より先へ動いたら）、一番上へ戻って
+    バウンスしても本文は掴もうとしない（スクロールを見た ScrollView に断られるだけなので、掴む・止める・戻すを起こさない）。
+  - **動かない場合**: 触れた時点で指を取り、手放さない部品の上から始めた指。iOS の TextInput は
+    `rejectResponderTermination` の既定が true で、本文の掴みを断る。`-debugSheet 1` では「動かず（断られた）」と出る。
+  - 確認は `__tests__/native-sheet-nested-responder.test.tsx`（RN と同じ順番の responder に、ScrollView のスクロールと
+    手放さない部品を足して再現）と `__tests__/native-sheet-snap-gesture.test.ts`（判定）。
 - **投げる・着地の予測**: 速度は `createVelocityTracker`（`nativeEvent.timestamp`、px/秒）。行き先は
   `pickSnapPoint`（減速 fast・`flickVelocity` 400px/秒）。予測が一番下の段の半分を下回ったか、一番下の段より
   下で下へ弾いたら閉じる（dismissible のときだけ）。タッチの時刻が受け取った時刻と食い違うときは受け取った時刻の

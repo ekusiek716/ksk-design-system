@@ -47,12 +47,36 @@ vi.hoisted(() => {
       dispatchEvent: () => false,
     }) as MediaQueryList
 })
-vi.mock("react-native", async () => await vi.importActual("react-native-web"))
+/**
+ * Sheet が中身の ScrollView に渡した props（onScrollBeginDrag / onScrollEndDrag を呼ぶため。react-native-web の
+ * ScrollView はネイティブのドラッグのイベントを出さない）。ScrollView・Animated.ScrollView のどちらでも記録する
+ */
+const scrollViewProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }))
+vi.mock("react-native", async () => {
+  const rnw = await vi.importActual<Record<string, unknown> & { Animated: Record<string, unknown>; ScrollView: unknown }>("react-native-web")
+  const ReactActual = await vi.importActual<typeof import("react")>("react")
+  const record = (Component: unknown) =>
+    ReactActual.forwardRef<unknown, Record<string, unknown>>((props, ref) => {
+      scrollViewProps.current = props
+      return ReactActual.createElement(Component as React.ElementType, { ...props, ref })
+    })
+  return {
+    ...rnw,
+    ScrollView: record(rnw.ScrollView),
+    Animated: { ...rnw.Animated, ScrollView: record(rnw.Animated.ScrollView) },
+  }
+})
 
 import { Animated, PanResponder, type GestureResponderHandlers } from "react-native"
 import { Sheet } from "../src/native/components/Sheet"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
-import { setSheetReleaseDebug, type SheetReleaseDebugInfo } from "../src/native/sheet-release-debug"
+import {
+  setSheetReleaseDebug,
+  type SheetBodyTouchTrace,
+  type SheetGestureAbandonedInfo,
+  type SheetReleaseDebugInfo,
+} from "../src/native/sheet-release-debug"
+import { estimateFingerFromBounce } from "../src/native/sheet-snap-gesture"
 
 const TITLE = "申込内容"
 const SCREEN = 874
@@ -138,6 +162,14 @@ class ResponderSim {
   target: "handle" | "content" = "handle"
   /** 本文の中身で、スクロールしたら responder を取って手放さない部品（ScrollView の役） */
   inner: Handlers | null = null
+  /**
+   * RN の ScrollView と同じ決まりで動く ScrollView の役（nativeScrollView()）。あれば、本文の中身を触ったときの
+   * 経路に入り、scroll() でネイティブのスクロール（バウンス）を起こせる。inner にも同じものを入れる
+   */
+  scrollView: (Handlers & { touching: boolean }) | null = null
+  /** 本文の中身で、触れた時点で responder を取る部品（入力欄など）。あれば中身を触ったときの経路の一番内側 */
+  child: Handlers | null = null
+  private pageX = 201
   get time() {
     return touchClock
   }
@@ -146,7 +178,7 @@ class ResponderSim {
   }
 
   private event(pageY: number, phase: "start" | "move" | "end") {
-    const touch = { identifier: 1, target: 1, pageX: 201, pageY, locationX: 201, locationY: 10, timestamp: this.time }
+    const touch = { identifier: 1, target: 1, pageX: this.pageX, pageY, locationX: this.pageX, locationY: 10, timestamp: this.time }
     return {
       nativeEvent: {
         ...touch,
@@ -165,7 +197,7 @@ class ResponderSim {
   }
 
   /** should* を capture（外→内）と bubble（内→外）の順で聞き、最初に true を返した相手 */
-  private ask(path: Handlers[], name: "Start" | "Move", e: never): Handlers | null {
+  private ask(path: Handlers[], name: "Start" | "Move" | "Scroll", e: never): Handlers | null {
     // path は内→外（近い順）
     for (const h of [...path].reverse()) if (h[`on${name}ShouldSetResponderCapture`]?.(e)) return h
     for (const h of path) if (h[`on${name}ShouldSetResponder`]?.(e)) return h
@@ -189,44 +221,88 @@ class ResponderSim {
     }
   }
 
+  /** 中身を触ったときの経路（内→外）: 入力欄など → ScrollView → 本文 */
+  private contentPath(): Handlers[] {
+    return [this.child, this.scrollView, body() as Handlers].filter((h): h is Handlers => h !== null)
+  }
+
   start(pageY: number) {
     this.time += 1000
-    const touch = { touchActive: true, startPageX: 201, startPageY: pageY, startTimeStamp: this.time,
-      currentPageX: 201, currentPageY: pageY, currentTimeStamp: this.time,
-      previousPageX: 201, previousPageY: pageY, previousTimeStamp: this.time }
+    if (this.scrollView) {
+      this.inner = this.scrollView
+      if (this.target === "content") this.scrollView.touching = true
+    }
+    const touch = { touchActive: true, startPageX: this.pageX, startPageY: pageY, startTimeStamp: this.time,
+      currentPageX: this.pageX, currentPageY: pageY, currentTimeStamp: this.time,
+      previousPageX: this.pageX, previousPageY: pageY, previousTimeStamp: this.time }
     this.touchBank[1] = touch
     this.touchHistory.numberActiveTouches = 1
     this.touchHistory.indexOfSingleActiveTouch = 1
     this.touchHistory.mostRecentTimeStamp = this.time
     const e = this.event(pageY, "start")
     act(() => {
-      const path = this.target === "handle" ? [handle() as Handlers, body() as Handlers] : [body() as Handlers]
+      // 触れた所から本文まで、ふつうのタッチのイベント（onTouchStart 等）が泡立って届く（responder とは別）
+      ;(body() as Handlers).onTouchStart?.(e)
+      const path = this.target === "handle" ? [handle() as Handlers, body() as Handlers] : this.contentPath()
       const wants = this.ask(path, "Start", e)
       if (wants) this.transfer(wants, e)
       this.responder?.onResponderStart?.(e)
     })
   }
 
-  move(pageY: number, afterMs = 100) {
+  move(pageY: number, afterMs = 100, pageX = this.pageX) {
     advance(afterMs)
     this.time += afterMs
     const r = this.touchBank[1]
     r.previousPageY = r.currentPageY
+    r.previousPageX = r.currentPageX
     r.previousTimeStamp = r.currentTimeStamp
     r.currentPageY = pageY
+    r.currentPageX = pageX
+    this.pageX = pageX
     r.currentTimeStamp = this.time
     this.touchHistory.mostRecentTimeStamp = this.time
     const e = this.event(pageY, "move")
     act(() => {
+      ;(body() as Handlers).onTouchMove?.(e)
       // responder がいれば、responder と触った所の共通の祖先（＝ responder 自身）を飛ばして、その祖先に聞く
       let path: Handlers[]
       if (this.responder === (handle() as Handlers)) path = this.ancestorsOf("handle")
       else if (this.responder === (body() as Handlers)) path = this.ancestorsOf("body")
       else if (this.responder && this.responder === this.inner) path = this.ancestorsOf("content")
-      else path = this.target === "handle" ? [handle() as Handlers, body() as Handlers] : [body() as Handlers]
+      else if (this.responder && this.responder === this.child) path = [this.scrollView, body() as Handlers].filter((h): h is Handlers => h !== null)
+      else path = this.target === "handle" ? [handle() as Handlers, body() as Handlers] : this.contentPath()
       const wants = this.ask(path, "Move", e)
       if (wants && wants !== this.responder) this.transfer(wants, e)
       this.responder?.onResponderMove?.(e)
+    })
+  }
+
+  /**
+   * ネイティブの ScrollView がスクロール（一番上なら負の値＝バウンス）して onScroll が届く。
+   * RN の ResponderEventPlugin と同じく、responder がいれば responder と ScrollView の共通の祖先から聞く
+   * （本文が responder なら ScrollView には聞かない）。その後に ScrollView 自身の onScroll が動く。
+   * nativeEvent.timestamp は ScrollView の metrics と同じく秒（CACurrentMediaTime）。
+   */
+  scroll(offsetY: number) {
+    const sv = this.scrollView
+    if (!sv) throw new Error("scrollView が無い")
+    const e = {
+      nativeEvent: { contentOffset: { x: 0, y: offsetY }, timestamp: this.time / 1000, responderIgnoreScroll: false },
+      touchHistory: this.touchHistory,
+    } as never
+    act(() => {
+      let path: Handlers[]
+      if (this.responder === (body() as Handlers)) path = []
+      else if (this.responder === sv || this.responder === (handle() as Handlers)) path = [body() as Handlers]
+      else path = [sv, body() as Handlers]
+      const wants = this.ask(path, "Scroll", e)
+      if (wants && wants !== this.responder) this.transfer(wants, e)
+      ;(sv as Record<string, unknown> & { onScroll?: () => void }).onScroll?.()
+      // Sheet が中身の ScrollView に渡した onScroll にも同じ位置を届ける（react-native-web の ScrollView 経由）
+      const el = contentScroller()
+      Object.defineProperty(el, "scrollTop", { configurable: true, get: () => offsetY })
+      el.dispatchEvent(new Event("scroll"))
     })
   }
 
@@ -249,10 +325,31 @@ class ResponderSim {
     this.touchHistory.mostRecentTimeStamp = this.time
     const e = this.event(r.currentPageY as number, "end")
     act(() => {
+      ;(body() as Handlers).onTouchEnd?.(e)
       this.responder?.onResponderEnd?.(e)
       this.responder?.onResponderRelease?.(e)
     })
     this.responder = null
+    if (this.scrollView) this.scrollView.touching = false
+  }
+
+  /**
+   * iOS で中身のネイティブのスクロール（バウンス）が始まった時点の、JS 側の出来事。受付の実測（2026-12-17）で確かめたのは
+   * 「本文に grant も reject も一度も来ない＝6pt 以上の move が JS に届いていない」まで。touchCancel で切れる形は仮説
+   * （RN の ResponderEventPlugin は topTouchCancel で追跡中の指を減らし、responder がいれば terminate する）。
+   * この後の move も end も JS には届かない。
+   */
+  cancel() {
+    const r = this.touchBank[1]
+    r.touchActive = false
+    this.touchHistory.numberActiveTouches = 0
+    const e = this.event(r.currentPageY as number, "end")
+    act(() => {
+      ;(body() as Handlers).onTouchCancel?.(e)
+      this.responder?.onResponderTerminate?.(e)
+    })
+    this.responder = null
+    if (this.scrollView) this.scrollView.touching = false
   }
 }
 
@@ -446,5 +543,555 @@ describe("native Sheet: 本文から引く（ハンドル以外）", () => {
     expect(releases).toHaveLength(1)
     expect(releases[0].releasedTY).toBeCloseTo(67 - 6.7, 1)
     expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0 })
+  })
+})
+
+/**
+ * RN の ScrollView（Libraries/Components/ScrollView/ScrollView.js、0.86）と同じ決まりで responder を扱う役。
+ * - 指が触れている間にスクロールが届くと、responder を取りにくる（_handleScrollShouldSetResponder: _isTouching）。
+ * - responder になってからスクロールを見たら、手放さない（_handleResponderTerminationRequest）。
+ */
+function nativeScrollView(): Handlers & { touching: boolean } {
+  let observed = false
+  const sv = {
+    touching: false,
+    onScrollShouldSetResponder: () => sv.touching,
+    onResponderGrant: () => {
+      observed = false
+      return true
+    },
+    onResponderTerminationRequest: () => !observed,
+    onResponderMove: () => {},
+    onResponderRelease: () => {},
+    onResponderTerminate: () => {},
+    onResponderReject: () => {},
+    onScroll: () => {
+      observed = true
+    },
+  }
+  return sv as unknown as Handlers & { touching: boolean }
+}
+
+/** 触れた時点で responder を取り、手放さない部品（iOS の TextInput。rejectResponderTermination の既定 true） */
+function stubbornChild(): Handlers {
+  return {
+    onStartShouldSetResponder: () => true,
+    onResponderGrant: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderMove: () => {},
+    onResponderRelease: () => {},
+  } as unknown as Handlers
+}
+
+/** Sheet の中身の ScrollView（react-native-web が描く要素）。overflow で見分ける */
+function contentScroller(): HTMLElement {
+  const el = Array.from(document.querySelectorAll<HTMLElement>("div")).find((n) => {
+    const overflowY = getComputedStyle(n).overflowY
+    return overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden"
+  })
+  if (!el) throw new Error("中身の ScrollView が見つからない")
+  return el
+}
+
+/** 中身の ScrollView がスクロールできるか（scrollEnabled=false だと react-native-web は overflow: hidden にする） */
+function scrollerEnabled(): boolean {
+  return getComputedStyle(contentScroller()).overflowY !== "hidden"
+}
+
+/** 中身を y までスクロールした状態にする（Sheet の onScroll が scrollTop を覚える） */
+function scrollContentTo(offsetY: number) {
+  const el = contentScroller()
+  Object.defineProperty(el, "scrollTop", { configurable: true, get: () => offsetY })
+  act(() => {
+    el.dispatchEvent(new Event("scroll"))
+  })
+  advance(100)
+}
+
+async function openAt(initialSnap: number) {
+  const sheet = (open: boolean) => (
+    <ThemeProvider>
+      <Sheet open={open} onClose={() => {}} title={TITLE} snapPoints={[0.5, 0.9]} initialSnap={initialSnap}>
+        {null}
+      </Sheet>
+    </ThemeProvider>
+  )
+  await act(async () => {
+    view.render(sheet(false))
+  })
+  await act(async () => {
+    view.render(sheet(true))
+  })
+  advance(1000)
+}
+
+/**
+ * ここの節は、JS に指が届き続ける場合（responder の経路）の決まり。前回（ffc5e1b）はこれを実機の順番だと考えていたが、
+ * 受付の iOS シミュレーターでの実測（2026-12-17 23:03〜23:06）では、中身のネイティブのスクロールが始まると本文に
+ * grant も reject も一度も来なかった（JS の指が切れている）。実機の順番は下の「実機の順番」の節で固定する。
+ * この節は、指が切れない場面（入力欄の上から始めた指・ネイティブのスクロールが始まらない動き）の保険として残す。
+ */
+describe("native Sheet: 中身から下へ引く（JS に指が届き続ける場合。responder の経路）", () => {
+  it("中身が一番上で、ScrollView のバウンスが遊び幅（6pt）より先に始まっても、本文が掴んでシートが指どおりに動く", async () => {
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(403, 16)
+    // 3pt でネイティブの ScrollView が先にバウンスを始め、onScroll が届く
+    sim.scroll(-1.5)
+    expect(sim.responder).toBe(body())
+    for (const d of [10, 20, 30, 40, 50, 60, 67]) sim.move(400 + d, 16)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    // スクロールが届いた所（3pt）で掴み、そこからの指の移動（64pt）どおりに動いた。0.9 の段へ戻る
+    expect(releases[0].releasedTY).toBeCloseTo(64, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0, owner: "body", via: "scroll", scrollTopAtStart: 0 })
+    expect(releases[0].gesture?.releaseDy).toBeCloseTo(64, 1)
+    expect(releases[0].gesture?.pageDy).toBeCloseTo(64, 1)
+  })
+
+  it("本文が掴んでいる間は中身のスクロールを止め（ネイティブのバウンスと二重に動かさない）、離したら戻す", async () => {
+    await openAtFull()
+    expect(scrollerEnabled()).toBe(true)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(410, 16)
+    expect(sim.responder).toBe(body())
+    expect(scrollerEnabled()).toBe(false)
+    sim.move(440, 16)
+    sim.end(600)
+    expect(scrollerEnabled()).toBe(true)
+  })
+
+  it("中身からでも #984 の決まりを守る: 掴みは 1 回、g.dy と pageY の差が指どおり、起点が変わらない", async () => {
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    for (const d of sixPointSeven) sim.move(400 + d)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    const info = releases[0]
+    expect(info.releasedTY).toBeCloseTo(67 - 6.7, 1)
+    expect(info.gesture).toMatchObject({ grants: 1, rejects: 0, moves: sixPointSeven.length - 1, owner: "body", via: "move" })
+    expect(info.gesture?.releaseDy).toBeCloseTo(67 - 6.7, 1)
+    expect(info.gesture?.pageDy).toBeCloseTo(67 - 6.7, 1)
+    expect(info.gesture?.startAtGrant).toBe(0)
+    expect(info.gesture?.startAtRelease).toBe(0)
+  })
+
+  it("中身から速く下へ弾くと、速さが残って下の段へ行く（スクロールで掴んでも、時計は秒の scroll の時刻を混ぜない）", async () => {
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(402, 8)
+    sim.scroll(-1)
+    for (let i = 1; i <= 4; i++) sim.move(402 + i * 10, 8)
+    sim.end(8)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].clock).toBe("event")
+    expect(releases[0].velocity).toBeGreaterThan(500)
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+  })
+
+  it("一番上の段で上へ引くと、中身に任せる（シートは掴まない）", async () => {
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(397, 16)
+    sim.scroll(3)
+    for (const d of [-10, -20, -30]) sim.move(400 + d, 16)
+    expect(sim.responder).toBe(sim.scrollView)
+    expect(scrollerEnabled()).toBe(true)
+    sim.end(100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("中身がスクロールの途中（120pt）で触れて下へ引くと、中身に任せる（一番上まで戻ってバウンスしても掴まない）", async () => {
+    await openAtFull()
+    scrollContentTo(120)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(403, 16)
+    sim.scroll(117)
+    for (const d of [10, 20, 30]) sim.move(400 + d, 16)
+    sim.scroll(-2)
+    sim.move(440, 16)
+    expect(sim.responder).toBe(sim.scrollView)
+    sim.end(100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("一番上から始めても、その指で中身が上へスクロールした後は、一番上へ戻ってバウンスしても本文は掴もうとしない", async () => {
+    const abandoned: SheetGestureAbandonedInfo[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onAbandon: (info) => abandoned.push(info) })
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(397, 16)
+    sim.scroll(3)
+    sim.move(380, 16)
+    sim.scroll(20)
+    // 指を置いた所より下へ戻し、中身は一番上を越えてバウンスする
+    for (const d of [-10, 0, 10, 20, 30]) {
+      sim.move(400 + d, 16)
+      sim.scroll(-d)
+    }
+    expect(sim.responder).toBe(sim.scrollView)
+    sim.end(100)
+    advance(1000)
+    // 本文は掴もうともしない（grant → 断られる、が起きない）
+    expect(abandoned).toHaveLength(0)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("スクロール位置が 1pt 以内（画素の端数）なら一番上とみなして掴む", async () => {
+    await openAtFull()
+    scrollContentTo(0.33)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    for (const d of [10, 20, 30, 40]) sim.move(400 + d, 16)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].gesture).toMatchObject({ owner: "body", scrollTopAtStart: 0.33 })
+  })
+
+  it("横向きの動きは、下の段（0.5）でも中身に任せる", async () => {
+    await openAt(0.5)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(500)
+    sim.move(508, 16, 231)
+    sim.move(512, 16, 261)
+    expect(sim.responder).not.toBe(body())
+    sim.end(100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+  })
+
+  it("下の段（0.5）では、中身から上へ引くとシートが広がる（先にシートを広げる）", async () => {
+    await openAt(0.5)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(600)
+    sim.move(597, 16)
+    // 上へ 3pt でネイティブのスクロールが先に始まっても、本文が掴む
+    sim.scroll(3)
+    expect(sim.responder).toBe(body())
+    for (const d of [-60, -120, -180, -240, -300, -347]) sim.move(600 + d, 16)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+  })
+
+  it("触れた時点で指を取って手放さない部品（iOS の入力欄）の上から引くと、シートは動かず、-debugSheet に「断られた」が出る", async () => {
+    const abandoned: SheetGestureAbandonedInfo[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onAbandon: (info) => abandoned.push(info) })
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.child = stubbornChild()
+    sim.start(400)
+    for (const d of [10, 20, 30, 40]) sim.move(400 + d, 16)
+    sim.end(100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+    expect(scrollerEnabled()).toBe(true)
+    // 本文は 1 回だけ掴もうとして断られる（move のたびに繰り返さない）
+    expect(abandoned).toHaveLength(1)
+    expect(abandoned[0]).toMatchObject({ reason: "rejected", gesture: { grants: 1, rejects: 1, owner: "body", via: "move" } })
+  })
+})
+
+// ── 実機の順番: ネイティブのスクロールが始まると JS の指は切れる ──
+
+/** 中身のネイティブのドラッグが始まる（onScrollBeginDrag。Sheet が中身の ScrollView に渡した props を呼ぶ） */
+function beginNativeDrag(offsetY = 0) {
+  const props = scrollViewProps.current as { onScrollBeginDrag?: (e: unknown) => void } | null
+  act(() => {
+    props?.onScrollBeginDrag?.({ nativeEvent: { contentOffset: { x: 0, y: offsetY } } })
+  })
+}
+
+/** ネイティブのドラッグ中に中身がスクロールする（onScroll。負の値はバウンス） */
+function nativeScroll(offsetY: number, afterMs = 16) {
+  advance(afterMs)
+  const el = contentScroller()
+  Object.defineProperty(el, "scrollTop", { configurable: true, get: () => offsetY })
+  act(() => {
+    el.dispatchEvent(new Event("scroll"))
+  })
+}
+
+/** ネイティブのドラッグが終わる（指を離した。onScrollEndDrag。velocity は pt/ms、中身が上へ進む向きが正） */
+function endNativeDrag(offsetY: number, afterMs: number, velocityY = 0) {
+  advance(afterMs)
+  const props = scrollViewProps.current as { onScrollEndDrag?: (e: unknown) => void } | null
+  act(() => {
+    props?.onScrollEndDrag?.({ nativeEvent: { contentOffset: { x: 0, y: offsetY }, velocity: { x: 0, y: velocityY } } })
+  })
+}
+
+/** jsdom では中身の高さが測れない（0）ので、推定は b / 0.55。指の量 finger になるバウンスの量 */
+const bounceFor = (finger: number) => finger * 0.55
+
+/** 中身のバウンスを打ち消す要素（中身の ScrollView の中で transform を持つ要素）の translateY */
+function contentCounter(): number {
+  const el = Array.from(contentScroller().querySelectorAll<HTMLElement>("[style]")).find((n) => n.style.transform.includes("translateY"))
+  const match = el && /translateY\((-?[\d.e-]+)px\)/.exec(el.style.transform)
+  if (!match) throw new Error("中身の打ち消しの translateY が見つからない")
+  return Number(match[1])
+}
+
+/** 実機の順番で中身から引く: 触れる → 少し動く → ネイティブのドラッグが始まり、JS の指は切れる */
+function touchContentThenNativeDrag(startY = 400, offsetY = 0) {
+  const sim = new ResponderSim()
+  sim.target = "content"
+  sim.scrollView = nativeScrollView()
+  sim.start(startY)
+  sim.move(startY + 3, 16)
+  beginNativeDrag(offsetY)
+  sim.cancel()
+  return sim
+}
+
+describe("native Sheet: 中身から下へ引く（実機の順番。ネイティブのスクロールが始まると JS の指が切れる）", () => {
+  it("一番上から下へ引くと、バウンスの量から推定した指の量でシートが動き、中身のバウンスは打ち消す。止めて離すと近い段へ", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    let previous = 0
+    for (const finger of [10, 20, 30, 40, 50, 60, 67]) {
+      nativeScroll(-bounceFor(finger))
+      // 推定はならしてから渡すので、指より少し遅れて付いていく（指を越えない・戻らない）
+      expect(y()).toBeGreaterThan(previous)
+      expect(y()).toBeLessThanOrEqual(finger + 0.01)
+      previous = y()
+      // 中身は負の contentOffset.y の分だけ上へ戻す（シートの中で下へずれない）
+      expect(contentCounter()).toBeCloseTo(-bounceFor(finger), 1)
+    }
+    endNativeDrag(-bounceFor(67), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(67, 1)
+    expect(releases[0].velocity).toBe(0)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0, owner: "body", via: "bounce" })
+    expect(lastSpring().toValue).toBeCloseTo(0)
+    // 離した後もバウンスが戻りきるまで打ち消し、戻りきったら外す
+    nativeScroll(-5)
+    expect(contentCounter()).toBeCloseTo(-5, 1)
+    nativeScroll(0)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+  })
+
+  it("真ん中より下まで引いて止めて離すと、下の段（0.5）へ。#984 の決まり（掴み 1 回・起点が変わらない）を守る", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (const finger of [60, 120, 180, 240]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(240), 600)
+    expect(releases[0].releasedTY).toBeCloseTo(240, 1)
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0, startAtGrant: 0, startAtRelease: 0 })
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+  })
+
+  it("速く下へ弾くと、速さが残って下の段へ行く", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (let i = 1; i <= 4; i++) nativeScroll(-bounceFor(i * 10), 8)
+    endNativeDrag(-bounceFor(40), 8, -1.5)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].velocity).toBeGreaterThan(500)
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+  })
+
+  it("速く動かしてから止めて（60ms）離すと、弾きにしない（離す時点の位置の取り戻しが速さに入らない）", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    // onScroll は 16ms ごと（scrollEventThrottle）
+    for (const finger of [20, 40, 60, 80]) nativeScroll(-bounceFor(finger), 16)
+    endNativeDrag(-bounceFor(80), 60)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].velocity).toBe(0)
+    expect(releases[0].releasedTY).toBeCloseTo(80, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+  })
+
+  it("下の段（0.5）でも、一番上から下へ引くとシートが動く", async () => {
+    await openAt(0.5)
+    touchContentThenNativeDrag(600)
+    for (const finger of [20, 40, 60]) nativeScroll(-bounceFor(finger))
+    expect(y()).toBeGreaterThan(HALF_TY + 30)
+    endNativeDrag(-bounceFor(60), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(HALF_TY + 60, 1)
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+  })
+
+  it("上へ引く（中身がスクロールする）と、シートは動かず、打ち消しも掛けない", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (const offset of [5, 20, 40]) {
+      nativeScroll(offset)
+      expect(contentCounter()).toBeCloseTo(0, 1)
+    }
+    endNativeDrag(40, 100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("一番上から上へスクロールした後に一番上へ戻ってバウンスしても、そのドラッグではシートは動かない", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (const offset of [10, 30, 10, 0, -5, -15]) nativeScroll(offset)
+    expect(y()).toBeCloseTo(0, 1)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+    endNativeDrag(-15, 100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+  })
+
+  it("中身がスクロールの途中（120pt）から始まったドラッグでは、一番上へ戻ってバウンスしてもシートは動かない", async () => {
+    await openAtFull()
+    scrollContentTo(120)
+    touchContentThenNativeDrag(400, 120)
+    for (const offset of [90, 40, 0, -10, -20]) nativeScroll(offset)
+    expect(y()).toBeCloseTo(0, 1)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+    endNativeDrag(-20, 100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+  })
+
+  it("下へ引いた後、始めの所より上へ戻して中身がスクロールしてから離すと、弾きにせず元の段へ戻る", async () => {
+    await openAt(0.5)
+    touchContentThenNativeDrag(600)
+    for (const offset of [-bounceFor(20), -bounceFor(10), 0, 10, 30]) nativeScroll(offset, 8)
+    endNativeDrag(30, 8, 2)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].velocity).toBe(0)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.5 })
+  })
+
+  it("JS に指が届き続けているとき（入力欄が指を持っていて本文が断られた等）は、ドラッグが始まった所からの指の位置どおりに動く", async () => {
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.child = stubbornChild()
+    sim.start(400)
+    sim.move(403, 16)
+    beginNativeDrag(0)
+    nativeScroll(-2)
+    for (const d of [20, 40, 67]) {
+      sim.move(400 + d, 16)
+      nativeScroll(-bounceFor(d) / 2)
+    }
+    // ネイティブのドラッグが始まった所（403）から 64pt。スクロールの遊び幅の 3pt は数えない（跳ばない）
+    expect(y()).toBeCloseTo(64, 1)
+    endNativeDrag(-bounceFor(67) / 2, 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(64, 1)
+    sim.end(0)
+  })
+
+  it("-debugSheet に、本文に届いたタッチ（start・move・cancel）と中身のドラッグ（始まり・終わり・最小の位置）が出る", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (const finger of [20, 40, 67]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(67), 600, -0.2)
+    const last = traces[traces.length - 1]
+    expect(last).toMatchObject({
+      touchStarts: 1,
+      touchMoves: 1,
+      touchEnds: 0,
+      touchCancels: 1,
+      beginDrags: 1,
+      endDrags: 1,
+      beginOffsetY: 0,
+      endDragVelocityY: -0.2,
+      pull: "bounce",
+    })
+    expect(last.touchMaxDy).toBeCloseTo(3, 1)
+    expect(last.minOffsetY).toBeCloseTo(-bounceFor(67), 1)
+    expect(last.pullMaxBounce).toBeCloseTo(bounceFor(67), 1)
+    expect(last.pullFinger).toBeCloseTo(67, 1)
+  })
+})
+
+describe("native Sheet: バウンスで動かすときの診断と、ScrollView の測り方が違う場合", () => {
+  it("指が先に切れて（touchCancel）から中身のドラッグが始まる順番でも、-debugSheet の記録は消えない", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(403, 16)
+    sim.cancel()
+    beginNativeDrag(0)
+    for (const finger of [20, 40]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(40), 600)
+    expect(traces[traces.length - 1]).toMatchObject({ touchStarts: 1, touchMoves: 1, touchCancels: 1, beginDrags: 1, endDrags: 1, pull: "bounce" })
+    expect(releases[0].releasedTY).toBeCloseTo(40, 1)
+  })
+
+  it("ScrollView がシートと一緒に動く自分の位置から指の量を測っていても、シートは行ったり来たりしない（指の約半分で落ち着く）", async () => {
+    await openAtFull()
+    touchContentThenNativeDrag()
+    // バウンス = 抵抗の式（指 − 今のシートの位置）。シートを動かすとバウンスが減る
+    const positions: number[] = []
+    for (let frame = 0; frame < 12; frame++) {
+      nativeScroll(-bounceFor(Math.max(0, 80 - y())))
+      positions.push(y())
+    }
+    const steps = positions.slice(1).map((v, i) => v - positions[i])
+    // 一度も戻らない（揺れない）
+    for (const step of steps) expect(step).toBeGreaterThanOrEqual(-0.01)
+    expect(positions[positions.length - 1]).toBeGreaterThan(30)
+    expect(positions[positions.length - 1]).toBeLessThanOrEqual(80)
+    endNativeDrag(-bounceFor(Math.max(0, 80 - y())), 600)
+    expect(releases).toHaveLength(1)
+  })
+})
+
+describe("estimateFingerFromBounce（UIScrollView の抵抗の式の逆）", () => {
+  it("小さいうちはバウンスの約 1.8 倍、高さが分かれば式の逆で、端数で高さを越えても無限大にならない", () => {
+    expect(estimateFingerFromBounce(0, 600)).toBe(0)
+    expect(estimateFingerFromBounce(-3, 600)).toBe(0)
+    expect(estimateFingerFromBounce(11, 0)).toBeCloseTo(20, 5)
+    // 式 b = (1 - 1 / (x * c / d + 1)) * d に x = 100, d = 600 を入れた b から、100 に戻る
+    const d = 600
+    const b = (1 - 1 / ((100 * 0.55) / d + 1)) * d
+    expect(estimateFingerFromBounce(b, d)).toBeCloseTo(100, 5)
+    expect(Number.isFinite(estimateFingerFromBounce(700, d))).toBe(true)
   })
 })
