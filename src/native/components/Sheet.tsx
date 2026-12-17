@@ -539,6 +539,12 @@ function SnapBottomSheet({
   // 掴んで止めたばねの世代（止めた理由が掴み直しなら、入場は「完了」として扱い保険で跳ばさない）
   const grabbedTokenRef = useRef(-1)
   const dragRef = useRef<SheetDrag | null>(null)
+  // 今の指を持っている Sheet の PanResponder（本文かハンドル）。掴みの有無（dragRef）とは別に持つ:
+  // 掴んだ位置が届かず保険で掴みを捨てた後も、指はハンドルが持ったまま
+  const heldByRef = useRef<"body" | "handle" | null>(null)
+  // この指で、本文の掴みが今の持ち主（スクロールした ScrollView 等）に断られたか。断られたら、この指の間は
+  // 本文で掴もうとしない（move のたびに grant → 断られる、を繰り返して動きを止め直さない）
+  const bodyRejectedRef = useRef(false)
   // 掴んだ位置が届くのを待っている掴み（native driver）と、その保険
   const pendingGrabRef = useRef<SheetDrag | null>(null)
   const grabFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -720,6 +726,8 @@ function SnapBottomSheet({
     translateY.stopAnimation()
     phaseRef.current = "idle"
     dragRef.current = null
+    heldByRef.current = null
+    bodyRejectedRef.current = false
     setTranslateY(configRef.current.panelH)
     // 視差効果を減らす設定なら、入場フェードの始まり（透明）にしておく
     fade.stopAnimation()
@@ -842,12 +850,20 @@ function SnapBottomSheet({
   const [pan] = useState(() => {
     const handlers: PanResponderCallbacks = {
       onStartShouldSetPanResponder: () => false,
-      // 掴んでいる間（ハンドルが responder）は本文で掴み直さない。ハンドルは本文の中にあるので、ハンドルを
+      // 新しい指: 前の指で断られた記録を消す。本文（ハンドルの祖先）の capture は、どこを触っても通る
+      onStartShouldSetPanResponderCapture: (e) => {
+        if ((e.nativeEvent?.touches?.length ?? 1) <= 1) bodyRejectedRef.current = false
+        return false
+      },
+      // 指を持っている間（ハンドルが responder）は本文で掴み直さない。ハンドルは本文の中にあるので、ハンドルを
       // 動かすたびに本文へもこれが聞かれる。true を返すと、RN はハンドルに手放すかを聞く「前に」本文の
       // grant を実行する（ResponderEventPlugin）。共有の grant が drag を作り直し、起点が今の位置に進むため、
       // シートが「各点での掴んだ所からの指の移動量」の合計だけ動いていた（指の数倍。速度の記録も消えた）
       onMoveShouldSetPanResponder: (_, g) =>
-        dragRef.current === null && !keyboardReducedViewportRef.current && shouldCaptureDrag(g.dy, {
+        heldByRef.current === null &&
+        !bodyRejectedRef.current &&
+        !keyboardReducedViewportRef.current &&
+        shouldCaptureDrag(g.dy, {
           active: activeRef.current,
           maxSnap: configRef.current.maxSnap,
           scrollTop: scrollTopRef.current,
@@ -960,6 +976,7 @@ function SnapBottomSheet({
       onPanResponderReject: () => {
         const drag = dragRef.current
         dragRef.current = null
+        bodyRejectedRef.current = true
         tracer.reject()
         tracker.reset()
         receivedTracker.reset()
@@ -983,10 +1000,35 @@ function SnapBottomSheet({
         moveTo(drag.startActive)
       },
     }
-    return {
-      body: PanResponder.create(handlers),
-      handle: PanResponder.create({
+    // 本文とハンドルで同じ処理を使い、どちらが指を持っているかだけ別に記録する
+    const owned = (owner: "body" | "handle"): PanResponderCallbacks => {
+      const release = () => {
+        if (heldByRef.current === owner) heldByRef.current = null
+      }
+      return {
         ...handlers,
+        onPanResponderGrant: (e, g) => {
+          heldByRef.current = owner
+          handlers.onPanResponderGrant?.(e, g)
+        },
+        onPanResponderRelease: (e, g) => {
+          release()
+          handlers.onPanResponderRelease?.(e, g)
+        },
+        onPanResponderTerminate: (e, g) => {
+          release()
+          handlers.onPanResponderTerminate?.(e, g)
+        },
+        onPanResponderReject: (e, g) => {
+          release()
+          handlers.onPanResponderReject?.(e, g)
+        },
+      }
+    }
+    return {
+      body: PanResponder.create(owned("body")),
+      handle: PanResponder.create({
+        ...owned("handle"),
         // The handle owns its touch from the start, independently of the
         // ScrollView responder and its scroll offset. Body scrolling keeps
         // the existing move threshold and full-snap rules.

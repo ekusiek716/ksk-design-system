@@ -265,6 +265,24 @@ function dragHandle(offsets: number[], holdMs = 600) {
   return sim
 }
 
+/** パネル（transform を持つ要素）の translateY */
+function y(): number {
+  const el = Array.from(document.querySelectorAll<HTMLElement>("[style]")).find((n) => n.style.transform.includes("translateY"))
+  const match = el && /translateY\((-?[\d.e-]+)px\)/.exec(el.style.transform)
+  if (!match) throw new Error("パネルの translateY が見つからない")
+  return Number(match[1])
+}
+
+/** 本文の中身で responder を取り、スクロールしたので手放さない部品（ScrollView の役） */
+function scrollingContent(): Handlers {
+  return {
+    onResponderGrant: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderMove: () => {},
+    onResponderRelease: () => {},
+  } as Handlers
+}
+
 const sixPointSeven = Array.from({ length: 10 }, (_, i) => Math.round((i + 1) * 6.7 * 10) / 10)
 
 describe("native Sheet: ハンドルを掴んだまま本文の responder に grant されても、指の移動どおりに動く", () => {
@@ -323,12 +341,7 @@ describe("native Sheet: 本文から引く（ハンドル以外）", () => {
 
   it("本文の中身（ScrollView の役）が responder を持っていて断ったら、シートは動かず、その後のハンドルの掴みも普通に動く", async () => {
     await openAtFull()
-    const inner: Handlers = {
-      onResponderGrant: () => true,
-      onResponderTerminationRequest: () => false,
-      onResponderMove: () => {},
-      onResponderRelease: () => {},
-    } as Handlers
+    const inner = scrollingContent()
     const sim = new ResponderSim()
     sim.target = "content"
     sim.inner = inner
@@ -341,15 +354,68 @@ describe("native Sheet: 本文から引く（ハンドル以外）", () => {
     advance(1000)
     expect(releases).toHaveLength(0)
     // シートは 0.9 の段のまま（translateY 0）
-    const ty = /translateY\((-?[\d.e-]+)px\)/.exec(
-      (Array.from(document.querySelectorAll<HTMLElement>("[style]")).find((el) => el.style.transform.includes("translateY")) as HTMLElement).style.transform,
-    )
-    expect(Number(ty?.[1])).toBeCloseTo(0, 1)
+    expect(y()).toBeCloseTo(0, 1)
 
     // 断られた掴みが残っていても、次のハンドルの掴みは普通に動く
     dragHandle([16.8, 33.5, 50.3, 67.0])
     expect(releases).toHaveLength(1)
     expect(releases[0].releasedTY).toBeCloseTo(67, 1)
     expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0 })
+  })
+
+  it("入場の途中に、中身（ScrollView の役）が持っている指で引いても、入場は止まらずに最後まで行く（止め直しは 1 回だけ）", async () => {
+    const sheet = (open: boolean) => (
+      <ThemeProvider>
+        <Sheet open={open} onClose={() => {}} title={TITLE} snapPoints={[0.5, 0.9]} initialSnap={0.9}>
+          {null}
+        </Sheet>
+      </ThemeProvider>
+    )
+    await act(async () => {
+      view.render(sheet(false))
+    })
+    await act(async () => {
+      view.render(sheet(true))
+    })
+    advance(60)
+    expect(y()).toBeGreaterThan(5)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.inner = scrollingContent()
+    sim.start(400)
+    sim.move(403, 8)
+    sim.innerTakesOver()
+    const before = springs.length
+    for (const d of [10, 20, 30, 40, 50]) sim.move(400 + d, 8)
+    // 本文の掴みは最初の 1 回だけ断られ、入場をその場から続ける（move のたびに止め直さない）
+    expect(springs.length - before).toBe(1)
+    sim.end(8)
+    advance(1500)
+    expect(y()).toBeCloseTo(0, 0)
+    expect(releases).toHaveLength(0)
+  })
+
+  it("動いている途中をハンドルで掴み、位置が届かず保険で戻した後も、指を離すまで本文は掴み直さない", async () => {
+    await openAtFull()
+    // 下の段へ移る途中にする
+    dragHandle([60, 120, 180, 240, 300])
+    advance(60)
+    // native driver の値が届かない（stopAnimation のコールバックが呼ばれない）環境にする
+    const stop = Animated.Value.prototype.stopAnimation
+    vi.spyOn(Animated.Value.prototype, "stopAnimation").mockImplementation(function (this: Animated.Value) {
+      return stop.call(this)
+    })
+    const sim = new ResponderSim()
+    sim.start(GRAB_Y + 200)
+    sim.move(GRAB_Y + 203, 8)
+    // 保険（300ms）で掴んだ時点の段へ戻し始める
+    advance(400)
+    const afterFallback = springs.length
+    for (const d of [10, 20, 30, 40]) sim.move(GRAB_Y + 200 + d, 8)
+    // 指はハンドルが持ったまま: 本文が grant → 断られる → 戻し直す、を繰り返さない
+    expect(springs.length).toBe(afterFallback)
+    sim.end(8)
+    advance(1500)
+    expect(y()).toBeCloseTo(HALF_TY, 0)
   })
 })
