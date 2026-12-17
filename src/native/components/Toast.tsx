@@ -340,7 +340,12 @@ const TOAST_ENTER_OFFSET = -20
 /** Animated.spring の止まる判定（px・px/秒）。土台の createSpringAnimator の既定と同じ */
 const SPRING_REST = { restDisplacementThreshold: 0.5, restSpeedThreshold: 5 }
 const standardSpring = tokenScales.motion.spring.standard
-const easingStandard = Easing.bezier(...(tokenScales.motion.easing.standard as [number, number, number, number]))
+/** 標準のイージング。読み込み時には作らず、最初に使うときに 1 回だけ作る（Easing を持たない react-native のモックでも読み込めるように） */
+let cachedEasingStandard: ((t: number) => number) | null = null
+function easingStandard(): (t: number) => number {
+  cachedEasingStandard ??= Easing.bezier(...(tokenScales.motion.easing.standard as [number, number, number, number]))
+  return cachedEasingStandard
+}
 
 /**
  * 1 件の通知。
@@ -404,7 +409,7 @@ function ToastView({
       Animated.timing(opacity, {
         toValue: 0,
         duration: tokenScales.motion.duration.crossfade,
-        easing: easingStandard,
+        easing: easingStandard(),
         useNativeDriver: true,
       }).start(() => finishExitRef.current())
       return
@@ -447,7 +452,7 @@ function ToastView({
     Animated.timing(opacity, {
       toValue: 1,
       duration: tokenScales.motion.duration.base,
-      easing: easingStandard,
+      easing: easingStandard(),
       useNativeDriver: true,
     }).start()
     positionRef.current = 0
