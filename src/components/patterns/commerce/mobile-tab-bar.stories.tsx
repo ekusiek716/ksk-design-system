@@ -184,7 +184,7 @@ export const WithBottomOffsetExtra: Story = {
  * ```
  */
 export const FixedItemHeight: Story = {
-  tags: ["interaction-demo"],
+  tags: ["interaction"],
   render: function Render() {
     const [active, setActive] = React.useState<TabKey>("home")
     return (

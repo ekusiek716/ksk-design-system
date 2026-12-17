@@ -7,6 +7,7 @@ import type { Meta, StoryObj } from "@storybook/react"
 import { expect, userEvent, within } from "storybook/test"
 import { ErrorBoundary } from "./error-boundary"
 import { Button } from "./button"
+import { ErrorState } from "../patterns/error-state"
 
 /** story の中で意図して投げる例外の目印。console.error の抑制もこの文言で絞る。 */
 const THROWN_MESSAGE = "ErrorBoundary story: intentional error"
@@ -28,9 +29,15 @@ function Bomb({ shouldThrow = true }: { shouldThrow?: boolean }) {
 function isIntentionalLog(args: unknown[]): boolean {
   return args.some((arg) => {
     if (arg instanceof Error) return arg.message === THROWN_MESSAGE
-    return typeof arg === "string" && (arg.includes(THROWN_MESSAGE) || arg.startsWith("[ksk-ds ErrorBoundary]"))
+    return typeof arg === "string" && arg.includes(THROWN_MESSAGE)
   })
 }
+
+/**
+ * 差し替える前の console.error。story ごとに「その時点の値」を保存すると、Docs で複数の story が
+ * 同時に描画されたとき、後始末の順番によっては差し替えた関数が残る。モジュールで 1 度だけ控える。
+ */
+const nativeConsoleError = console.error
 
 const meta: Meta<typeof ErrorBoundary> = {
   title: "Components/ErrorBoundary",
@@ -40,13 +47,12 @@ const meta: Meta<typeof ErrorBoundary> = {
   // 子が投げると React と ErrorBoundary（dev）が console.error に出力する。意図した例外のログだけ
   // 抑え、それ以外の console.error は元のまま通す（Storybook の画面と axe の検査を静かに保つ）。
   beforeEach: () => {
-    const original = console.error
     console.error = (...args: unknown[]) => {
       if (isIntentionalLog(args)) return
-      original(...args)
+      nativeConsoleError(...args)
     }
     return () => {
-      console.error = original
+      console.error = nativeConsoleError
     }
   },
 }
@@ -129,23 +135,24 @@ export const CustomFallback: Story = {
       <div className="max-w-xl">
         <ErrorBoundary
           fallback={(error, reset) => (
-            <div
+            <ErrorState
               role="alert"
-              className="flex flex-col items-start gap-3 rounded-lg border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Secondary)] p-4"
-            >
-              <p className="typo-label-md text-[var(--Text-High-Emphasis)]">カードを読み込めませんでした</p>
-              <p className="typo-body-sm text-[var(--Text-Medium-Emphasis)]">{error?.message}</p>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setShouldThrow(false)
-                  reset()
-                }}
-              >
-                再読み込み
-              </Button>
-            </div>
+              className="py-8"
+              title="カードを読み込めませんでした"
+              description={error?.message}
+              action={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setShouldThrow(false)
+                    reset()
+                  }}
+                >
+                  再読み込み
+                </Button>
+              }
+            />
           )}
         >
           <Bomb shouldThrow={shouldThrow} />
