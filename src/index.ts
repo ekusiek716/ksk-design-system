@@ -551,5 +551,9 @@ export type {
   VelocityTrackerOptions,
 } from "./lib/motion"
 
+// 触覚の差し込み口（native/ui と同じ形）。docs/haptics.md
+export { configureHaptics, HapticsProvider, triggerHaptic, useHaptic } from "./lib/haptics"
+export type { HapticHandler, HapticKind, HapticsProviderProps } from "./lib/haptics"
+
 export { SemanticIcon, SEMANTIC_ICONS } from "./components/ui/semantic-icon"
 export type { SemanticIconProps, SemanticIconName } from "./components/ui/semantic-icon"

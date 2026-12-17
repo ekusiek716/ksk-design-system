@@ -948,6 +948,7 @@
 @source inline("min-w-[240px]");
 @source inline("min-w-[4rem]");
 @source inline("min-w-[60%]");
+@source inline("min-w-[72px]");
 @source inline("min-w-[78px]");
 @source inline("min-w-[8rem]");
 @source inline("min-w-[var(--radix-select-trigger-width)]");
@@ -959,6 +960,7 @@
 @source inline("ml-2");
 @source inline("ml-6");
 @source inline("ml-auto");
+@source inline("motion-reduce:animate-[fade-in_var(--Motion-Duration-Crossfade)_var(--Motion-Easing-Standard)]");
 @source inline("motion-reduce:animate-none");
 @source inline("motion-reduce:transition-none");
 @source inline("mr-1");
@@ -1367,6 +1369,7 @@
 @source inline("top-[var(--Nav-Item-Label-Offset-Y,0px)]");
 @source inline("touch-manipulation");
 @source inline("touch-none");
+@source inline("touch-pan-x");
 @source inline("touch-pan-y");
 @source inline("tracking-wider");
 @source inline("transform");
@@ -1441,7 +1444,6 @@
 @source inline("w-[40px]");
 @source inline("w-[480px]");
 @source inline("w-[48px]");
-@source inline("w-[72px]");
 @source inline("w-[88px]");
 @source inline("w-[Npx]");
 @source inline("w-[var(--radix-popover-trigger-width)]");

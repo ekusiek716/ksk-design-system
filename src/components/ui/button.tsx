@@ -8,20 +8,19 @@ import { cn } from "@/lib/utils"
 import { buttonVariants } from "../../lib/server-variants/button-variants"
 import { UNSTYLED_FOCUS_RING } from "../../lib/server-variants/unstyled"
 
-/** navigator.vibrate のパターン (ms) */
-const HAPTIC_PATTERNS: Record<string, number | number[]> = {
-  light:   10,
-  medium:  25,
-  heavy:   50,
-  warning: [30, 50, 30],
-}
+import { useHaptic, type HapticKind } from "../../lib/haptics"
 
-type HapticType = keyof typeof HAPTIC_PATTERNS
+/** Button の `haptic` に渡せる触覚の種類（HapticKind と同じ） */
+type HapticType = HapticKind
 
 interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   /** 子要素へ Button の見た目と操作属性を委譲する。リンクを Button として見せる場合に使用。 */
   asChild?: boolean
-  /** モバイルでの触覚フィードバック。navigator.vibrate() を使用。未対応環境では無視される。 */
+  /**
+   * 押したときの触覚の種類。`<HapticsProvider onHaptic>` / `configureHaptics` で渡した関数を呼ぶ
+   * （iPhone で鳴らすには expo-haptics・Capacitor Haptics 等をここから渡す。docs/haptics.md）。
+   * 渡されていなければ従来どおり navigator.vibrate()（未対応環境・iPhone の Safari では何も起きない）。
+   */
   haptic?: HapticType
   /**
    * 視覚クラスを一切出さず、挙動と a11y だけを提供する（issue #420）。
@@ -135,6 +134,7 @@ function Button({
   const Comp = asChild ? Slot : "button"
   const isDisabled = disabled || loading || ariaDisabled === true || ariaDisabled === "true"
 
+  const triggerHapticFeedback = useHaptic()
   const handleClick = React.useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
       if (isDisabled) {
@@ -142,12 +142,10 @@ function Button({
         e.stopPropagation()
         return
       }
-      if (haptic && typeof navigator !== "undefined" && "vibrate" in navigator) {
-        navigator.vibrate(HAPTIC_PATTERNS[haptic])
-      }
+      if (haptic) triggerHapticFeedback(haptic)
       onClick?.(e as React.MouseEvent<HTMLButtonElement>)
     },
-    [haptic, isDisabled, onClick]
+    [haptic, isDisabled, onClick, triggerHapticFeedback]
   )
 
   const handleDisabledCapture = React.useCallback(
