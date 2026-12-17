@@ -20,6 +20,8 @@ let root: Root | undefined
 let host: HTMLDivElement | undefined
 
 afterEach(async () => {
+  // 払った直後の click の握りつぶし（次の tick で解ける）が残っている間に閉じるボタンを押さない
+  await sleep(20)
   act(() => {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-slot="toast"][data-state="open"] [data-slot="button"]')) b.click()
   })
@@ -49,7 +51,8 @@ async function mountWithToast(onHaptic?: (kind: HapticKind) => void) {
   })
   // 入場の動き（fade-in-up）が終わるのを待つ
   await sleep(400)
-  const card = document.querySelector<HTMLElement>('[data-slot="toast"]')!
+  // このテストで出した通知（前のテストの残りを掴まないよう、最後に出た開いているカード）
+  const card = [...document.querySelectorAll<HTMLElement>('[data-slot="toast"][data-state="open"]')].at(-1)!
   const polite = document.querySelector<HTMLElement>('[data-slot="toast-live-polite"]')!
   return { card, polite, id }
 }
@@ -213,7 +216,7 @@ it("動きを減らす設定のときは、位置を動かさずフェードで�
 it("toast() だけ（Toaster なし）でも、最後の 1 件の退場が終わるまで表示を残す", async () => {
   const id = toast("一時的な通知", { duration: 0 })
   await sleep(400)
-  const card = document.querySelector<HTMLElement>("[data-slot='toast']")!
+  const card = [...document.querySelectorAll<HTMLElement>("[data-slot='toast'][data-state='open']")].at(-1)!
   // auto-root（Toaster の無い表示）に出ている
   expect(document.querySelector("[data-ksk-toast-auto-root]")).not.toBeNull()
   expect(card).not.toBeNull()
