@@ -116,9 +116,10 @@ export function provenanceCommit(data, release) {
   const subject = Array.isArray(statement?.subject) ? statement.subject : [];
   if (statement?.predicateType !== SLSA_PROVENANCE
     || !subject.some((item) => item?.name === `pkg:npm/ksk-design-system@${release.version}`
-      && (algorithm !== 'sha512' || item.digest?.sha512 === Buffer.from(base64, 'base64').toString('hex')))) fail('npm provenanceの対象が公開版と一致しません');
+      && item.digest?.[algorithm] === Buffer.from(base64, 'base64').toString('hex'))) fail('npm provenanceの対象が公開版と一致しません');
   const build = statement.predicate?.buildDefinition;
-  if (build?.externalParameters?.workflow?.repository !== `https://github.com/${DS_REPO}`) fail('npm provenanceの公開元repoが不正です');
+  const workflow = build?.externalParameters?.workflow;
+  if (workflow?.repository !== `https://github.com/${DS_REPO}` || workflow.path !== '.github/workflows/publish.yml') fail('npm provenanceの公開元repo・workflowが不正です');
   const sources = (Array.isArray(build.resolvedDependencies) ? build.resolvedDependencies : [])
     .filter((item) => typeof item?.uri === 'string' && item.uri.startsWith(`git+https://github.com/${DS_REPO}@`));
   if (sources.length !== 1 || typeof sources[0].digest?.gitCommit !== 'string' || !SHA.test(sources[0].digest.gitCommit)) fail('npm provenanceのcommitが不正です');
@@ -126,7 +127,7 @@ export function provenanceCommit(data, release) {
 }
 
 const publishedLine = (release) => (release.gitHead ? `- 公開gitHead: ${release.gitHead}`
-  : `- 公開commit: ${release.commit}（npm metadataにgitHeadが無いため、タグv${release.version}${release.commitSource === 'tag+provenance' ? 'とnpm provenanceで照合' : 'で特定'}）`);
+  : `- 公開commit: ${release.commit}（npm metadataにgitHeadが無いため、タグv${release.version}とnpm provenanceで照合）`);
 export const noticeMarker = (dsIssue, consumerIssue) => `<!-- ksk-ds-release-notice:${dsIssue}:${consumerIssue} -->`;
 export function noticeBody(entry, number, release, commit, bumpPr) {
   return `${noticeMarker(entry.dsIssue, number)}\nDS側の修正がv${release.version}で公開済み。アプリ取り込み・動作確認待ちです。\n\n`
@@ -193,7 +194,8 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
     const release = validateRelease((await request('', { registry: true })).data);
     if (release.version !== version) fail('npm公開versionが指定versionと一致しません');
     // Without gitHead, the published commit is the tag publish.yml created at the publishing
-    // commit (gh release create --target $GITHUB_SHA). If npm also has provenance, it must agree.
+    // commit (gh release create --target $GITHUB_SHA). A tag can be moved by anyone with push
+    // access, so npm's provenance (Trusted Publishing always emits it) must also agree.
     if (release.gitHead) Object.assign(release, { commit: release.gitHead, commitSource: 'gitHead' });
     else {
       const tag = `v${version}`;
@@ -203,12 +205,10 @@ export async function run({ repo, version, bumpPr, apply = false, env = process.
       let object = ref.data.object;
       if (object?.type === 'tag' && typeof object.sha === 'string' && SHA.test(object.sha)) object = (await request(`/repos/${DS_REPO}/git/tags/${object.sha}`)).data?.object;
       if (object?.type !== 'commit' || typeof object.sha !== 'string' || !SHA.test(object.sha)) fail('公開タグのcommitが不正です');
-      Object.assign(release, { commit: object.sha.toLowerCase(), commitSource: 'tag' });
-      if (release.attestationsUrl !== null) {
-        if (release.attestationsUrl !== `https://registry.npmjs.org/-/npm/v1/attestations/ksk-design-system@${version}`) fail('npm provenanceのURLが不正です');
-        if (provenanceCommit((await request('', { registry: release.attestationsUrl })).data, release) !== release.commit) fail('公開タグとnpm provenanceのcommitが一致しません');
-        release.commitSource = 'tag+provenance';
-      }
+      if (release.attestationsUrl !== `https://registry.npmjs.org/-/npm/v1/attestations/ksk-design-system@${version}`) fail('gitHeadの無い公開版にはnpm provenanceが必要です');
+      const commit = object.sha.toLowerCase();
+      if (provenanceCommit((await request('', { registry: release.attestationsUrl })).data, release) !== commit) fail('公開タグとnpm provenanceのcommitが一致しません');
+      Object.assign(release, { commit, commitSource: 'tag+provenance' });
     }
     const manifest = await request(`/repos/${DS_REPO}/contents/contracts/consumer-requests.json?ref=${release.commit}`, { allow404: true });
     if (manifest.status === 404) {

@@ -400,45 +400,65 @@ function provenance({ commit = tagCommit, version = '1.99.0', name = `pkg:npm/ks
     { predicateType: 'https://slsa.dev/provenance/v1', bundle: envelope(statement) }, ...extra] };
 }
 
+const published = (extra = {}) => ({ release: noHead({ attestations: { url: attestationsUrl() } }), tagRef: lightweightTag(),
+  attestations: provenance(), publishedCommit: tagCommit, ...extra });
+
 test('validateReleaseはgitHead欠落を許し、あるときは40桁SHAだけ許す', () => {
   assert.equal(validateRelease(noHead()).gitHead, null);
   for (const gitHead of [null, '', 'main', 'abc123', 1]) {
     assert.throws(() => validateRelease({ ...noHead(), gitHead }));
   }
 });
-test('gitHead無し＋タグあり（provenance無し）はタグのcommitで照合して通知する', async () => {
-  const f = fixture({ release: noHead(), tagRef: lightweightTag(), publishedCommit: tagCommit });
+test('gitHead無し＋タグとprovenanceが一致すればタグのcommitで照合して通知し、attestation取得にtokenを送らない', async () => {
+  const f = fixture(published());
   const result = await f.exec();
   assert.equal(result.exitCode, 0, JSON.stringify(result));
   assert.equal(result.results[0].status, 'notified');
   const text = posts(f)[0].body.body;
   assert.ok(text.includes(`公開commit: ${tagCommit}`));
-  assert.ok(text.includes('タグv1.99.0'));
+  assert.ok(text.includes('タグv1.99.0とnpm provenanceで照合'));
   assert.ok(f.calls.some((call) => call.path === `/repos/${DS_REPO}/compare/${merge}...${tagCommit}`));
-});
-test('gitHead無し＋タグとprovenanceが一致すれば通知し、attestation取得にtokenを送らない', async () => {
-  const f = fixture({ release: noHead({ attestations: { url: attestationsUrl() } }), tagRef: lightweightTag(),
-    attestations: provenance(), publishedCommit: tagCommit });
-  const result = await f.exec();
-  assert.equal(result.exitCode, 0, JSON.stringify(result));
-  assert.ok(posts(f)[0].body.body.includes('npm provenance'));
   const att = f.calls.find((call) => call.path.startsWith('/-/npm/v1/attestations/'));
   assert.ok(att);
   assert.equal(att.headers.Authorization, undefined);
 });
-test('注釈付きタグはタグobjectを辿ってcommitを得る', async () => {
-  const tagObject = 'd'.repeat(40);
-  const f = fixture({ release: noHead(), tagRef: { ref: 'refs/tags/v1.99.0', object: { type: 'tag', sha: tagObject } },
-    annotatedTag: { sha: tagObject, object: { type: 'commit', sha: tagCommit } }, publishedCommit: tagCommit });
-  assert.equal((await f.exec()).exitCode, 0);
+test('integrityがsha512以外でも同じalgorithmのdigestで照合する', async () => {
+  const integrity = 'sha384-YWJjZA==';
+  const hex = Buffer.from('YWJjZA==', 'base64').toString('hex');
+  const att = provenance();
+  const statement = JSON.parse(Buffer.from(att.attestations[1].bundle.dsseEnvelope.payload, 'base64').toString());
+  statement.subject[0].digest = { sha384: hex };
+  att.attestations[1].bundle.dsseEnvelope.payload = Buffer.from(JSON.stringify(statement)).toString('base64');
+  const release = { version: '1.99.0', dist: { integrity, attestations: { url: attestationsUrl() } } };
+  const lock = { packages: { 'node_modules/ksk-design-system': { version: '1.99.0', integrity } } };
+  assert.equal((await fixture(published({ release, lock, attestations: att })).exec()).exitCode, 0);
+  // sha512 しか載っていない provenance は、sha384 の integrity と照合できないので失敗する
+  const f = fixture(published({ release, lock }));
+  assert.equal((await f.exec()).exitCode, 1);
+  assert.equal(writes(f).length, 0);
 });
-test('gitHead無し＋タグ無しは失敗し書き込まない', async () => {
-  for (const options of [{}, { attestations: provenance(), release: noHead({ attestations: { url: attestationsUrl() } }) }]) {
-    const f = fixture({ release: noHead(), ...options, publishedCommit: tagCommit });
+test('注釈付きタグはタグobjectを1段辿ってcommitを得る。入れ子は失敗', async () => {
+  const tagObject = 'd'.repeat(40);
+  const tagRef = { ref: 'refs/tags/v1.99.0', object: { type: 'tag', sha: tagObject } };
+  assert.equal((await fixture(published({ tagRef, annotatedTag: { sha: tagObject, object: { type: 'commit', sha: tagCommit } } })).exec()).exitCode, 0);
+  const nested = fixture(published({ tagRef, annotatedTag: { sha: tagObject, object: { type: 'tag', sha: 'e'.repeat(40) } } }));
+  assert.equal((await nested.exec()).exitCode, 1);
+  assert.equal(writes(nested).length, 0);
+});
+test('gitHead無しでタグかprovenanceが無ければ失敗し書き込まない', async () => {
+  for (const options of [{ tagRef: undefined }, { release: noHead() }, { release: noHead({ attestations: {} }) }, { attestations: undefined }]) {
+    const f = fixture(published(options));
     const result = await f.exec();
     assert.equal(result.exitCode, 1);
     assert.equal(writes(f).length, 0);
     assert.ok(!f.calls.some((call) => call.path.includes('/contents/contracts/')));
+  }
+});
+test('attestation取得がHTTPエラーなら失敗する', async () => {
+  for (const status of [404, 500]) {
+    const f = fixture(published({ intercept: ({ url, json }) => url.includes('/attestations/') ? json({}, status) : undefined }));
+    assert.equal((await f.exec()).exitCode, 1);
+    assert.equal(writes(f).length, 0);
   }
 });
 test('タグとprovenanceが食い違う・provenanceが不正なら失敗する', async () => {
@@ -453,16 +473,24 @@ test('タグとprovenanceが食い違う・provenanceが不正なら失敗する
     null,
   ];
   for (const attestations of bad) {
-    const f = fixture({ release: noHead({ attestations: { url: attestationsUrl() } }), tagRef: lightweightTag(),
-      attestations, publishedCommit: tagCommit });
+    const f = fixture(published({ attestations }));
     const result = await f.exec();
     assert.equal(result.exitCode, 1, JSON.stringify(attestations)?.slice(0, 80));
     assert.equal(writes(f).length, 0);
   }
 });
+test('provenanceのworkflowがpublish.yml以外なら失敗する', async () => {
+  const att = provenance();
+  const statement = JSON.parse(Buffer.from(att.attestations[1].bundle.dsseEnvelope.payload, 'base64').toString());
+  statement.predicate.buildDefinition.externalParameters.workflow.path = '.github/workflows/other.yml';
+  att.attestations[1].bundle.dsseEnvelope.payload = Buffer.from(JSON.stringify(statement)).toString('base64');
+  const f = fixture(published({ attestations: att }));
+  assert.equal((await f.exec()).exitCode, 1);
+  assert.equal(writes(f).length, 0);
+});
 test('attestation URLが公式registryの該当版でなければ取得せず失敗する', async () => {
   for (const url of ['https://evil.example/-/npm/v1/attestations/ksk-design-system@1.99.0', attestationsUrl('1.98.0'), 1]) {
-    const f = fixture({ release: noHead({ attestations: { url } }), tagRef: lightweightTag(), publishedCommit: tagCommit });
+    const f = fixture(published({ release: noHead({ attestations: { url } }) }));
     assert.equal((await f.exec()).exitCode, 1);
     assert.ok(!f.calls.some((call) => call.url.includes('attestations')));
     assert.equal(writes(f).length, 0);
@@ -471,7 +499,7 @@ test('attestation URLが公式registryの該当版でなければ取得せず失
 test('タグrefのobjectが不正（commit以外・SHA不正・ref名違い）なら失敗する', async () => {
   for (const tagRef of [{ ref: 'refs/tags/v1.99.0', object: { type: 'tree', sha: tagCommit } },
     { ref: 'refs/tags/v1.99.0', object: { type: 'commit', sha: 'main' } }, lightweightTag(tagCommit, '1.99.1'), [lightweightTag()]]) {
-    const f = fixture({ release: noHead(), tagRef, publishedCommit: tagCommit });
+    const f = fixture(published({ tagRef }));
     assert.equal((await f.exec()).exitCode, 1);
     assert.equal(writes(f).length, 0);
   }
@@ -483,7 +511,7 @@ test('gitHeadがあるときはタグもprovenanceも見ない（従来どおり
   assert.ok(posts(f)[0].body.body.includes(`公開gitHead: ${head}`));
 });
 test('gitHead無しでも旧公開版contract 404はタグのcommitでlegacy判定する', async () => {
-  const f = fixture({ release: noHead(), tagRef: lightweightTag(), legacy: true, publishedCommit: tagCommit });
+  const f = fixture(published({ legacy: true }));
   assert.equal((await f.exec()).results[0].status, 'legacy-release');
   assert.ok(f.calls.some((call) => call.path === `/repos/${DS_REPO}/commits/${tagCommit}`));
 });
