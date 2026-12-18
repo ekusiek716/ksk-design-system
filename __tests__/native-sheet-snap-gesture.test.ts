@@ -19,6 +19,7 @@ import {
   type SnapGestureConfig,
   chooseReleaseVelocity,
   isEventClockTrusted,
+  shouldLockContentScroll,
 } from "../src/native/sheet-snap-gesture"
 import { decelerationRates, projectPosition } from "../src/lib/motion"
 
@@ -293,5 +294,22 @@ describe("isEventClockTrusted / chooseReleaseVelocity（タッチの時計の食
     expect(isEventClockTrusted(140, 1400)).toBe(false)
     expect(isEventClockTrusted(14000, 1400)).toBe(false)
     expect(isEventClockTrusted(Number.NaN, 1400)).toBe(false)
+  })
+})
+
+describe("shouldLockContentScroll（低い段で中身のスクロールを止めるか。iOS の prefersScrollingExpandsWhenScrolledToEdge）", () => {
+  const base = { allowed: true, active: 0.5, maxSnap: 0.9, scrollTop: 0, scrolling: false, keyboardReducedViewport: false }
+  it("低い段で中身が一番上に止まっているときだけ止める（1pt 以内の端数は一番上）", () => {
+    expect(shouldLockContentScroll(base)).toBe(true)
+    expect(shouldLockContentScroll({ ...base, scrollTop: 0.33 })).toBe(true)
+    expect(shouldLockContentScroll({ ...base, scrollTop: -0.33 })).toBe(true)
+  })
+  it("一番上の段・中身がスクロールの途中（バウンスの負の値も）・ドラッグや慣性の途中・キーボード・止めてよくない環境では止めない", () => {
+    expect(shouldLockContentScroll({ ...base, active: 0.9 })).toBe(false)
+    expect(shouldLockContentScroll({ ...base, scrollTop: 120 })).toBe(false)
+    expect(shouldLockContentScroll({ ...base, scrollTop: -12 })).toBe(false)
+    expect(shouldLockContentScroll({ ...base, scrolling: true })).toBe(false)
+    expect(shouldLockContentScroll({ ...base, keyboardReducedViewport: true })).toBe(false)
+    expect(shouldLockContentScroll({ ...base, allowed: false })).toBe(false)
   })
 })

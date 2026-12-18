@@ -18,7 +18,8 @@ import {
  * previousPageY / currentPageY・掴んだ時と離した時の起点・掴んだ所）。掴んだのにシートを動かさないまま
  * 手放したとき（中身・入力欄に断られた等）も出す。下の段には、本文（中身）に触れた最後の指について、JS に届いた
  * タッチ（start・move・end・cancel）と中身のネイティブのドラッグ（始まり・終わり・最小の位置・離したときの速さ）、
- * バウンスでシートを動かしたかを出す（どこで指が切れたか）。正しい値は README の -debugSheet の節。
+ * バウンスでシートを動かしたかを出す（どこで指が切れたか）。低い段で中身のスクロールを止めていたか（触れた時点）と、
+ * 低い段の中身から上へ引いて広げたかも出す。正しい値は README の -debugSheet の節。
  * 指を通すので（pointerEvents="none"）、表示があってもシートの操作は変わらない。
  */
 type Last =
@@ -46,6 +47,7 @@ const viaLabel = {
   move: '6pt の move',
   scroll: '中身のスクロールの始まり',
   bounce: '中身のバウンス',
+  touch: 'JS の指の位置（grant なし）',
 } as const
 const fmt2 = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—')
 const pullLabel = { none: 'なし', touch: 'あり（指の位置）', bounce: 'あり（バウンスから推定）' } as const
@@ -57,13 +59,29 @@ function bodyLines(body: SheetBodyTouchTrace): string[] {
     `中身のドラッグ 始まり ${body.beginDrags}・終わり ${body.endDrags}・始めの位置 ${fmt1(body.beginOffsetY)}・最小 ${fmt1(body.minOffsetY)}`,
     `離した速さ（ネイティブ）${fmt2(body.endDragVelocityY)} pt/ms`,
     `バウンスで動かした ${pullLabel[body.pull]}・最大バウンス ${fmt1(body.pullMaxBounce)}・指の量 ${fmt1(body.pullFinger)}`,
+    `触れた時の中身のスクロール ${body.scrollLocked ? '止めていた（低い段）' : '動く'}`,
   ]
+}
+
+/** 低い段の中身から引いた指の結果（触れた時点で中身のスクロールを止めていた指だけ） */
+function lowSnapLine(info: SheetReleaseDebugInfo): string[] {
+  const gesture = info.gesture
+  if (!gesture?.contentScrollLocked || gesture.owner !== 'body') return []
+  const result = info.action.kind === 'close'
+    ? '下へ引いて閉じた'
+    : info.action.snap > info.fromSnap
+    ? '上へ引いて広げた'
+    : info.action.snap < info.fromSnap
+    ? '下へ引いて下げた'
+    : '動かして元の段へ戻した'
+  return [`低い段の中身から ${result}`]
 }
 
 /** 指の動きの診断の行（離したとき・手放したとき共通） */
 function gestureLines(gesture: SheetGestureTrace): string[] {
   return [
     `掴んだ所 ${gesture.owner === 'body' ? '本文（中身）' : gesture.owner === 'handle' ? 'つまみ' : '—'}・${viaLabel[gesture.via]}・中身の位置 ${fmt1(gesture.scrollTopAtStart)}`,
+    `中身のスクロール ${gesture.contentScrollLocked ? '止めていた（低い段）' : '動く'}`,
     `掴み ${gesture.grants}回・断られ ${gesture.rejects}回・move ${gesture.moves}回`,
     `g.dy ${fmt1(gesture.releaseDy)}・pageY差 ${fmt1(gesture.pageDy)}`,
     `最後の move prev ${fmt1(gesture.lastPreviousPageY)} → cur ${fmt1(gesture.lastCurrentPageY)}`,
@@ -90,6 +108,7 @@ function SheetReleaseDebugPanel() {
         `予測 段 ${info.projectedSnap.toFixed(2)}（上端 約 ${fmt((1 - info.projectedSnap) * height)}pt）`,
         `弾き ${info.flick ? 'あり' : 'なし'}`,
         `結果 ${snapLabel(info.fromSnap)} → ${info.action.kind === 'close' ? '閉じる' : snapLabel(info.action.snap)}`,
+        ...lowSnapLine(info),
         ...(info.gesture ? gestureLines(info.gesture) : []),
       ]
     : ['シートを動かして離すと、ここに判断が出ます']

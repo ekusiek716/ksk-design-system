@@ -61,18 +61,26 @@ export interface SheetGestureTrace {
    * 何で掴んだか。start: 触れた時点（ハンドル）、move: 遊び幅（6pt）を越えた move（本文）、
    * scroll: 遊び幅より先に中身のスクロール（一番上ならバウンス）が始まった時点（本文。指が JS に届いているとき）、
    * bounce: 中身のネイティブのバウンス（onScroll の負の contentOffset.y）から指の量を推定して動かした（本文。
-   * iOS でネイティブのスクロールが始まり、JS に指が届かなくなったとき）
+   * iOS でネイティブのスクロールが始まり、JS に指が届かなくなったとき）、
+   * touch: 本文の responder の grant が来ないまま（または入力欄などに断られたまま）、本文に届いた指の位置（onTouch*）で
+   * 動かした（本文。低い段で中身のスクロールを止めているときの保険）
    */
-  via: "start" | "move" | "scroll" | "bounce"
+  via: "start" | "move" | "scroll" | "bounce" | "touch"
   /** 指を置いた時点の中身のスクロール位置（pt。本文で掴むかはこの値で決める。1pt 以内なら一番上） */
   scrollTopAtStart: number
+  /**
+   * 指を置いた時点で、中身のスクロールを止めていたか（低い段で中身が一番上のとき。shouldLockContentScroll）。
+   * true で本文から上へ引いて上の段へ行ったら「上へ引いて広げた」
+   */
+  contentScrollLocked: boolean
 }
 
 /** 掴みの情報（Sheet が grant のときに渡す） */
 export interface SheetGestureGrantMeta {
   owner: "body" | "handle" | null
-  via: "start" | "move" | "scroll" | "bounce"
+  via: "start" | "move" | "scroll" | "bounce" | "touch"
   scrollTopAtStart: number
+  contentScrollLocked: boolean
 }
 
 /**
@@ -125,7 +133,7 @@ function pageYOf(e: unknown): number {
 export function createSheetGestureTracer() {
   let trace: (Omit<SheetGestureTrace, "releaseDy" | "pageDy"> & { grantPageY: number; touchStart: number | undefined; lastPageY: number }) | null = null
   return {
-    grant(e: unknown, dragging: boolean, meta: SheetGestureGrantMeta = { owner: null, via: "move", scrollTopAtStart: NaN }) {
+    grant(e: unknown, dragging: boolean, meta: SheetGestureGrantMeta = { owner: null, via: "move", scrollTopAtStart: NaN, contentScrollLocked: false }) {
       if (!listener && !abandonListener) return
       const touchStart = activeTouch(e)?.startTimeStamp
       const sameTouch = trace !== null && (touchStart !== undefined ? trace.touchStart === touchStart : dragging)
@@ -141,6 +149,7 @@ export function createSheetGestureTracer() {
           owner: meta.owner,
           via: meta.via,
           scrollTopAtStart: meta.scrollTopAtStart,
+          contentScrollLocked: meta.contentScrollLocked,
           grantPageY: grantPageYOf(e),
           lastPageY: grantPageYOf(e),
           touchStart,
@@ -218,6 +227,11 @@ export interface SheetBodyTouchTrace {
   /** 動かしたときの、最大のバウンスの量（pt）と、最後に使った指の量（pt。推定か実測）。動かしていなければ NaN */
   pullMaxBounce: number
   pullFinger: number
+  /**
+   * 触れた時点で中身のスクロールを止めていたか（低い段で中身が一番上。shouldLockContentScroll）。true なら中身の
+   * ネイティブのドラッグは起きない（beginDrags 0）はずで、指は本文（シート）が受け取る
+   */
+  scrollLocked: boolean
 }
 
 function emptyBodyTouchTrace(): SheetBodyTouchTrace {
@@ -235,6 +249,7 @@ function emptyBodyTouchTrace(): SheetBodyTouchTrace {
     pull: "none",
     pullMaxBounce: NaN,
     pullFinger: NaN,
+    scrollLocked: false,
   }
 }
 
@@ -262,12 +277,13 @@ export function createSheetBodyTouchTracer() {
     if (bodyTouchListener && trace) bodyTouchListener({ ...trace })
   }
   return {
-    touchStart(pageY: number) {
+    touchStart(pageY: number, scrollLocked = false) {
       if (!bodyTouchListener) return
       const t = beginTouch()
       touching = true
       startPageY = pageY
       t.touchStarts += 1
+      t.scrollLocked = scrollLocked
     },
     touchMove(pageY: number) {
       if (!bodyTouchListener || !trace) return
