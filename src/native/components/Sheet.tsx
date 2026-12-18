@@ -26,6 +26,7 @@ import { resolveSheetViewportLayout } from "../sheet-viewport-layout"
 import { createRevealLifecycle } from "../modal-reveal-lifecycle"
 import {
   canStartBouncePull,
+  captureDragRefusal,
   chooseReleaseVelocity,
   CLOSE_OVERSHOOT_RATIO,
   contentFitsViewport,
@@ -53,6 +54,7 @@ import {
   renderSheetReleaseDebugOverlay,
   reportSheetGestureAbandoned,
   reportSheetRelease,
+  type SheetBodyAskReason,
   type SheetGestureTrace,
 } from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
@@ -414,6 +416,11 @@ interface SheetDrag {
   /** 掴んだ時刻（タッチの時計 / JS が受け取った時計。ms） */
   grantEventTime: number
   grantReceivedTime: number
+  /**
+   * 掴んだタッチの touchHistory.mostRecentTimeStamp（responder の grant のときだけ）。同じタッチの move が grant の直後に
+   * 届いたら、そこを起点に置き直す（下の onPanResponderMove）
+   */
+  grantStamp?: number
   /** 離した瞬間に測った速度の内訳（-debugSheet の表示用） */
   measure: {
     clock: ReleaseClock
@@ -1028,7 +1035,18 @@ function SnapBottomSheet({
     // スクロールを止めていて、本文・つまみが持っていなかった）。pulling: 保険で動かしている。granted: この指で本文・つまみが
     // responder の grant を受けた（断られたら false に戻す。responder の経路の指は保険で動かさない）
     // id: 追っている指の identifier（2 本目の指の位置で跳ばないよう、この指の位置だけを見る）
-    const touchPull = { tracking: false, pulling: false, granted: false, id: undefined as number | undefined, startX: 0, startY: 0, lastDx: 0, lastDy: 0 }
+    // focusedAtStart: 触れた時点でフォーカスがあった入力欄（保険の経路で動かした指を離したとき、この指で入ったフォーカスを外す）
+    const touchPull = {
+      tracking: false,
+      pulling: false,
+      granted: false,
+      id: undefined as number | undefined,
+      startX: 0,
+      startY: 0,
+      lastDx: 0,
+      lastDy: 0,
+      focusedAtStart: null as unknown,
+    }
     // 本文で掴もうとしてよいか: 指を持っている（本文・ハンドル）間、この指で断られた後、キーボードで作業領域が
     // 縮んでいる間は掴まない
     const canTryBodyGrab = () =>
@@ -1036,6 +1054,25 @@ function SnapBottomSheet({
       !bodyRejectedRef.current &&
       !scrolledThisTouchRef.current &&
       !keyboardReducedViewportRef.current
+    // 本文が move で掴まない理由（掴むなら "ok"）。決まりは canTryBodyGrab と shouldCaptureDrag と同じ（-debugSheet に理由を出す）
+    const bodyAskReason = (dy: number, dx: number): SheetBodyAskReason =>
+      heldByRef.current !== null
+        ? "held"
+        : bodyRejectedRef.current
+          ? "rejected"
+          : scrolledThisTouchRef.current
+            ? "scrolled"
+            : keyboardReducedViewportRef.current
+              ? "keyboard"
+              : (captureDragRefusal(dy, bodyCaptureState(dx)) ?? "ok")
+    // 本文が move で掴むかの判断に使う指の量。保険の経路（onTouch*）と同じく「触れた所からの指の位置」で測る
+    // （touchHistory の触れた所と今の位置。読めなければ保険の経路が覚えた触れた所）。RN の PanResponder の gestureState.dy は
+    // capture のたびに足し込む量なので、move を取りこぼすと実際の指よりずれ、保険の経路は掴むのに本文は掴まない（grant が
+    // 来ない）ことが起きる。同じ量で判断すれば、本文が問い合わせを受けている限り、保険の経路と同じ move で本文が掴む
+    // （その時点で RN が中身のボタンに手放すかを聞き、押下は取り消される）。
+    // 指が 2 本以上（nativeEvent.touches）のときは、今までどおり gestureState（指の重心）で決める
+    const fingerDelta = (e: GestureResponderEvent, g: PanResponderGestureState) =>
+      singleTouchDelta(e as unknown as ResponderEventShape) ?? trackedTouchDelta(e) ?? { dx: g.dx, dy: g.dy }
     // 本文で掴むかの判定の材料。スクロール位置は指を置いた時点の値
     const bodyCaptureState = (dx: number) => ({
       active: activeRef.current,
@@ -1062,6 +1099,7 @@ function SnapBottomSheet({
       // 動かすたびに本文へもこれが聞かれる。true を返すと、RN はハンドルに手放すかを聞く「前に」本文の
       // grant を実行する（ResponderEventPlugin）。共有の grant が drag を作り直し、起点が今の位置に進むため、
       // シートが「各点での掴んだ所からの指の移動量」の合計だけ動いていた（指の数倍。速度の記録も消えた）
+      // （本文は下の owned("body") で、指の量を fingerDelta に置き換え、-debugSheet に答えと理由を出す）
       onMoveShouldSetPanResponder: (_, g) =>
         canTryBodyGrab() && shouldCaptureDrag(g.dy, bodyCaptureState(g.dx)),
       onPanResponderGrant: (e, g) => {
@@ -1096,6 +1134,7 @@ function SnapBottomSheet({
           releasedVelocity: null,
           grantEventTime: grantTime(e),
           grantReceivedTime: receivedTime(),
+          grantStamp: (e as unknown as ResponderEventShape | undefined)?.touchHistory?.mostRecentTimeStamp,
           measure: null,
           cancelled: false,
         }
@@ -1139,6 +1178,21 @@ function SnapBottomSheet({
         if (keyboardReducedViewportRef.current) return
         const drag = dragRef.current
         if (!drag) return
+        // grant と同じタッチの move（RN は grant の直後に、同じタッチの responderMove を本文へ回す）。ふつうは本文の capture が
+        // そのタッチを数え終えていて PanResponder が呼ばない。capture が move を取りこぼしていた（判断を指の位置で決めた
+        // ので、gestureState が数えていないまま掴んだ）ときだけ届き、g.dy に grant の前の 1 歩（前の move から掴んだ move
+        // までの指の量）が入っている。そこを起点に置き直す（掴んだ瞬間にその分だけ跳ばない。#984 の決まり）
+        if (drag.grantStamp !== undefined && (e as unknown as ResponderEventShape).touchHistory?.mostRecentTimeStamp === drag.grantStamp) {
+          drag.grantStamp = undefined
+          drag.grantDy = g.dy
+          drag.lastDy = g.dy
+          tracker.reset()
+          tracker.add(g.dy, eventTime(e))
+          receivedTracker.reset()
+          receivedTracker.add(g.dy, receivedTime())
+          return
+        }
+        drag.grantStamp = undefined
         tracer.move(e)
         tracker.add(g.dy, eventTime(e))
         receivedTracker.add(g.dy, receivedTime())
@@ -1213,16 +1267,45 @@ function SnapBottomSheet({
     }
     // 本文とハンドルで同じ処理を使い、どちらが指を持っているかだけ別に記録する
     const owned = (owner: "body" | "handle"): PanResponderCallbacks => {
+      const isBody = owner === "body"
       const release = () => {
         if (heldByRef.current === owner) heldByRef.current = null
-        if (owner === "body") setBodyDragging(false)
+        if (isBody) setBodyDragging(false)
       }
       return {
         ...handlers,
+        ...(isBody
+          ? {
+              // 本文だけ: responder の仕組みからの問い合わせを -debugSheet に記録する（grant が来ない理由の手がかり）
+              onStartShouldSetPanResponderCapture: (e, g) => {
+                bodyTracer.askStartCapture()
+                return handlers.onStartShouldSetPanResponderCapture?.(e, g) ?? false
+              },
+              onMoveShouldSetPanResponderCapture: () => {
+                bodyTracer.askMoveCapture()
+                return false
+              },
+              onMoveShouldSetPanResponder: (e, g) => {
+                const finger = fingerDelta(e, g)
+                const reason = bodyAskReason(finger.dy, finger.dx)
+                const touches = (e as unknown as ResponderEventShape).touchHistory?.numberActiveTouches
+                bodyTracer.askMove(reason === "ok", reason, finger.dy, g.dy, typeof touches === "number" ? touches : NaN)
+                return reason === "ok"
+              },
+              // 本文が持ち主のときに、別の部品が指を取りにきた（今までどおり手放す。PanResponder の既定と同じ）
+              onPanResponderTerminationRequest: () => {
+                bodyTracer.responder("terminationRequests")
+                return true
+              },
+            }
+          : null),
         onPanResponderGrant: (e, g) => {
           heldByRef.current = owner
           touchPull.granted = true
-          if (owner === "body") setBodyDragging(true)
+          if (isBody) {
+            bodyTracer.responder("grants")
+            setBodyDragging(true)
+          }
           handlers.onPanResponderGrant?.(e, g)
         },
         onPanResponderRelease: (e, g) => {
@@ -1230,13 +1313,17 @@ function SnapBottomSheet({
           handlers.onPanResponderRelease?.(e, g)
         },
         onPanResponderTerminate: (e, g) => {
+          if (isBody) bodyTracer.responder("terminates")
           release()
           handlers.onPanResponderTerminate?.(e, g)
         },
         onPanResponderReject: (e, g) => {
           release()
           touchPull.granted = false
-          if (owner === "body") bodyRejectedRef.current = true
+          if (isBody) {
+            bodyTracer.responder("rejects")
+            bodyRejectedRef.current = true
+          }
           handlers.onPanResponderReject?.(e, g)
         },
       }
@@ -1402,6 +1489,31 @@ function SnapBottomSheet({
       if (touchPull.id === undefined || !Array.isArray(touches)) return list === "touches" ? (e.nativeEvent as TouchPoint) : undefined
       return touches.find((t) => Number(t.identifier) === touchPull.id)
     }
+    // 保険の経路が覚えた触れた所からの、追っている指の量（fingerDelta の 2 番目の材料）。指が 1 本（nativeEvent.touches）で、
+    // この指の onTouchStart が届いているときだけ
+    function trackedTouchDelta(e: GestureResponderEvent): { dx: number; dy: number } | null {
+      const touches = (e.nativeEvent as unknown as { touches?: unknown[] } | undefined)?.touches
+      if (!bodyTouchRef.current.alive || touchPull.id === undefined || !Array.isArray(touches) || touches.length !== 1) return null
+      const touch = trackedTouch(e, "touches")
+      if (typeof touch?.pageY !== "number" || !Number.isFinite(touchPull.startY)) return null
+      const dx = typeof touch.pageX === "number" && Number.isFinite(touchPull.startX) ? touch.pageX - touchPull.startX : 0
+      return { dx, dy: touch.pageY - touchPull.startY }
+    }
+    // 今フォーカスがある入力欄と、そのフォーカスを外す（RN の TextInput.State。無い環境では何もしない）
+    const focusedInput = (): unknown => {
+      const state = TextInput.State as unknown as { currentlyFocusedInput?: () => unknown }
+      return state?.currentlyFocusedInput?.() ?? null
+    }
+    const blurInput = (input: unknown) => {
+      const state = TextInput.State as unknown as { blurTextInput?: (input: unknown) => void }
+      if (typeof state?.blurTextInput === "function") state.blurTextInput(input)
+      else (input as { blur?: () => void } | null)?.blur?.()
+    }
+    const focusInput = (input: unknown) => {
+      const state = TextInput.State as unknown as { focusTextInput?: (input: unknown) => void }
+      if (typeof state?.focusTextInput === "function") state.focusTextInput(input)
+      else (input as { focus?: () => void } | null)?.focus?.()
+    }
     const touchEvent = (e: GestureResponderEvent, pageY: number) =>
       ({ nativeEvent: { timestamp: eventTime(e), pageY } }) as unknown as GestureResponderEvent
     const pullByTouch = {
@@ -1417,6 +1529,7 @@ function SnapBottomSheet({
           startY: pageYOfTouch(e),
           lastDx: 0,
           lastDy: 0,
+          focusedAtStart: focusedInput(),
         })
       },
       /** 2 本目の指が触れた: まだ動かしていなければこの指は追わない（responder の経路と同じく、2 本指ではシートを掴まない） */
@@ -1464,8 +1577,23 @@ function SnapBottomSheet({
         const y = typeof ended?.pageY === "number" ? ended.pageY : NaN
         const dy = Number.isFinite(y) ? y - touchPull.startY : touchPull.lastDy
         const ev = touchEvent(e, Number.isFinite(y) ? y : touchPull.startY + dy)
-        if (cancelled) handlers.onPanResponderTerminate?.(ev, synthGesture(dy, touchPull.lastDx))
-        else handlers.onPanResponderRelease?.(ev, synthGesture(dy, touchPull.lastDx))
+        if (cancelled) {
+          handlers.onPanResponderTerminate?.(ev, synthGesture(dy, touchPull.lastDx))
+          return
+        }
+        handlers.onPanResponderRelease?.(ev, synthGesture(dy, touchPull.lastDx))
+        // この経路では、本文の掴みを断った部品（iOS の TextInput。rejectResponderTermination の既定 true）が指を持ったまま
+        // なので、離した指は RN からその部品にも届き、押した所の近くで離すと押下になる。TextInput は押下で自分に
+        // フォーカスを入れる（TextInput.js の onPress）。シートを引いた指で入ったフォーカスは外す（iOS 標準のシートでも、
+        // 入力欄から引いてシートを動かした指ではフォーカスは入らない）。RN は responder の release を onTouchEnd より先に
+        // 回すので、ここではもうフォーカスが入っている。触れた時点で別の入力欄にフォーカスがあったなら、そちらへ戻す
+        // （同じ入力欄ならそのまま）
+        const focused = focusedInput()
+        if (focused != null && focused !== touchPull.focusedAtStart) {
+          if (touchPull.focusedAtStart != null) focusInput(touchPull.focusedAtStart)
+          else blurInput(focused)
+          bodyTracer.blurredInput()
+        }
       },
     }
 
@@ -1479,8 +1607,13 @@ function SnapBottomSheet({
           // つまみに触れた指（responder の grant が先に来て heldBy が handle）では中身の慣性は止まらないので消さない。
           // 決め直しは次のスクロール・ドラッグの終わりで行う（触れた指の途中で中身のスクロールを止めない）
           if (heldByRef.current !== "handle") momentumRef.current = false
-          // capture（onStartShouldSetPanResponderCapture）が届かない場合にも、触れた時点の状態を持つ
+          // capture（onStartShouldSetPanResponderCapture）が届かない場合にも、触れた時点の状態を持つ。前の指の印
+          // （断られた・スクロールした）も消す（capture が届かないと残り、本文の判断が古い印で止まる）。capture が届いて
+          // いれば同じタッチの中で同じ値を入れ直すだけ（RN は capture を onTouchStart より先に回す）
           touchStartLockedRef.current = isContentScrollLocked()
+          bodyRejectedRef.current = false
+          scrolledThisTouchRef.current = false
+          touchStartScrollTopRef.current = scrollTopRef.current
           pullByTouch.start(e)
         } else {
           pullByTouch.extraTouch()

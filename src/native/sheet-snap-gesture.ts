@@ -116,13 +116,29 @@ export function shouldCaptureDrag(
   state: DragCaptureState,
   minDistance: number = DRAG_THRESHOLD,
 ): boolean {
-  if (state.phase === "closing") return false
-  if (dy === 0 || Math.abs(dy) < minDistance) return false
-  if (Math.abs(state.dx ?? 0) >= Math.abs(dy)) return false
+  return captureDragRefusal(dy, state, minDistance) === null
+}
+
+/**
+ * shouldCaptureDrag が受け取らない理由（受け取るなら null）。-debugSheet で本文が掴まなかった理由を出すのに使う。
+ * closing: 閉じる途中、threshold: 縦の移動が minDistance 未満、horizontal: 横向き（|dx| >= |dy|）、
+ * direction: 一番上の段で、上向き・中身がスクロールの途中（中身のもの）
+ */
+export type CaptureDragRefusal = "closing" | "threshold" | "horizontal" | "direction"
+
+export function captureDragRefusal(
+  dy: number,
+  state: DragCaptureState,
+  minDistance: number = DRAG_THRESHOLD,
+): CaptureDragRefusal | null {
+  if (state.phase === "closing") return "closing"
+  // NaN（指の位置が読めない）も受け取らない
+  if (dy === 0 || !(Math.abs(dy) >= minDistance)) return "threshold"
+  if (Math.abs(state.dx ?? 0) >= Math.abs(dy)) return "horizontal"
   if (state.active === state.maxSnap && !state.contentFits) {
-    return dy > 0 && isScrollAtTop(state.scrollTop)
+    return dy > 0 && isScrollAtTop(state.scrollTop) ? null : "direction"
   }
-  return true
+  return null
 }
 
 /** 中身が本文の高さに収まっていてスクロールしないか。どちらかの高さがまだ測れていない（0 以下）ときは false */

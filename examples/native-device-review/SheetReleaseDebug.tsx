@@ -5,6 +5,7 @@ import { useTheme } from '../../src/native/theme/ThemeProvider'
 import { Text } from '../../src/native/components/Text'
 import {
   setSheetReleaseDebug,
+  type SheetBodyAskReason,
   type SheetBodyTouchTrace,
   type SheetGestureAbandonedInfo,
   type SheetGestureTrace,
@@ -19,7 +20,9 @@ import {
  * 手放したとき（中身・入力欄に断られた等）も出す。下の段には、本文（中身）に触れた最後の指について、JS に届いた
  * タッチ（start・move・end・cancel）と中身のネイティブのドラッグ（始まり・終わり・最小の位置・離したときの速さ）、
  * バウンスでシートを動かしたかを出す（どこで指が切れたか）。低い段で中身のスクロールを止めていたか（触れた時点）と、
- * 低い段の中身から上へ引いて広げたかも出す。正しい値は README の -debugSheet の節。
+ * 低い段の中身から上へ引いて広げたかも出す。responder の仕組みから本文に届いた問い合わせ（回数・最後の答えと理由・
+ * 答えの材料）と、本文の grant・断られた・奪われた・手放すか聞かれた回数（指ごと。保険の経路の掴みで消えない）、
+ * シートの中身の押せる部品を押した数も出す。正しい値は README の -debugSheet の節。
  * 指を通すので（pointerEvents="none"）、表示があってもシートの操作は変わらない。
  */
 type Last =
@@ -27,7 +30,10 @@ type Last =
   | { kind: 'abandon'; info: SheetGestureAbandonedInfo }
 let last: Last | null = null
 let lastBody: SheetBodyTouchTrace | null = null
-let snapshot: { last: Last | null; body: SheetBodyTouchTrace | null } = { last: null, body: null }
+/** シートの中身の押せる部品（上のボタン・入力欄の間）を押した回数と、押し始め（onPressIn）の回数 */
+type PressCounts = { top: { press: number; pressIn: number }; middle: { press: number; pressIn: number } }
+let presses: PressCounts = { top: { press: 0, pressIn: 0 }, middle: { press: 0, pressIn: 0 } }
+let snapshot: { last: Last | null; body: SheetBodyTouchTrace | null; presses: PressCounts } = { last: null, body: null, presses }
 const subscribers = new Set<() => void>()
 const subscribe = (fn: () => void) => {
   subscribers.add(fn)
@@ -35,8 +41,22 @@ const subscribe = (fn: () => void) => {
 }
 const read = () => snapshot
 const notify = () => {
-  snapshot = { last, body: lastBody }
+  snapshot = { last, body: lastBody, presses }
   subscribers.forEach(fn => fn())
+}
+
+/**
+ * シートの中身の押せる部品を押した・押し始めたことを記録する（-debugSheet の「押した数」の行。登録が無くても数える）。
+ * 引いた指で押下が成立したら press が増える。押し始めだけ増えて press が増えなければ、押下は取り消された
+ */
+export function recordReviewPress(name: keyof PressCounts, kind: 'press' | 'pressIn') {
+  presses = { ...presses, [name]: { ...presses[name], [kind]: presses[name][kind] + 1 } }
+  notify()
+}
+
+/** 押した数（画面の部品のラベル用） */
+export function useReviewPresses(): PressCounts {
+  return useSyncExternalStore(subscribe, read).presses
 }
 
 const fmt = (n: number) => (Number.isFinite(n) ? Math.round(n).toString() : String(n))
@@ -51,6 +71,18 @@ const viaLabel = {
 } as const
 const fmt2 = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—')
 const pullLabel = { none: 'なし', touch: 'あり（指の位置）', bounce: 'あり（バウンスから推定）' } as const
+const askReasonLabel: Record<SheetBodyAskReason, string> = {
+  ok: '掴む',
+  held: '指は持ち主あり',
+  rejected: 'この指で断られた後',
+  scrolled: 'この指で中身がスクロールした',
+  keyboard: 'キーボード',
+  closing: '閉じる途中',
+  threshold: '遊び幅（6pt）未満',
+  horizontal: '横向き',
+  direction: '一番上の段の向き',
+}
+const fmtCount = (n: number) => (Number.isFinite(n) ? String(n) : '—')
 
 /** 本文（中身）に触れた最後の指の診断の行（どこで指が切れたか） */
 function bodyLines(body: SheetBodyTouchTrace): string[] {
@@ -60,7 +92,18 @@ function bodyLines(body: SheetBodyTouchTrace): string[] {
     `離した速さ（ネイティブ）${fmt2(body.endDragVelocityY)} pt/ms`,
     `バウンスで動かした ${pullLabel[body.pull]}・最大バウンス ${fmt1(body.pullMaxBounce)}・指の量 ${fmt1(body.pullFinger)}`,
     `触れた時の中身のスクロール ${body.scrollLocked ? '止めていた（低い段）' : '動く'}`,
+    // responder の仕組みから本文に届いた問い合わせ（onTouch* は届くのにここが 0 なら、本文まで問い合わせが来ていない）
+    `本文への問い合わせ 触れた時 ${body.asks.startCapture}・move ${body.asks.move}（capture ${body.asks.moveCapture}）`,
+    `最後の答え ${body.lastAsk.answer === null ? '問い合わせ無し' : body.lastAsk.answer ? 'はい' : 'いいえ'}${body.lastAsk.reason ? `（${askReasonLabel[body.lastAsk.reason]}）` : ''}`,
+    `答えの材料 指の量 ${fmt1(body.lastAsk.fingerDy)}・gestureState ${fmt1(body.lastAsk.gestureDy)}・指の数 ${fmtCount(body.lastAsk.touches)}`,
+    `本文の grant ${body.responder.grants}・断られ ${body.responder.rejects}・奪われ ${body.responder.terminates}・手放すか聞かれ ${body.responder.terminationRequests}`,
+    ...(body.blurredInput ? ['入力欄のフォーカス 引いた指で入ったので外した'] : []),
   ]
+}
+
+/** シートの中身の押せる部品を押した数（-debugSheet） */
+function pressLine(counts: PressCounts): string {
+  return `押した数 上のボタン ${counts.top.press}（押し始め ${counts.top.pressIn}）・入力欄の間 ${counts.middle.press}（押し始め ${counts.middle.pressIn}）`
 }
 
 /** 低い段の中身から引いた指の結果（触れた時点で中身のスクロールを止めていた指だけ） */
@@ -90,7 +133,7 @@ function gestureLines(gesture: SheetGestureTrace): string[] {
 }
 
 function SheetReleaseDebugPanel() {
-  const { last: current, body } = useSyncExternalStore(subscribe, read)
+  const { last: current, body, presses: pressCounts } = useSyncExternalStore(subscribe, read)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
@@ -112,7 +155,7 @@ function SheetReleaseDebugPanel() {
         ...(info.gesture ? gestureLines(info.gesture) : []),
       ]
     : ['シートを動かして離すと、ここに判断が出ます']
-  const allLines = body ? [...lines, ...bodyLines(body)] : lines
+  const allLines = [...lines, ...(body ? bodyLines(body) : []), pressLine(pressCounts)]
   return <View
     pointerEvents="none"
     testID="review-sheet-release-debug"

@@ -67,7 +67,7 @@ vi.mock("react-native", async () => {
   }
 })
 
-import { AccessibilityInfo, Animated, PanResponder, Platform, type GestureResponderHandlers } from "react-native"
+import { AccessibilityInfo, Animated, PanResponder, Platform, TextInput, type GestureResponderHandlers } from "react-native"
 import { Sheet } from "../src/native/components/Sheet"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import {
@@ -169,6 +169,12 @@ class ResponderSim {
   scrollView: (Handlers & { touching: boolean }) | null = null
   /** 本文の中身で、触れた時点で responder を取る部品（入力欄など）。あれば中身を触ったときの経路の一番内側 */
   child: Handlers | null = null
+  /**
+   * 最初の何回かの move で、本文の onMoveShouldSetResponderCapture が呼ばれない（本文の PanResponder の gestureState が
+   * その move の指の量を足し込めない）。本文の判断の材料が保険の経路（onTouch*）とずれる場面の再現（#989 の受付の実測で
+   * grant が来なかった理由の候補の 1 つ。仮説）
+   */
+  missMoveCaptures = 0
   private pageX = 201
   get time() {
     return touchClock
@@ -199,7 +205,13 @@ class ResponderSim {
   /** should* を capture（外→内）と bubble（内→外）の順で聞き、最初に true を返した相手 */
   private ask(path: Handlers[], name: "Start" | "Move" | "Scroll", e: never): Handlers | null {
     // path は内→外（近い順）
-    for (const h of [...path].reverse()) if (h[`on${name}ShouldSetResponderCapture`]?.(e)) return h
+    for (const h of [...path].reverse()) {
+      if (name === "Move" && h === (body() as Handlers) && this.missMoveCaptures > 0) {
+        this.missMoveCaptures -= 1
+        continue
+      }
+      if (h[`on${name}ShouldSetResponderCapture`]?.(e)) return h
+    }
     for (const h of path) if (h[`on${name}ShouldSetResponder`]?.(e)) return h
     return null
   }
@@ -290,6 +302,9 @@ class ResponderSim {
   scroll(offsetY: number) {
     const sv = this.scrollView
     if (!sv) throw new Error("scrollView が無い")
+    // scrollEnabled=false の ScrollView は、指ではスクロールしない（UIScrollView の pan が止まる。
+    // RCTScrollViewComponentView.mm の MAP_SCROLL_VIEW_PROP(scrollEnabled)）。止めている間に起こそうとしたらテストの誤り
+    if (!scrollerEnabled()) throw new Error("中身のスクロールを止めている間に、ネイティブのスクロールは起きない")
     const e = {
       nativeEvent: { contentOffset: { x: 0, y: offsetY }, timestamp: this.time / 1000, responderIgnoreScroll: false },
       touchHistory: this.touchHistory,
@@ -1579,5 +1594,262 @@ describe("native Sheet: 低い段で中身から上へ引くと、先にシー�
     for (const d of [-10, -60]) sim.move(CONTENT_Y + d, 16)
     sim.end(600)
     expect(bodyTraces.at(-1)).toMatchObject({ touchStarts: 1, touchEnds: 1, scrollLocked: true, pull: "none" })
+  })
+})
+
+// ── 中身のボタン・入力欄の上から引く（本来の経路の grant と保険の経路。#989 の既知の制限） ──
+
+/** iOS の TextInput の役: 触れた時点で responder を取り、手放さない（rejectResponderTermination の既定 true）。離すと押下でフォーカスを入れる */
+function textInputChild(focus: () => void) {
+  return {
+    onStartShouldSetResponder: () => true,
+    onResponderGrant: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderMove: () => {},
+    // 押した所の近くで離した（Pressability の press）: TextInput.js の onPress は自分にフォーカスを入れる
+    onResponderRelease: () => focus(),
+  } as unknown as Handlers
+}
+
+/** RN の TextInput.State（react-native-web には currentlyFocusedInput が無い）を、フォーカスの記録だけの偽物にする */
+function fakeTextInputState() {
+  const state = TextInput.State as unknown as Record<string, unknown>
+  const saved = { currentlyFocusedInput: state.currentlyFocusedInput, blurTextInput: state.blurTextInput }
+  const saved2 = { focusTextInput: state.focusTextInput }
+  const focus = { current: null as unknown, blurred: [] as unknown[], refocused: [] as unknown[] }
+  state.currentlyFocusedInput = () => focus.current
+  state.blurTextInput = (input: unknown) => {
+    focus.blurred.push(input)
+    if (focus.current === input) focus.current = null
+  }
+  state.focusTextInput = (input: unknown) => {
+    focus.refocused.push(input)
+    focus.current = input
+  }
+  return {
+    focus,
+    restore() {
+      state.currentlyFocusedInput = saved.currentlyFocusedInput
+      state.blurTextInput = saved.blurTextInput
+      state.focusTextInput = saved2.focusTextInput
+    },
+  }
+}
+
+describe("native Sheet: 中身のボタン・入力欄の上から引く（本来の経路の grant と、grant が来ないときの保険）", () => {
+  beforeEach(() => {
+    vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false)
+  })
+
+  function contentSim(child: Handlers | null) {
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.child = child
+    return sim
+  }
+
+  it("0.5 で中身のボタンの上から上へ引く・下へ引く: 本文が掴み、ボタンの押下は取り消され、押されない", async () => {
+    await openAt(0.5)
+    const button = pressableChild()
+    const up = contentSim(button.handlers)
+    up.start(CONTENT_Y)
+    for (const d of [-10, -60, -120]) up.move(CONTENT_Y + d, 16)
+    expect(up.responder).toBe(body())
+    expect(y()).toBeCloseTo(HALF_TY - 110, 1)
+    up.end(600)
+    expect(button.counts).toEqual({ presses: 0, terminated: 1 })
+    expect(releases[0].gesture).toMatchObject({ owner: "body", via: "move", grants: 1, rejects: 0 })
+    advance(1000)
+
+    const down = contentSim(button.handlers)
+    down.start(CONTENT_Y)
+    for (const d of [10, 40]) down.move(CONTENT_Y + d, 16)
+    down.end(600)
+    expect(button.counts).toEqual({ presses: 0, terminated: 2 })
+    expect(releases).toHaveLength(2)
+  })
+
+  it("0.5 で中身のボタンをタップ（6pt 未満）すると押される。シートは動かない", async () => {
+    await openAt(0.5)
+    const button = pressableChild()
+    const tap = contentSim(button.handlers)
+    tap.start(CONTENT_Y)
+    tap.move(CONTENT_Y - 3, 16)
+    tap.move(CONTENT_Y + 2, 16)
+    tap.end(80)
+    expect(button.counts).toEqual({ presses: 1, terminated: 0 })
+    expect(releases).toHaveLength(0)
+    advance(1000)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+  })
+
+  it("本文の PanResponder の gestureState が move を取りこぼしても、保険と同じ move（6pt）で本文が掴み、ボタンは押されない", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const button = pressableChild()
+    const sim = contentSim(button.handlers)
+    // 最初の 2 回の move は本文の capture が呼ばれない（gestureState.dy は -10 → -60 の分を数えない）
+    sim.missMoveCaptures = 2
+    sim.start(CONTENT_Y)
+    sim.move(CONTENT_Y - 10, 16)
+    // 直す前: 本文は gestureState.dy（0）で判断して掴まず、保険の経路（onTouchMove）が掴む。ボタンは指を持ったまま
+    expect(sim.responder).toBe(body())
+    for (const d of [-60, -120]) sim.move(CONTENT_Y + d, 16)
+    expect(y()).toBeCloseTo(HALF_TY - 110, 1)
+    sim.end(600)
+    expect(button.counts).toEqual({ presses: 0, terminated: 1 })
+    expect(releases).toHaveLength(1)
+    expect(releases[0].gesture).toMatchObject({ owner: "body", via: "move", grants: 1, rejects: 0 })
+    expect(releases[0].releasedTY).toBeCloseTo(HALF_TY - 110, 1)
+    // 掴んだ瞬間に遊び幅（-10）の分だけ跳ばない（#984 の決まり。上の releasedTY）。離した記録の g.dy は RN の gestureState
+    // そのままで、取りこぼした分が grant の直後の move に入るので触れた所からの量（-120）になる
+    expect(releases[0].gesture?.releaseDy).toBeCloseTo(-120, 1)
+    expect(bodyTraces.at(-1)?.responder).toEqual({ grants: 1, rejects: 0, terminates: 0, terminationRequests: 0 })
+    // -debugSheet: 掴むと答えたときの判断の指の量は触れた所から（-10）で、取りこぼした gestureState.dy（0）とずれていた
+    expect(bodyTraces.at(-1)?.asks.move).toBe(1)
+    expect(bodyTraces.at(-1)?.lastAsk).toMatchObject({ answer: true, reason: "ok", gestureDy: 0, touches: 1 })
+    expect(bodyTraces.at(-1)?.lastAsk.fingerDy).toBeCloseTo(-10, 1)
+  })
+
+  it("入力欄（手放さない部品）から引いて保険の経路で動かし、近くで離して入力欄にフォーカスが入ったら外す", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const input = {}
+      const sim = contentSim(textInputChild(() => {
+        state.focus.current = input
+      }))
+      sim.start(CONTENT_Y)
+      for (const d of [-10, -40, -12]) sim.move(CONTENT_Y + d, 16)
+      expect(y()).toBeCloseTo(HALF_TY - 2, 1)
+      sim.end(600)
+      expect(releases).toHaveLength(1)
+      expect(releases[0].gesture).toMatchObject({ owner: "body", via: "touch" })
+      expect(state.focus.blurred).toEqual([input])
+      expect(state.focus.current).toBeNull()
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("入力欄をタップしたとき・触れた時点でその入力欄にフォーカスがあったときは、フォーカスを外さない", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const input = {}
+      const field = () => textInputChild(() => {
+        state.focus.current = input
+      })
+      const tap = contentSim(field())
+      tap.start(CONTENT_Y)
+      tap.move(CONTENT_Y - 2, 16)
+      tap.end(80)
+      expect(state.focus.current).toBe(input)
+      expect(state.focus.blurred).toEqual([])
+      advance(1000)
+      // フォーカスがあるまま、同じ入力欄から引いて近くで離す（中身のスクロールを止めているのはキーボードが作業領域を
+      // 縮めていない間なので、ここではキーボードの出入りは再現しない）
+      const drag = contentSim(field())
+      drag.start(CONTENT_Y)
+      for (const d of [-10, -40, -12]) drag.move(CONTENT_Y + d, 16)
+      drag.end(600)
+      expect(releases).toHaveLength(1)
+      expect(state.focus.current).toBe(input)
+      expect(state.focus.blurred).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("入力欄から引いている途中で指が取り消された（touchCancel）ときは、フォーカスに触らない", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const sim = contentSim(textInputChild(() => {
+        state.focus.current = {}
+      }))
+      sim.start(CONTENT_Y)
+      for (const d of [-10, -40]) sim.move(CONTENT_Y + d, 16)
+      sim.cancel()
+      advance(1000)
+      expect(releases).toHaveLength(0)
+      expect(y()).toBeCloseTo(HALF_TY, 1)
+      expect(state.focus.blurred).toEqual([])
+      expect(state.focus.refocused).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("別の入力欄 A にフォーカスがあるまま入力欄 B から引いて近くで離し、B にフォーカスが移ったら A へ戻す", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const a = {}
+      const b = {}
+      state.focus.current = a
+      const sim = contentSim(textInputChild(() => {
+        state.focus.current = b
+      }))
+      sim.start(CONTENT_Y)
+      for (const d of [-10, -40, -12]) sim.move(CONTENT_Y + d, 16)
+      sim.end(600)
+      expect(releases).toHaveLength(1)
+      expect(state.focus.current).toBe(a)
+      expect(state.focus.refocused).toEqual([a])
+      expect(state.focus.blurred).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("-debugSheet: 本文への問い合わせの回数・最後の答えと理由・本文の grant と断られた回数が、指ごとに残る（保険の掴みで消えない）", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const sim = contentSim(stubbornChild())
+    sim.start(CONTENT_Y)
+    sim.move(CONTENT_Y - 3, 16)
+    for (const d of [-10, -60, -120]) sim.move(CONTENT_Y + d, 16)
+    sim.end(600)
+    // 離したときの記録は保険の経路の掴みだけ（断られた掴みは見えない）
+    expect(releases[0].gesture).toMatchObject({ via: "touch", grants: 1, rejects: 0 })
+    // 指ごとの記録には、本文が掴んで断られたことが残る
+    const trace = bodyTraces.at(-1)
+    expect(trace?.asks).toEqual({ startCapture: 1, moveCapture: 4, move: 4 })
+    expect(trace?.responder).toEqual({ grants: 1, rejects: 1, terminates: 0, terminationRequests: 0 })
+    // 最後の問い合わせ: 保険の経路が指を持っているので掴まない
+    expect(trace?.lastAsk).toMatchObject({ answer: false, reason: "held", touches: 1 })
+    // 判断に使う指の量は触れた所から。gestureState.dy は RN の PanResponder が grant（-10 の所）で 0 に戻した後の量
+    expect(trace?.lastAsk.fingerDy).toBeCloseTo(-120, 1)
+    expect(trace?.lastAsk.gestureDy).toBeCloseTo(-110, 1)
+  })
+
+  it("-debugSheet: 遊び幅の手前の問い合わせは「いいえ（threshold）」、grant が来ない指（onTouch* だけ）は問い合わせ 0", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const tap = contentSim(null)
+    tap.start(CONTENT_Y)
+    tap.move(CONTENT_Y - 3, 16)
+    tap.end(80)
+    expect(bodyTraces.at(-1)?.lastAsk).toMatchObject({ answer: false, reason: "threshold" })
+    expect(bodyTraces.at(-1)?.lastAsk.fingerDy).toBeCloseTo(-3, 1)
+    advance(1000)
+
+    const t = touchOnly()
+    t.start(CONTENT_Y)
+    for (const d of [-10, -60]) t.move(CONTENT_Y + d)
+    t.end(600)
+    expect(bodyTraces.at(-1)).toMatchObject({
+      touchStarts: 1,
+      touchMoves: 2,
+      asks: { startCapture: 0, moveCapture: 0, move: 0 },
+      responder: { grants: 0, rejects: 0, terminates: 0, terminationRequests: 0 },
+    })
+    expect(bodyTraces.at(-1)?.lastAsk.answer).toBeNull()
+    expect(releases.at(-1)?.gesture).toMatchObject({ via: "touch" })
   })
 })
