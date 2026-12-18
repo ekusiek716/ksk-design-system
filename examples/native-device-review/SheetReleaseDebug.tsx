@@ -7,6 +7,7 @@ import {
   setSheetReleaseDebug,
   type SheetBodyAskReason,
   type SheetBodyTouchTrace,
+  type SheetFingerMovedReason,
   type SheetGestureAbandonedInfo,
   type SheetGestureTrace,
   type SheetReleaseDebugInfo,
@@ -22,6 +23,8 @@ import {
  * バウンスでシートを動かしたかを出す（どこで指が切れたか）。低い段で中身のスクロールを止めていたか（触れた時点）と、
  * 低い段の中身から上へ引いて広げたかも出す。responder の仕組みから本文に届いた問い合わせ（回数・最後の答えと理由・
  * 答えの材料）と、本文の grant・断られた・奪われた・手放すか聞かれた回数（指ごと。保険の経路の掴みで消えない）、
+ * 触れた時点で指を持った部品（誰も持たない・RN の Modal・中身の部品）と触れた所の部品の種類、
+ * 動かした指で入った入力欄のフォーカスを外した理由も出す。
  * シートの中身の押せる部品を押した数も出す。正しい値は README の -debugSheet の節。
  * 指を通すので（pointerEvents="none"）、表示があってもシートの操作は変わらない。
  */
@@ -83,6 +86,17 @@ const askReasonLabel: Record<SheetBodyAskReason, string> = {
   direction: '一番上の段の向き',
 }
 const fmtCount = (n: number) => (Number.isFinite(n) ? String(n) : '—')
+const startHolderLabel: Record<SheetBodyTouchTrace['startHolder'], string> = {
+  none: 'なし（本文が Modal の手前で止めた）',
+  modal: 'RN の Modal',
+  inner: '中身の部品・つまみ',
+}
+const blurReasonLabel: Record<SheetFingerMovedReason, string> = {
+  touch: 'JS の指の位置でシートを動かした',
+  sheet: 'シートを動かした',
+  bounce: 'バウンスでシートを動かした',
+  scroll: '中身をスクロールした',
+}
 
 /** 本文（中身）に触れた最後の指の診断の行（どこで指が切れたか） */
 function bodyLines(body: SheetBodyTouchTrace): string[] {
@@ -97,7 +111,10 @@ function bodyLines(body: SheetBodyTouchTrace): string[] {
     `最後の答え ${body.lastAsk.answer === null ? '問い合わせ無し' : body.lastAsk.answer ? 'はい' : 'いいえ'}${body.lastAsk.reason ? `（${askReasonLabel[body.lastAsk.reason]}）` : ''}`,
     `答えの材料 指の量 ${fmt1(body.lastAsk.fingerDy)}・gestureState ${fmt1(body.lastAsk.gestureDy)}・指の数 ${fmtCount(body.lastAsk.touches)}`,
     `本文の grant ${body.responder.grants}・断られ ${body.responder.rejects}・奪われ ${body.responder.terminates}・手放すか聞かれ ${body.responder.terminationRequests}`,
-    ...(body.blurredInput ? ['入力欄のフォーカス 引いた指で入ったので外した'] : []),
+    // 触れた時点で指を持った部品（文字・余白からなら なし。Modal なら本文に move の問い合わせが届かない）
+    `触れた時の持ち主 ${startHolderLabel[body.startHolder]}・触れた所 ${body.target}`,
+    ...(body.blurredInput && body.blurReason ? [`入力欄のフォーカス 外した（${blurReasonLabel[body.blurReason]}指で入った）`] : []),
+    ...(body.lateFocus ? ['離した後に入力欄へフォーカスが入った（JS の押下より後）'] : []),
   ]
 }
 
@@ -175,9 +192,13 @@ function SheetReleaseDebugPanel() {
   </View>
 }
 
-/** -debugSheet が付いていたら登録する（アプリの起動時に 1 回） */
-export function enableSheetReleaseDebug() {
+/**
+ * -debugSheet が付いていたら登録する（アプリの起動時に 1 回）。
+ * modalTakesTouch: 確認用に、文字・余白から触れた指を RN の Modal に取らせる（起動引数 -sheetModalTakesTouch 1。直す前の動きと比べる）
+ */
+export function enableSheetReleaseDebug(options: { modalTakesTouch?: boolean } = {}) {
   setSheetReleaseDebug({
+    modalTakesTouch: options.modalTakesTouch === true,
     onRelease: info => {
       last = { kind: 'release', info }
       notify()

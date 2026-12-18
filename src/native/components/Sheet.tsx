@@ -51,10 +51,12 @@ import {
 import {
   createSheetBodyTouchTracer,
   createSheetGestureTracer,
+  isSheetModalTakesTouch,
   renderSheetReleaseDebugOverlay,
   reportSheetGestureAbandoned,
   reportSheetRelease,
   type SheetBodyAskReason,
+  type SheetFingerMovedReason,
   type SheetGestureTrace,
 } from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
@@ -505,6 +507,27 @@ function createNativePullState() {
   }
 }
 
+/** 本文に触れている指が何を動かしたか（fingerMovedRef） */
+function createFingerMoved() {
+  return { travel: 0, touch: false, sheet: false, bounce: false, scroll: false }
+}
+
+/** 動かした指を離した後、遅れて入るフォーカスを見張る時間（ms。-debugSheet の診断だけ） */
+const LATE_FOCUS_WATCH_MS = 300
+
+/**
+ * 触れた所の部品の種類（-debugSheet）。RN の合成イベントの target（Fabric では部品の公開インスタンス）の部品名。
+ * 文字は RCTParagraph、ふつうの View は RCTView。分からなければ「不明」
+ */
+function describeTouchTarget(e: GestureResponderEvent): string {
+  const target = (e as unknown as { target?: unknown }).target
+  if (typeof target === "number") return `tag ${target}`
+  if (target == null || typeof target !== "object") return "不明"
+  const t = target as { viewConfig?: { uiViewClassName?: unknown }; nodeName?: unknown; tagName?: unknown }
+  const name = t.viewConfig?.uiViewClassName ?? t.nodeName ?? t.tagName
+  return typeof name === "string" && name ? name : "不明"
+}
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
 }
@@ -660,6 +683,14 @@ function SnapBottomSheet({
   // JS に指が届かなくなる（受付の実測 2026-12-17 で確かめたのは「本文に grant も reject も来ない」まで。touchCancel で
   // 切れるのは仮説で、-debugSheet の「中身の指」の行で確かめる）。届いていれば、バウンスの代わりにこの位置でシートを動かす
   const bodyTouchRef = useRef({ alive: false, startPageY: 0, lastPageY: 0 })
+  // 本文に触れている指が何を動かしたか（指ごと。onTouchStart で消す）。travel: 触れた所からの縦横の最大の移動（pt）。
+  // touch / sheet / bounce: 保険の経路・本文やつまみの responder・中身のバウンスでシートを動かした、scroll: 中身をスクロールした。
+  // 遊び幅（6pt）を越えて何かを動かした指を離したとき、その指で入った入力欄のフォーカスを外す（iOS 標準のシートと同じく、
+  // 引いた・スクロールした指ではフォーカスしない）
+  const fingerMovedRef = useRef(createFingerMoved())
+  // 動かした指を離した後、遅れて入るフォーカスを見張る時間（診断だけ。外さない）
+  const lateFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(lateFocusTimerRef.current), [])
   // 中身のネイティブのドラッグ（onScrollBeginDrag〜onScrollEndDrag）でシートを動かす状態。
   // eligible: このドラッグは中身が一番上から始まった（canStartBouncePull）。pulling: バウンスでシートを動かしている。
   // usesTouch: JS に指が届いているので、その位置で動かす。touchBaseY: ネイティブのドラッグが始まった時点の指の位置
@@ -1198,6 +1229,8 @@ function SnapBottomSheet({
         receivedTracker.add(g.dy, receivedTime())
         drag.lastDy = g.dy
         if (Math.abs(g.dy - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
+        // この指でシートを動かした（離したとき、この指で入ったフォーカスを外す。fingerMovedRef）
+        if (drag.moved) fingerMovedRef.current.sheet = true
         if (drag.start === null) return
         setTranslateY(resolveDragTranslateY(drag.start, g.dy - drag.grantDy, configRef.current))
       },
@@ -1276,6 +1309,26 @@ function SnapBottomSheet({
         ...handlers,
         ...(isBody
           ? {
+              // ── 触れた時点で、指を RN の Modal へ泡立たせない（iOS） ──
+              // RN の Modal（RCTModalHostView）は、触れた時点の responder の問い合わせに必ず true を返す（Modal.js の
+              // _shouldSetResponder）。中身の誰も指を取らない所（onPress の無い文字・余白）から触れると、本文（false）の外側の
+              // Modal が responder になり、その後の move の問い合わせは Modal と触れた所の共通の祖先（Modal 自身）から外側に
+              // しか聞かない（ReactFabric-prod.js の ResponderEventPlugin）。本文には問い合わせが届かず、本来の経路（grant）で
+              // 掴めなかった（#991 の受付の実測: 本文への問い合わせ move 0）。押せる部品・入力欄の上からの指は、その部品が
+              // 触れた時点で responder になるので、本文は問い合わせを受けて掴める。
+              // そこで本文の触れた時点の問い合わせ（bubble。中身の部品・中身の ScrollView の後に聞かれるので、それらが取った
+              // 指ではここは呼ばれない）で、問い合わせの泡立ちを止める（stopPropagation。ResponderEventPlugin は
+              // isPropagationStopped を見て次の部品に聞かない）。誰も responder にならないので、move の問い合わせは触れた所から
+              // 聞き直され、本文に届く（押せる部品の上からと同じく 6pt で掴む）。部品を JS の responder にしないので、中身の
+              // ScrollView（入れ子の横スクロールも）のネイティブのスクロールにも関わらない（iOS の ScrollView は祖先が JS の
+              // responder の間スクロールを始めない。RCTScrollViewComponentView の _shouldDisableScrollInteraction）。
+              // Android は今までどおり（止めない）
+              onStartShouldSetPanResponder: (e) => {
+                const stop = Platform.OS === "ios" && !isSheetModalTakesTouch()
+                if (stop) e?.stopPropagation?.()
+                bodyTracer.startAsked(stop)
+                return false
+              },
               // 本文だけ: responder の仕組みからの問い合わせを -debugSheet に記録する（grant が来ない理由の手がかり）
               onStartShouldSetPanResponderCapture: (e, g) => {
                 bodyTracer.askStartCapture()
@@ -1413,6 +1466,7 @@ function SnapBottomSheet({
           }
           if (offsetY >= -SCROLL_TOP_EPSILON) return
           p.pulling = true
+          fingerMovedRef.current.bounce = true
           p.usesTouch = bodyTouchRef.current.alive
           p.estimateOffset = 0
           p.lastEstimate = 0
@@ -1560,6 +1614,7 @@ function SnapBottomSheet({
         if (scrolledThisTouchRef.current || keyboardReducedViewportRef.current) return
         if (!shouldCaptureDrag(dy, bodyCaptureState(dx))) return
         touchPull.pulling = true
+        fingerMovedRef.current.touch = true
         heldByRef.current = "touch"
         setBodyDragging(true)
         handlers.onPanResponderGrant?.(touchEvent(e, y), synthGesture(dy, dx))
@@ -1582,19 +1637,51 @@ function SnapBottomSheet({
           return
         }
         handlers.onPanResponderRelease?.(ev, synthGesture(dy, touchPull.lastDx))
-        // この経路では、本文の掴みを断った部品（iOS の TextInput。rejectResponderTermination の既定 true）が指を持ったまま
-        // なので、離した指は RN からその部品にも届き、押した所の近くで離すと押下になる。TextInput は押下で自分に
-        // フォーカスを入れる（TextInput.js の onPress）。シートを引いた指で入ったフォーカスは外す（iOS 標準のシートでも、
-        // 入力欄から引いてシートを動かした指ではフォーカスは入らない）。RN は responder の release を onTouchEnd より先に
-        // 回すので、ここではもうフォーカスが入っている。触れた時点で別の入力欄にフォーカスがあったなら、そちらへ戻す
-        // （同じ入力欄ならそのまま）
-        const focused = focusedInput()
-        if (focused != null && focused !== touchPull.focusedAtStart) {
-          if (touchPull.focusedAtStart != null) focusInput(touchPull.focusedAtStart)
-          else blurInput(focused)
-          bodyTracer.blurredInput()
-        }
       },
+    }
+
+    // ── 引いた・スクロールした指で入ったフォーカスを外す ──
+    // 指を手放さない部品（iOS の TextInput。rejectResponderTermination の既定 true）から引いた指は、シートを動かしても
+    // （保険の経路・中身のバウンス）、中身をスクロールしても、responder はその部品のまま。離した指は RN からその部品にも
+    // 届き、押した所の近く（Pressability の押下の範囲。下へ 30pt・上と横へ 20pt）で離すと押下になって、TextInput は
+    // 自分にフォーカスを入れる（TextInput.js の onPress）。iOS 標準のシートでは、引いた・スクロールした指で入力欄に
+    // フォーカスは入らないので、遊び幅（6pt）を越えて何かを動かした指で入ったフォーカスは外す。RN は responder の release を
+    // onTouchEnd より先に回す（eventPluginOrder）ので、onTouchEnd ではもうフォーカスが入っている。触れた時点で別の入力欄に
+    // フォーカスがあったなら、そちらへ戻す（同じ入力欄ならそのまま）。押下は TextInput の中で決まり、外から取り消す公開の
+    // 口が無いので、入ったフォーカスを外すだけ（focus と blur の命令が同じ処理の中で続けて出る）
+    const fingerMovedReason = (): SheetFingerMovedReason | null => {
+      const m = fingerMovedRef.current
+      if (m.travel < DRAG_THRESHOLD) return null
+      return m.touch ? "touch" : m.bounce ? "bounce" : m.sheet ? "sheet" : m.scroll ? "scroll" : null
+    }
+    const settleFingerFocus = () => {
+      const reason = fingerMovedReason()
+      if (reason === null) return
+      const before = touchPull.focusedAtStart
+      const focused = focusedInput()
+      if (focused != null && focused !== before) {
+        if (before != null) focusInput(before)
+        else blurInput(focused)
+        bodyTracer.blurredInput(reason)
+      }
+      // 診断: 離した後に遅れてフォーカスが入るか（JS の押下より後＝ネイティブのフォーカスの可能性）。外さない。
+      // 次の指が触れたら見張りをやめる（onTouchStart）
+      if (!bodyTracer.active()) return
+      const settled = focusedInput()
+      clearTimeout(lateFocusTimerRef.current)
+      lateFocusTimerRef.current = setTimeout(() => {
+        const now = focusedInput()
+        if (now != null && now !== settled) bodyTracer.lateFocus()
+      }, LATE_FOCUS_WATCH_MS)
+    }
+    // 指の移動の量（触れた所から縦横の大きいほう）。保険の経路と同じく追っている指（identifier）の位置で測る
+    const noteFingerTravel = (e: GestureResponderEvent) => {
+      const touch = trackedTouch(e, "touches")
+      if (typeof touch?.pageY !== "number" || !Number.isFinite(touchPull.startY)) return
+      const dy = Math.abs(touch.pageY - touchPull.startY)
+      const dx = typeof touch.pageX === "number" && Number.isFinite(touchPull.startX) ? Math.abs(touch.pageX - touchPull.startX) : 0
+      const m = fingerMovedRef.current
+      m.travel = Math.max(m.travel, dx, dy)
     }
 
     Object.assign(body.panHandlers, {
@@ -1615,21 +1702,26 @@ function SnapBottomSheet({
           scrolledThisTouchRef.current = false
           touchStartScrollTopRef.current = scrollTopRef.current
           pullByTouch.start(e)
+          fingerMovedRef.current = createFingerMoved()
+          clearTimeout(lateFocusTimerRef.current)
         } else {
           pullByTouch.extraTouch()
         }
-        bodyTracer.touchStart(y, touchStartLockedRef.current)
+        bodyTracer.touchStart(y, touchStartLockedRef.current, describeTouchTarget(e))
       },
       onTouchMove: (e: GestureResponderEvent) => {
         const y = pageYOfTouch(e)
         if (Number.isFinite(y)) bodyTouchRef.current.lastPageY = y
         bodyTracer.touchMove(y)
+        noteFingerTravel(e)
         bounce.touchMove()
         pullByTouch.move(e)
       },
       onTouchEnd: (e: GestureResponderEvent) => {
-        if ((e.nativeEvent?.touches?.length ?? 0) === 0) bodyTouchRef.current.alive = false
+        const allUp = (e.nativeEvent?.touches?.length ?? 0) === 0
+        if (allUp) bodyTouchRef.current.alive = false
         pullByTouch.end(e, false)
+        if (allUp) settleFingerFocus()
         bodyTracer.touchEnd(false)
       },
       onTouchCancel: (e: GestureResponderEvent) => {
@@ -1662,6 +1754,11 @@ function SnapBottomSheet({
     // 指を置いた位置より先へ上にスクロールした（一番上のバウンス＝負の値は数えない）。
     // 指を離した後の慣性のスクロールでも立つが、次の指を置いたときに消える
     if (y > Math.max(touchStartScrollTopRef.current, 0) + SCROLL_TOP_EPSILON) scrolledThisTouchRef.current = true
+    // 触れている指で中身が動いた（スクロール・バウンス）。離したとき、この指で入ったフォーカスを外す（fingerMovedRef）。
+    // 指で中身を引いている間（onScrollBeginDrag〜onScrollEndDrag）だけ数える（キーボードの出入り・プログラムからのスクロールは数えない）
+    if (bodyTouchRef.current.alive && nativePullRef.current.dragging && Math.abs(y - touchStartScrollTopRef.current) > SCROLL_TOP_EPSILON) {
+      fingerMovedRef.current.scroll = true
+    }
     pan.bounce.scroll(y)
     // 中身が一番上に戻って止まった・一番上から離れた（ドラッグと慣性の途中は決め直さない）
     refreshScrollLock()

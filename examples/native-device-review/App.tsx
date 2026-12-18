@@ -14,7 +14,11 @@ import { KeyboardAwareSheetFooter } from '../../src/native/components/KeyboardAw
 import { enableSheetReleaseDebug, isDebugFlagOn, recordReviewPress, useReviewPresses } from './SheetReleaseDebug'
 
 // 起動引数 -debugSheet 1（iOS）: シートを離したときの判断（速さ・予測した位置・選んだ段）を右上に出す。付けなければ何も変わらない
-if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) enableSheetReleaseDebug()
+// 起動引数 -sheetModalTakesTouch 1（-debugSheet 1 と一緒に）: 文字・余白から触れた指を RN の Modal に取らせる（直す前の動き）。
+// 直しの効き目を同じ .app で比べるため。付けなければ直した動き
+if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) {
+  enableSheetReleaseDebug({ modalTakesTouch: isDebugFlagOn(Settings.get('sheetModalTakesTouch')) })
+}
 
 const LONG_JA = '過去問の演習で間違えた問題だけを、弱点の分野ごとにまとめて復習する'
 const LONG_WORD = 'ThisIsAVeryLongUnbrokenLabelWithoutAnySpacesToCheckWrapping'
