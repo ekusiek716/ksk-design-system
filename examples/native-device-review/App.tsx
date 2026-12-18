@@ -14,7 +14,12 @@ import { KeyboardAwareSheetFooter } from '../../src/native/components/KeyboardAw
 import { enableSheetReleaseDebug, isDebugFlagOn, recordReviewPress, useReviewPresses } from './SheetReleaseDebug'
 
 // 起動引数 -debugSheet 1（iOS）: シートを離したときの判断（速さ・予測した位置・選んだ段）を右上に出す。付けなければ何も変わらない
-if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) enableSheetReleaseDebug()
+// 起動引数 -sheetContentResponder 0（-debugSheet 1 と一緒に）: Sheet の中身の受け皿を外す（文字・余白から触れた指を RN の Modal が持つ、
+// 直す前の動き）。受け皿の効き目を同じ .app で比べるため。付けなければ受け皿あり
+if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) {
+  const contentResponder = Settings.get('sheetContentResponder')
+  enableSheetReleaseDebug({ disableContentResponder: contentResponder != null && !isDebugFlagOn(contentResponder) })
+}
 
 const LONG_JA = '過去問の演習で間違えた問題だけを、弱点の分野ごとにまとめて復習する'
 const LONG_WORD = 'ThisIsAVeryLongUnbrokenLabelWithoutAnySpacesToCheckWrapping'

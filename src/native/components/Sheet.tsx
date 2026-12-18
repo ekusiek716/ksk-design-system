@@ -51,10 +51,12 @@ import {
 import {
   createSheetBodyTouchTracer,
   createSheetGestureTracer,
+  isSheetContentResponderDisabled,
   renderSheetReleaseDebugOverlay,
   reportSheetGestureAbandoned,
   reportSheetRelease,
   type SheetBodyAskReason,
+  type SheetFingerMovedReason,
   type SheetGestureTrace,
 } from "../sheet-release-debug"
 import { createVelocityTracker } from "../../lib/motion"
@@ -505,6 +507,27 @@ function createNativePullState() {
   }
 }
 
+/** 本文に触れている指が何を動かしたか（fingerMovedRef） */
+function createFingerMoved() {
+  return { travel: 0, touch: false, sheet: false, bounce: false, scroll: false }
+}
+
+/** 動かした指を離した後、遅れて入るフォーカスを見張る時間（ms。-debugSheet の診断だけ） */
+const LATE_FOCUS_WATCH_MS = 300
+
+/**
+ * 触れた所の部品の種類（-debugSheet）。RN の合成イベントの target（Fabric では部品の公開インスタンス）の部品名。
+ * 文字は RCTParagraph、ふつうの View は RCTView。分からなければ「不明」
+ */
+function describeTouchTarget(e: GestureResponderEvent): string {
+  const target = (e as unknown as { target?: unknown }).target
+  if (typeof target === "number") return `tag ${target}`
+  if (target == null || typeof target !== "object") return "不明"
+  const t = target as { viewConfig?: { uiViewClassName?: unknown }; nodeName?: unknown; tagName?: unknown }
+  const name = t.viewConfig?.uiViewClassName ?? t.nodeName ?? t.tagName
+  return typeof name === "string" && name ? name : "不明"
+}
+
 function clamp(v: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, v))
 }
@@ -660,6 +683,14 @@ function SnapBottomSheet({
   // JS に指が届かなくなる（受付の実測 2026-12-17 で確かめたのは「本文に grant も reject も来ない」まで。touchCancel で
   // 切れるのは仮説で、-debugSheet の「中身の指」の行で確かめる）。届いていれば、バウンスの代わりにこの位置でシートを動かす
   const bodyTouchRef = useRef({ alive: false, startPageY: 0, lastPageY: 0 })
+  // 本文に触れている指が何を動かしたか（指ごと。onTouchStart で消す）。travel: 触れた所からの縦横の最大の移動（pt）。
+  // touch / sheet / bounce: 保険の経路・本文やつまみの responder・中身のバウンスでシートを動かした、scroll: 中身をスクロールした。
+  // 遊び幅（6pt）を越えて何かを動かした指を離したとき、その指で入った入力欄のフォーカスを外す（iOS 標準のシートと同じく、
+  // 引いた・スクロールした指ではフォーカスしない）
+  const fingerMovedRef = useRef(createFingerMoved())
+  // 動かした指を離した後、遅れて入るフォーカスを見張る時間（診断だけ。外さない）
+  const lateFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(lateFocusTimerRef.current), [])
   // 中身のネイティブのドラッグ（onScrollBeginDrag〜onScrollEndDrag）でシートを動かす状態。
   // eligible: このドラッグは中身が一番上から始まった（canStartBouncePull）。pulling: バウンスでシートを動かしている。
   // usesTouch: JS に指が届いているので、その位置で動かす。touchBaseY: ネイティブのドラッグが始まった時点の指の位置
@@ -703,6 +734,9 @@ function SnapBottomSheet({
   // 下スワイプの close を親が拒否したときに snap へ戻す timer（#797）
   const rejectedCloseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const keyboardReducedViewportRef = useRef(false)
+  // ソフトキーボードが出ている（出始めた）か。中身の受け皿は、このときは取らない（ScrollView の「外をタップしたら
+  // キーボードを閉じる」に任せる）
+  const keyboardOpenRef = useLatestRef(keyboardOpen)
   useEffect(() => {
     keyboardReducedViewportRef.current = keyboardReducedViewport
   }, [keyboardReducedViewport])
@@ -1198,6 +1232,8 @@ function SnapBottomSheet({
         receivedTracker.add(g.dy, receivedTime())
         drag.lastDy = g.dy
         if (Math.abs(g.dy - drag.grantDy) >= DRAG_THRESHOLD) drag.moved = true
+        // この指でシートを動かした（離したとき、この指で入ったフォーカスを外す。fingerMovedRef）
+        if (drag.moved) fingerMovedRef.current.sheet = true
         if (drag.start === null) return
         setTranslateY(resolveDragTranslateY(drag.start, g.dy - drag.grantDy, configRef.current))
       },
@@ -1413,6 +1449,7 @@ function SnapBottomSheet({
           }
           if (offsetY >= -SCROLL_TOP_EPSILON) return
           p.pulling = true
+          fingerMovedRef.current.bounce = true
           p.usesTouch = bodyTouchRef.current.alive
           p.estimateOffset = 0
           p.lastEstimate = 0
@@ -1560,6 +1597,7 @@ function SnapBottomSheet({
         if (scrolledThisTouchRef.current || keyboardReducedViewportRef.current) return
         if (!shouldCaptureDrag(dy, bodyCaptureState(dx))) return
         touchPull.pulling = true
+        fingerMovedRef.current.touch = true
         heldByRef.current = "touch"
         setBodyDragging(true)
         handlers.onPanResponderGrant?.(touchEvent(e, y), synthGesture(dy, dx))
@@ -1582,18 +1620,82 @@ function SnapBottomSheet({
           return
         }
         handlers.onPanResponderRelease?.(ev, synthGesture(dy, touchPull.lastDx))
-        // この経路では、本文の掴みを断った部品（iOS の TextInput。rejectResponderTermination の既定 true）が指を持ったまま
-        // なので、離した指は RN からその部品にも届き、押した所の近くで離すと押下になる。TextInput は押下で自分に
-        // フォーカスを入れる（TextInput.js の onPress）。シートを引いた指で入ったフォーカスは外す（iOS 標準のシートでも、
-        // 入力欄から引いてシートを動かした指ではフォーカスは入らない）。RN は responder の release を onTouchEnd より先に
-        // 回すので、ここではもうフォーカスが入っている。触れた時点で別の入力欄にフォーカスがあったなら、そちらへ戻す
-        // （同じ入力欄ならそのまま）
-        const focused = focusedInput()
-        if (focused != null && focused !== touchPull.focusedAtStart) {
-          if (touchPull.focusedAtStart != null) focusInput(touchPull.focusedAtStart)
-          else blurInput(focused)
-          bodyTracer.blurredInput()
-        }
+      },
+    }
+
+    // ── 引いた・スクロールした指で入ったフォーカスを外す ──
+    // 指を手放さない部品（iOS の TextInput。rejectResponderTermination の既定 true）から引いた指は、シートを動かしても
+    // （保険の経路・中身のバウンス）、中身をスクロールしても、responder はその部品のまま。離した指は RN からその部品にも
+    // 届き、押した所の近く（Pressability の押下の範囲。下へ 30pt・上と横へ 20pt）で離すと押下になって、TextInput は
+    // 自分にフォーカスを入れる（TextInput.js の onPress）。iOS 標準のシートでは、引いた・スクロールした指で入力欄に
+    // フォーカスは入らないので、遊び幅（6pt）を越えて何かを動かした指で入ったフォーカスは外す。RN は responder の release を
+    // onTouchEnd より先に回す（eventPluginOrder）ので、onTouchEnd ではもうフォーカスが入っている。触れた時点で別の入力欄に
+    // フォーカスがあったなら、そちらへ戻す（同じ入力欄ならそのまま）。押下は TextInput の中で決まり、外から取り消す公開の
+    // 口が無いので、入ったフォーカスを外すだけ（focus と blur の命令が同じ処理の中で続けて出る）
+    const fingerMovedReason = (): SheetFingerMovedReason | null => {
+      const m = fingerMovedRef.current
+      if (m.travel < DRAG_THRESHOLD) return null
+      return m.touch ? "touch" : m.bounce ? "bounce" : m.sheet ? "sheet" : m.scroll ? "scroll" : null
+    }
+    const settleFingerFocus = () => {
+      const reason = fingerMovedReason()
+      if (reason === null) return
+      const before = touchPull.focusedAtStart
+      const focused = focusedInput()
+      if (focused != null && focused !== before) {
+        if (before != null) focusInput(before)
+        else blurInput(focused)
+        bodyTracer.blurredInput(reason)
+      }
+      // 診断: 離した後に遅れてフォーカスが入るか（JS の押下より後＝ネイティブのフォーカスの可能性）。外さない。
+      // 次の指が触れたら見張りをやめる（onTouchStart）
+      const settled = focusedInput()
+      clearTimeout(lateFocusTimerRef.current)
+      lateFocusTimerRef.current = setTimeout(() => {
+        const now = focusedInput()
+        if (now != null && now !== settled) bodyTracer.lateFocus()
+      }, LATE_FOCUS_WATCH_MS)
+    }
+    // 指の移動の量（触れた所から縦横の大きいほう）。保険の経路と同じく追っている指（identifier）の位置で測る
+    const noteFingerTravel = (e: GestureResponderEvent) => {
+      const touch = trackedTouch(e, "touches")
+      if (typeof touch?.pageY !== "number" || !Number.isFinite(touchPull.startY)) return
+      const dy = Math.abs(touch.pageY - touchPull.startY)
+      const dx = typeof touch.pageX === "number" && Number.isFinite(touchPull.startX) ? Math.abs(touch.pageX - touchPull.startX) : 0
+      const m = fingerMovedRef.current
+      m.travel = Math.max(m.travel, dx, dy)
+    }
+
+    // ── 中身の触れた時点の受け皿（iOS） ──
+    // RN の Modal（RCTModalHostView）は、触れた時点の responder の問い合わせに必ず true を返す（Modal.js の
+    // _shouldSetResponder。指を Modal の外へ泡立たせないため）。中身の誰も指を取らない所（onPress の無い文字・余白）から
+    // 触れると、本文（false）の外側の Modal が responder になり、その後の move の問い合わせは Modal と触れた所の共通の
+    // 祖先（Modal 自身）から外側にしか聞かない（ReactFabric-prod.js の ResponderEventPlugin）。本文には問い合わせが
+    // 届かず、本来の経路（grant）で掴めなかった（#991 の受付の実測: 本文への問い合わせ move 0）。
+    // 押せる部品の上からの指は、その部品が触れた時点で responder になるので、本文は問い合わせを受けて掴める。
+    // そこで中身の ScrollView の中（中身の部品の外側）に受け皿を置き、中身の誰も取らなかった指を Modal より先に持つ。
+    // 受け皿は頼まれたらいつでも手放すので、押せる部品の上からの指と同じく、本文が 6pt で掴み（本文に手放す）、
+    // 中身がスクロールを始めれば ScrollView が取る。ScrollView の祖先に置くと、iOS の ScrollView は祖先が JS の
+    // responder の間スクロールを始めない（RCTScrollViewComponentView の _shouldDisableScrollInteraction）ので、中身の中に置く。
+    // キーボードが出ている間は取らない（ScrollView の「中身の外をタップしたらキーボードを閉じる」が中身の部品の後に
+    // 聞かれるので、受け皿が先に取るとそれが効かなくなる）。Android は今までどおり（取らない）
+    const keyboardShown = () =>
+      keyboardOpenRef.current || (Keyboard as unknown as { isVisible?: () => boolean }).isVisible?.() === true
+    const contentResponder = {
+      onStartShouldSetResponder: () => {
+        const claim = Platform.OS === "ios" && !isSheetContentResponderDisabled() && !keyboardShown()
+        bodyTracer.contentAsked(claim)
+        return claim
+      },
+      // ネイティブの部品は止めない（false。受け皿は ScrollView の中なので、ScrollView のスクロールにも関わらない）
+      onResponderGrant: () => {
+        bodyTracer.contentResponder("grants")
+        return false
+      },
+      onResponderTerminationRequest: () => true,
+      // 本文の grant は手放すかを聞く前に実行される（heldBy が body）。それ以外はスクロールを始めた ScrollView など
+      onResponderTerminate: () => {
+        bodyTracer.contentResponder(heldByRef.current === "body" ? "toBody" : "toOther")
       },
     }
 
@@ -1615,21 +1717,26 @@ function SnapBottomSheet({
           scrolledThisTouchRef.current = false
           touchStartScrollTopRef.current = scrollTopRef.current
           pullByTouch.start(e)
+          fingerMovedRef.current = createFingerMoved()
+          clearTimeout(lateFocusTimerRef.current)
         } else {
           pullByTouch.extraTouch()
         }
-        bodyTracer.touchStart(y, touchStartLockedRef.current)
+        bodyTracer.touchStart(y, touchStartLockedRef.current, describeTouchTarget(e))
       },
       onTouchMove: (e: GestureResponderEvent) => {
         const y = pageYOfTouch(e)
         if (Number.isFinite(y)) bodyTouchRef.current.lastPageY = y
         bodyTracer.touchMove(y)
+        noteFingerTravel(e)
         bounce.touchMove()
         pullByTouch.move(e)
       },
       onTouchEnd: (e: GestureResponderEvent) => {
-        if ((e.nativeEvent?.touches?.length ?? 0) === 0) bodyTouchRef.current.alive = false
+        const allUp = (e.nativeEvent?.touches?.length ?? 0) === 0
+        if (allUp) bodyTouchRef.current.alive = false
         pullByTouch.end(e, false)
+        if (allUp) settleFingerFocus()
         bodyTracer.touchEnd(false)
       },
       onTouchCancel: (e: GestureResponderEvent) => {
@@ -1641,6 +1748,7 @@ function SnapBottomSheet({
     return {
       bounce,
       body,
+      contentResponder,
       handle: PanResponder.create({
         ...owned("handle"),
         // The handle owns its touch from the start, independently of the
@@ -1662,6 +1770,10 @@ function SnapBottomSheet({
     // 指を置いた位置より先へ上にスクロールした（一番上のバウンス＝負の値は数えない）。
     // 指を離した後の慣性のスクロールでも立つが、次の指を置いたときに消える
     if (y > Math.max(touchStartScrollTopRef.current, 0) + SCROLL_TOP_EPSILON) scrolledThisTouchRef.current = true
+    // 触れている指で中身が動いた（スクロール・バウンス）。離したとき、この指で入ったフォーカスを外す（fingerMovedRef）
+    if (bodyTouchRef.current.alive && Math.abs(y - touchStartScrollTopRef.current) > SCROLL_TOP_EPSILON) {
+      fingerMovedRef.current.scroll = true
+    }
     pan.bounce.scroll(y)
     // 中身が一番上に戻って止まった・一番上から離れた（ドラッグと慣性の途中は決め直さない）
     refreshScrollLock()
@@ -1805,12 +1917,6 @@ function SnapBottomSheet({
                 scrollContentHRef.current = h
               }}
               style={{ flex: 1 }}
-              contentContainerStyle={{
-                paddingHorizontal: scales.spacing.scale[4],
-                // footer 実測高 + 60px の余白を空け、コンテンツ末尾が footer に
-                // 重ならない・ぶつからないようにする。
-                paddingBottom: footer ? footerH + FOOTER_GAP : scales.spacing.scale[4],
-              }}
               onScroll={onContentScroll}
               onScrollBeginDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
                 // 新しいドラッグが始まった: 前の慣性は止まっている（onMomentumScrollEnd が来ないことがある）
@@ -1842,8 +1948,21 @@ function SnapBottomSheet({
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets={false}
             >
-              {/* バウンスでシートを動かしている間だけ、中身のバウンスを打ち消す（contentCounterY） */}
-              <Animated.View style={{ transform: [{ translateY: contentCounterY }] }}>{children}</Animated.View>
+              {/* バウンスでシートを動かしている間だけ、中身のバウンスを打ち消す（contentCounterY）。
+                  中身の触れた時点の受け皿（pan.contentResponder。iOS）も兼ねる。余白から触れた指も受け皿が持つよう、
+                  中身の余白はこの要素に付ける（ScrollView の contentContainerStyle に付けると、余白は受け皿の外になる） */}
+              <Animated.View
+                {...pan.contentResponder}
+                style={{
+                  paddingHorizontal: scales.spacing.scale[4],
+                  // footer 実測高 + 60px の余白を空け、コンテンツ末尾が footer に
+                  // 重ならない・ぶつからないようにする。
+                  paddingBottom: footer ? footerH + FOOTER_GAP : scales.spacing.scale[4],
+                  transform: [{ translateY: contentCounterY }],
+                }}
+              >
+                {children}
+              </Animated.View>
             </Animated.ScrollView>
           </Animated.View>
 

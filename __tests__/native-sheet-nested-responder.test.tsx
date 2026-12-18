@@ -67,7 +67,7 @@ vi.mock("react-native", async () => {
   }
 })
 
-import { AccessibilityInfo, Animated, PanResponder, Platform, TextInput, type GestureResponderHandlers } from "react-native"
+import { AccessibilityInfo, Animated, Keyboard, PanResponder, Platform, TextInput, type GestureResponderHandlers } from "react-native"
 import { Sheet } from "../src/native/components/Sheet"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 import {
@@ -175,6 +175,15 @@ class ResponderSim {
    * grant が来なかった理由の候補の 1 つ。仮説）
    */
   missMoveCaptures = 0
+  /**
+   * RN の Modal（RCTModalHostView）の役。Modal.js の _shouldSetResponder は触れた時点の問い合わせに必ず true を返す
+   * （Modal.js 347・367 行）。本文より外側（root 寄り）にあり、中身の誰も取らなかった指は触れた時点で Modal が持つ。
+   * Modal が持つと、move の問い合わせは Modal と触れた所の共通の祖先（Modal 自身）から外側にしか聞かない
+   * （ReactFabric-prod.js 770〜812 行）ので、本文には届かない
+   */
+  modal: Handlers | null = null
+  /** Sheet が中身の ScrollView の中に置いた、触れた時点の受け皿（中身の部品と ScrollView の間）。毎回 props から読む */
+  sink: (() => Handlers) | null = null
   private pageX = 201
   get time() {
     return touchClock
@@ -233,9 +242,9 @@ class ResponderSim {
     }
   }
 
-  /** 中身を触ったときの経路（内→外）: 入力欄など → ScrollView → 本文 */
+  /** 中身を触ったときの経路（内→外）: 入力欄など → 受け皿 → ScrollView → 本文 → Modal */
   private contentPath(): Handlers[] {
-    return [this.child, this.scrollView, body() as Handlers].filter((h): h is Handlers => h !== null)
+    return [this.child, this.sink?.() ?? null, this.scrollView, body() as Handlers, this.modal].filter((h): h is Handlers => h !== null)
   }
 
   start(pageY: number) {
@@ -253,7 +262,9 @@ class ResponderSim {
     this.touchHistory.mostRecentTimeStamp = this.time
     const e = this.event(pageY, "start")
     act(() => {
-      const path = this.target === "handle" ? [handle() as Handlers, body() as Handlers] : this.contentPath()
+      const path = this.target === "handle"
+        ? [handle() as Handlers, body() as Handlers, this.modal].filter((h): h is Handlers => h !== null)
+        : this.contentPath()
       const wants = this.ask(path, "Start", e)
       if (wants) this.transfer(wants, e)
       this.responder?.onResponderStart?.(e)
@@ -280,7 +291,10 @@ class ResponderSim {
     act(() => {
       // responder がいれば、responder と触った所の共通の祖先（＝ responder 自身）を飛ばして、その祖先に聞く
       let path: Handlers[]
-      if (this.responder === (handle() as Handlers)) path = this.ancestorsOf("handle")
+      const sink = this.sink?.() ?? null
+      if (this.modal && this.responder === this.modal) path = []
+      else if (sink && this.responder === sink) path = [this.scrollView, body() as Handlers].filter((h): h is Handlers => h !== null)
+      else if (this.responder === (handle() as Handlers)) path = this.ancestorsOf("handle")
       else if (this.responder === (body() as Handlers)) path = this.ancestorsOf("body")
       else if (this.responder && this.responder === this.inner) path = this.ancestorsOf("content")
       else if (this.responder && this.responder === this.child) path = [this.scrollView, body() as Handlers].filter((h): h is Handlers => h !== null)
@@ -311,7 +325,7 @@ class ResponderSim {
     } as never
     act(() => {
       let path: Handlers[]
-      if (this.responder === (body() as Handlers)) path = []
+      if (this.responder === (body() as Handlers) || (this.modal && this.responder === this.modal)) path = []
       else if (this.responder === sv || this.responder === (handle() as Handlers)) path = [body() as Handlers]
       else path = [sv, body() as Handlers]
       const wants = this.ask(path, "Scroll", e)
@@ -1851,5 +1865,314 @@ describe("native Sheet: 中身のボタン・入力欄の上から引く（本�
     })
     expect(bodyTraces.at(-1)?.lastAsk.answer).toBeNull()
     expect(releases.at(-1)?.gesture).toMatchObject({ via: "touch" })
+  })
+})
+
+// ── 文字の上から引く（iOS。RN の Modal が触れた時点で指を取る）と、引いた指で入ったフォーカス ──
+
+/** Sheet が中身の ScrollView の直下に置いた要素の props（触れた時点の受け皿）。毎回読み直す */
+function contentResponder(): Handlers {
+  const child = (scrollViewProps.current as { children?: React.ReactElement<Record<string, unknown>> } | null)?.children
+  return ((child?.props ?? {}) as unknown) as Handlers
+}
+
+/** RN の Modal の役（触れた時点の問い合わせに必ず true。Modal.js の _shouldSetResponder） */
+function rnModal(): Handlers {
+  return { onStartShouldSetResponder: () => true } as unknown as Handlers
+}
+
+describe("native Sheet: 文字の上から引く（iOS。中身の誰も指を取らないと RN の Modal が持つ）", () => {
+  let os: string
+  beforeEach(() => {
+    vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false)
+    os = Platform.OS
+    ;(Platform as { OS: string }).OS = "ios"
+  })
+  afterEach(() => {
+    ;(Platform as { OS: string }).OS = os
+  })
+
+  /** 文字の上（responder を取らない中身）から始める指。iOS の木: 文字 → 受け皿 → ScrollView → 本文 → Modal */
+  function textSim(child: Handlers | null = null) {
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.child = child
+    sim.modal = rnModal()
+    sim.sink = contentResponder
+    return sim
+  }
+
+  it("0.5 で文字の上から上へ引くと、本文に move の問い合わせが届き、遊び幅（6pt）で本来の経路（grant）で掴む", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const sim = textSim()
+    sim.start(CONTENT_Y)
+    // 触れた時点で受け皿が持つ（Modal まで泡立たない）
+    expect(sim.responder).not.toBe(sim.modal)
+    for (const d of [-3, -10, -60, -120]) sim.move(CONTENT_Y + d, 16)
+    expect(sim.responder).toBe(body())
+    expect(y()).toBeCloseTo(HALF_TY - 110, 1)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].gesture).toMatchObject({ owner: "body", via: "move", grants: 1, rejects: 0 })
+    const trace = bodyTraces.at(-1)
+    expect(trace?.asks.move).toBe(2)
+    expect(trace?.responder).toEqual({ grants: 1, rejects: 0, terminates: 0, terminationRequests: 0 })
+    expect(trace?.startHolder).toBe("content")
+    expect(trace?.contentResponder).toEqual({ grants: 1, toBody: 1, toOther: 0 })
+  })
+
+  it("0.9 で文字の上から下へ引くと、押せる部品の上からと同じ本来の経路（6pt の move）で掴む。止めて離すと 0.9 に戻る", async () => {
+    await openAtFull()
+    const sim = textSim()
+    sim.start(CONTENT_Y)
+    sim.move(CONTENT_Y + 3, 16)
+    sim.move(CONTENT_Y + 7, 16)
+    expect(sim.responder).toBe(body())
+    // 本文が掴んでいる間は中身のスクロールを止める（バウンスの経路と二重に動かさない）
+    expect(scrollerEnabled()).toBe(false)
+    for (const d of [20, 40, 67]) sim.move(CONTENT_Y + d, 16)
+    expect(y()).toBeCloseTo(60, 1)
+    sim.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].gesture).toMatchObject({ owner: "body", via: "move", grants: 1, rejects: 0 })
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+  })
+
+  it("0.9 で文字の上から上へ引くと、中身がスクロールする（受け皿は ScrollView に手放す。シートは動かない）", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAtFull()
+    const sim = textSim()
+    sim.start(CONTENT_Y)
+    sim.move(CONTENT_Y - 3, 16)
+    sim.scroll(3)
+    for (const d of [-10, -20, -30]) sim.move(CONTENT_Y + d, 16)
+    expect(sim.responder).toBe(sim.scrollView)
+    expect(scrollerEnabled()).toBe(true)
+    sim.end(100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+    expect(bodyTraces.at(-1)?.contentResponder).toEqual({ grants: 1, toBody: 0, toOther: 1 })
+  })
+
+  it("文字をタップしてもシートは動かない（受け皿が持って離すだけ）", async () => {
+    await openAt(0.5)
+    const sim = textSim()
+    sim.start(CONTENT_Y)
+    sim.move(CONTENT_Y - 2, 16)
+    sim.end(80)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+  })
+
+  it("押せる部品の上からの指は、今までどおり部品が持つ（受け皿は問い合わせられない）", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const button = pressableChild()
+    const sim = textSim(button.handlers)
+    sim.start(CONTENT_Y)
+    expect(sim.responder).toBe(button.handlers)
+    sim.move(CONTENT_Y - 2, 16)
+    sim.end(80)
+    expect(button.counts).toEqual({ presses: 1, terminated: 0 })
+    expect(bodyTraces.at(-1)?.startHolder).toBe("inner")
+  })
+
+  it("キーボードが出ている間・Android・確認用に外したときは受け皿は取らない（Modal が持つ今までの動き）", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    await openAt(0.5)
+    const keyboard = Keyboard as unknown as { isVisible?: () => boolean }
+    const savedVisible = keyboard.isVisible
+    keyboard.isVisible = () => true
+    try {
+      const sim = textSim()
+      sim.start(CONTENT_Y)
+      expect(sim.responder).toBe(sim.modal)
+      sim.end(80)
+      expect(bodyTraces.at(-1)?.startHolder).toBe("modal")
+    } finally {
+      keyboard.isVisible = savedVisible
+    }
+    advance(1000)
+
+    ;(Platform as { OS: string }).OS = "android"
+    const android = textSim()
+    android.start(CONTENT_Y)
+    expect(android.responder).toBe(android.modal)
+    android.end(80)
+    ;(Platform as { OS: string }).OS = "ios"
+    advance(1000)
+
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace), disableContentResponder: true })
+    const off = textSim()
+    off.start(CONTENT_Y)
+    expect(off.responder).toBe(off.modal)
+    // 本文には move の問い合わせが届かず、保険の経路（onTouch*）で動く（受付の #991 の実測と同じ形）
+    for (const d of [-10, -60, -120]) off.move(CONTENT_Y + d, 16)
+    off.end(600)
+    expect(releases.at(-1)?.gesture).toMatchObject({ via: "touch" })
+    expect(bodyTraces.at(-1)).toMatchObject({ startHolder: "modal", asks: { startCapture: 1, moveCapture: 0, move: 0 } })
+  })
+})
+
+describe("native Sheet: 一番上の段で、入力欄の上から引いてシート・中身を動かした指ではフォーカスを入れない", () => {
+  beforeEach(() => {
+    vi.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false)
+  })
+
+  function inputSim(focus: () => void) {
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.child = textInputChild(focus)
+    return sim
+  }
+
+  it("0.9 で入力欄から下へ 20pt 引いてバウンスでシートを動かし、止めて離しても、フォーカスは残らない", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    const state = fakeTextInputState()
+    try {
+      await openAtFull()
+      const input = {}
+      const sim = inputSim(() => {
+        state.focus.current = input
+      })
+      sim.start(CONTENT_Y)
+      sim.move(CONTENT_Y + 3, 16)
+      // 本文が掴み、入力欄に断られる（受付の値: 本文の grant 1・断られ 1）
+      sim.move(CONTENT_Y + 7, 16)
+      beginNativeDrag(0)
+      for (const d of [13, 20]) {
+        sim.scroll(-bounceFor(d) / 2)
+        sim.move(CONTENT_Y + d, 16)
+      }
+      endNativeDrag(-bounceFor(20) / 2, 600)
+      sim.end(0)
+      expect(releases).toHaveLength(1)
+      expect(releases[0].gesture).toMatchObject({ owner: "body", via: "bounce" })
+      expect(state.focus.blurred).toEqual([input])
+      expect(state.focus.current).toBeNull()
+      expect(bodyTraces.at(-1)?.responder).toMatchObject({ grants: 1, rejects: 1 })
+      expect(bodyTraces.at(-1)).toMatchObject({ blurredInput: true, blurReason: "bounce" })
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("0.9 で入力欄をタップすると、今までどおりフォーカスが入る", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAtFull()
+      const input = {}
+      const sim = inputSim(() => {
+        state.focus.current = input
+      })
+      sim.start(CONTENT_Y)
+      sim.move(CONTENT_Y + 2, 16)
+      sim.end(80)
+      expect(state.focus.current).toBe(input)
+      expect(state.focus.blurred).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("0.9 で入力欄から上へ引いて中身をスクロールした指でも、フォーカスは入らない（iOS 標準: スクロールを始めた指ではフォーカスしない）", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    const state = fakeTextInputState()
+    try {
+      await openAtFull()
+      const input = {}
+      const sim = inputSim(() => {
+        state.focus.current = input
+      })
+      sim.start(CONTENT_Y)
+      sim.move(CONTENT_Y - 3, 16)
+      beginNativeDrag(0)
+      sim.scroll(3)
+      sim.move(CONTENT_Y - 10, 16)
+      sim.scroll(10)
+      endNativeDrag(10, 300)
+      sim.end(0)
+      expect(releases).toHaveLength(0)
+      expect(state.focus.current).toBeNull()
+      expect(state.focus.blurred).toEqual([input])
+      expect(bodyTraces.at(-1)).toMatchObject({ blurredInput: true, blurReason: "scroll" })
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("入力欄の上で指を動かしても、シートも中身も動かなかったら（横に少し）フォーカスは入る", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAtFull()
+      const input = {}
+      const sim = inputSim(() => {
+        state.focus.current = input
+      })
+      sim.start(CONTENT_Y)
+      sim.move(CONTENT_Y, 16, 215)
+      sim.end(80)
+      expect(state.focus.current).toBe(input)
+      expect(state.focus.blurred).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("-debugSheet: 動かした指を離した後に遅れて入ったフォーカス（JS の押下より後）は外さず、診断に出す。次の指が触れたら見張りをやめる", async () => {
+    const bodyTraces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
+    const state = fakeTextInputState()
+    try {
+      await openAtFull()
+      const input = {}
+      // 押下ではフォーカスを入れない入力欄（ネイティブが遅れてフォーカスする場合の再現。仮説の切り分け用）
+      const pull = () => {
+        const sim = inputSim(() => {})
+        sim.start(CONTENT_Y)
+        sim.move(CONTENT_Y + 3, 16)
+        sim.move(CONTENT_Y + 7, 16)
+        beginNativeDrag(0)
+        for (const d of [13, 20]) {
+          sim.scroll(-bounceFor(d) / 2)
+          sim.move(CONTENT_Y + d, 16)
+        }
+        endNativeDrag(-bounceFor(20) / 2, 600)
+        sim.end(0)
+      }
+      pull()
+      expect(bodyTraces.at(-1)).toMatchObject({ blurredInput: false, lateFocus: false })
+      state.focus.current = input
+      advance(400)
+      expect(state.focus.blurred).toEqual([])
+      expect(bodyTraces.at(-1)?.lateFocus).toBe(true)
+      advance(1000)
+
+      // 次の指（タップ）が触れたら見張りをやめる（タップで入ったフォーカスは遅れて入ったものとしない）
+      state.focus.current = null
+      pull()
+      const tapInput = {}
+      const tap = inputSim(() => {
+        state.focus.current = tapInput
+      })
+      tap.start(CONTENT_Y)
+      tap.end(80)
+      advance(400)
+      expect(state.focus.current).toBe(tapInput)
+      expect(bodyTraces.at(-1)).toMatchObject({ blurredInput: false, lateFocus: false })
+    } finally {
+      state.restore()
+    }
   })
 })

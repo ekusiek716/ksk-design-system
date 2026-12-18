@@ -322,8 +322,51 @@ native の Sheet（#988 / #989）と同じく、iOS 標準のシート（`UIShee
         保険の経路で動く。離した所が入力欄の近くだと TextInput の押下（`TextInput.js` の onPress）でフォーカスが入るので、
         保険の経路で動かした指で入ったフォーカスは外す（触れた時点でその入力欄にフォーカスがあればそのまま、別の入力欄に
         あればそちらへ戻す。タップ・指の取り消しでは何もしない）。
-      - 残る制限: (1) のとき（本文に問い合わせが来ない）と、Pressable の `cancelable={false}` のように手放さない押せる部品から
-        引いたときは、保険の経路で動き、近くで離すと押下が成立しうる（JS からは取り消せない）。追うのは最初の指だけ（identifier で見分ける）で、まだ動かしていないうちに 2 本目の指が
+      - **受付の実測（2026-12-18、#991 の main.jsbundle）**: 0.5 の段で上のボタンの上から引くと本来の経路
+        （`本文への問い合わせ 触れた時 1・move 1`・`本文の grant 1`）、説明文（文字）の上から引くと保険の経路
+        （`触れた時 1・move 0（capture 0）`・`本文の grant 0`。`中身の指 move 22` は届いていた）。(1) だった（**確認済み**:
+        受付の `-debugSheet` の表示）。
+      - **(1) の理由（確認済み: RN 0.86 のソース）**: RN の `Modal`（`RCTModalHostView`）は触れた時点の問い合わせに必ず true を
+        返す（`Libraries/Modal/Modal.js` 347 行の `onStartShouldSetResponder`・367〜369 行の `_shouldSetResponder`。「Modal の外へ
+        指を泡立たせない」ため）。触れた時点の問い合わせは触れた所から外側へ順に聞く（`ReactFabric-prod.js` 663〜672 行の
+        `traverseTwoPhase$1`、817〜842 行で最初に true を返した部品が responder）。onPress の無い文字（`Text.js` 152〜160 行。
+        responder を取らない）・余白・本文（`onStartShouldSetPanResponder` は false）は取らないので、外側の Modal が responder に
+        なる。その後の move の問い合わせは、responder と触れた所の共通の祖先から外側にしか聞かない（同 770〜812 行。共通の祖先が
+        responder 自身なら、それも飛ばす `accumulateTwoPhaseDispatchesSingleSkipTarget`）。共通の祖先は Modal なので、Modal の
+        内側の本文には capture も bubble も届かない（`move 0（capture 0）`）。`onTouch*` は responder と関係なく触れた所から泡立つ
+        （ReactNativeBridgeEventPlugin）ので本文に届く。押せる部品（Pressable・DS の Button）・入力欄は触れた時点で自分が
+        responder になるので、共通の祖先はその部品で、本文は問い合わせを受けて掴める（`move 1`）。
+        Modal が responder でも iOS のスクロールが止まらないのは、Modal の中身が Modal 自身（`RCTModalHostViewComponentView`）の
+        下ではなく、別の view controller の view の下に描かれるため（**仮説**: ScrollView の祖先の view をたどる
+        `_shouldDisableScrollInteraction`（`RCTScrollViewComponentView.mm` 566〜582 行）に Modal が入らない。確かめ方は 0.9 の段で
+        文字の上から上へ引いて中身がスクロールすること。受付の #991 の実測で中身はスクロールしていた）。
+      - **0.9 の段で経路が分かれていた理由**: 文字の上から下へ引くと、上と同じく本文に問い合わせが来ないので、中身のネイティブの
+        バウンス（#988 のバウンスの経路）で動く。入力欄の間の部品（Pressable）の上からは、部品が responder なので本文が 6pt で
+        掴み（本来の経路）、中身のスクロールを止める（本文が掴んでいる間の `scrollEnabled=false`。#988）。
+      - **直し（2026-12-18、iOS）**: 中身の ScrollView の中（中身を包む `Animated.View`）に、触れた時点の受け皿
+        （`onStartShouldSetResponder` が true。grant は `false` を返してネイティブを止めない。手放すかを聞かれたら手放す）を置く。
+        中身の部品は受け皿より内側なので先に聞かれ、今までどおり自分で取る。誰も取らない指だけを受け皿が Modal より先に持つ。
+        受け皿が持てば、move の問い合わせは受け皿の外側（ScrollView・本文）に届き、押せる部品の上からと同じく本文が 6pt で掴む
+        （受け皿は手放す）。中身がスクロールを始めれば ScrollView が取る（`onScrollShouldSetResponder`）。受け皿を ScrollView の
+        外（祖先）に置くと、受け皿が JS の responder の間 `_shouldDisableScrollInteraction` が真になり、一番上の段で中身を上へ
+        スクロールできなくなるので、ScrollView の中に置く。余白から触れた指も受けるよう、中身の余白は ScrollView の
+        `contentContainerStyle` からこの要素へ移した。ソフトキーボードが出ている間は取らない（ScrollView の「中身の部品の外を
+        タップしたらキーボードを閉じる」（`ScrollView.js` 1444〜1462 行の `_handleStartShouldSetResponder`）は中身の部品の後・
+        受け皿の後に聞かれるので、受け皿が取るとそれが効かなくなる）。Android は今までどおり（取らない）。
+        - 0.9 の段の下向き（#988）の決まりは変えていない（一番上から始まった下向きの指はシートが受け取る）。経路だけが、文字の
+          上からも押せる部品の上からと同じ `6pt の move` になる。バウンスの経路は、受け皿が取らないとき（キーボード表示中）や
+          ネイティブのスクロールが先に始まって JS に指が届かなくなったときの経路として残す。
+        - 中身の外（中身が短いときの ScrollView の下の空き）から触れた指は、今までどおり Modal が持ち、保険の経路で動く
+          （`contentContainerStyle` に `flexGrow` を足すと中身の高さの測り方が変わるので、足していない）。
+      - **引いた・スクロールした指で入ったフォーカス（2026-12-18）**: 保険の経路だけでなく、本文・つまみの掴み・中身の
+        バウンスでシートを動かした指、中身をスクロールした指も対象にする（遊び幅 6pt を越えて動かした指だけ。タップ・動かさなかった
+        指ではフォーカスは入る）。一番上の段で入力欄から少し下へ引くと、入力欄が指を持ったまま中身のバウンスの経路でシートが動き、
+        指が入力欄の押下の範囲（Pressability の既定: 下 30pt・上と横 20pt）の中で離れるので押下になり、フォーカスが入っていた。
+        押下は TextInput の中（Pressability）で決まり、外から取り消す公開の口が無いので、入ったフォーカスを外すだけ（focus と
+        blur の命令が同じ処理の中で続けて出る。キーボードが一瞬出かかるかは受付の確認待ち）。離した後に遅れて入るフォーカス
+        （ネイティブのフォーカス）は見張って `-debugSheet` に出すだけで、外さない（遅れて入った正当なフォーカスを外さないため）。
+      - 残る制限: Pressable の `cancelable={false}` のように手放さない押せる部品から引いたときは、保険の経路で動き、近くで離すと
+        押下が成立しうる（JS からは取り消せない）。追うのは最初の指だけ（identifier で見分ける）で、まだ動かしていないうちに 2 本目の指が
       触れたらその指は追わない。中身の慣性の終わり（`onMomentumScrollEnd`）は指で止めたときに来ないことがあるので、
       次のドラッグの始まりと、中身に触れた時点でも慣性の印を消す。段の組み（`snapPoints`）が後から変わったときも決め直す。
     - 選ばなかった案: 中身の上向きのスクロール（正の contentOffset.y）を打ち消してシートへ渡す（#988 のバウンスの打ち消しと
