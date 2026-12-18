@@ -397,3 +397,68 @@ describe("snap: 中身から引く（マウス）", () => {
     expect(onSnap).not.toHaveBeenCalled()
   })
 })
+
+describe("snap: 指を持ったまま閉じたとき", () => {
+  function Reopenable({ onSnap }: { onSnap: (s: SnapPoint | null) => void }) {
+    const [open, setOpen] = React.useState(true)
+    const [snap, setSnap] = React.useState<SnapPoint | null>(0.4)
+    return (
+      <>
+        <button type="button" data-testid="reopen" onClick={() => setOpen(true)}>
+          開く
+        </button>
+        <Sheet
+          open={open}
+          onOpenChange={setOpen}
+          snapPoints={[0.4, 0.9]}
+          activeSnapPoint={snap}
+          setActiveSnapPoint={(s) => {
+            onSnap(s)
+            setSnap(s)
+          }}
+        >
+          <SheetContent side="bottom">
+            <SheetTitle>2 段のシート</SheetTitle>
+            <div data-testid="blank" style={{ height: 200 }} />
+          </SheetContent>
+        </Sheet>
+      </>
+    )
+  }
+
+  it.each(["handle", "body"] as const)(
+    "%s で引いている途中に Esc で閉じ、離した知らせが来なくても、開き直したシートは動かせる",
+    (from) => {
+      const onSnap = vi.fn()
+      mount(<Reopenable onSnap={onSnap} />)
+      const t0 = (clock += 1000)
+      const target =
+        from === "handle" ? content().querySelector<HTMLElement>(".cursor-grab")! : byTestId("blank")
+      pointer(target, "pointerdown", 400, t0)
+      pointer(target, "pointermove", 380, t0 + 16)
+      pointer(target, "pointermove", 360, t0 + 32)
+      expect(onSnap).toHaveBeenCalled()
+      act(() => {
+        content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
+      })
+      expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+      act(() => document.querySelector<HTMLElement>('[data-testid="reopen"]')!.click())
+      onSnap.mockClear()
+      // つまみからも中身からも動かせる。つまみは押した所を起点に指と 1:1
+      // （前の指の起点 400px のまま続くと、ここで +100px ずれた値になる）
+      // 制御版の親は、閉じる前のドラッグの途中の比率を受け取ったまま（従来どおり）。そこを起点に見る
+      const base = Number(content().getAttribute("data-snap-active"))
+      const handle = content().querySelector<HTMLElement>(".cursor-grab")!
+      const t1 = (clock += 1000)
+      pointer(handle, "pointerdown", 500, t1)
+      pointer(handle, "pointermove", 450, t1 + 16)
+      pointer(handle, "pointermove", 400, t1 + 32)
+      expect(onSnap.mock.calls.at(-1)![0] as number).toBeCloseTo(base + 100 / VH, 5)
+      pointer(handle, "pointerup", 200, t1 + 48)
+      expect(onSnap).toHaveBeenLastCalledWith(0.9)
+      onSnap.mockClear()
+      mouseDrag(byTestId("blank"), 300)
+      expect(onSnap).toHaveBeenLastCalledWith(0.4)
+    }
+  )
+})

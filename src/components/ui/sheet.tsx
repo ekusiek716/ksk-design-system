@@ -3038,7 +3038,19 @@ function SnapBottomSheetContent({
       scrollerRef.current = el
       detachBodyTouchRef.current?.()
       detachBodyTouchRef.current = null
-      if (!el) return
+      if (!el) {
+        // 指（ボタン）を持ったまま閉じて中身が外れると、離した知らせ（pointerup / touchend）は
+        // もう届かない。持ち主の印を残すと、開き直したシートがつまみからも中身からも動かなくなる
+        // ので、ここで片付ける。
+        dragOwnerRef.current = null
+        draggingRef.current = false
+        movedRef.current = false
+        const g = bodyGestureRef.current
+        g.active = false
+        g.decision = null
+        g.touchId = null
+        return
+      }
       const tracked = (list: TouchList) => {
         const id = bodyGestureRef.current.touchId
         for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i]
