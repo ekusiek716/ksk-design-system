@@ -878,3 +878,114 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     await settled(el)
   })
 })
+
+describe("snap（2 段）: 中身から引く", () => {
+  function BodySheet({ initial = 0.4, onSnap }: { initial?: SnapPoint; onSnap?: (s: SnapPoint | null) => void }) {
+    const [snap, setSnap] = React.useState<SnapPoint | null>(initial)
+    return (
+      <Sheet
+        open
+        snapPoints={[0.4, 0.9]}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={(s) => {
+          onSnap?.(s)
+          setSnap(s)
+        }}
+      >
+        <SheetContent side="bottom">
+          <SheetTitle>中身の長いシート</SheetTitle>
+          {/* 文字の無い長い余白（マウスで文字の上から始めると文字選択になるため） */}
+          <div data-testid="body" style={{ height: 2000 }} />
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  const scroller = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-testid="body"]')!.parentElement!
+
+  async function openBody(initial: SnapPoint = 0.4) {
+    await mount(<BodySheet initial={initial} />)
+    await until(() => content() != null, "シートが出る")
+    const el = content()!
+    const rest = initial === 0.4 ? (0.5 / 0.9) * el.offsetHeight : 0
+    await settled(el, "y", rest)
+    return { el, rest }
+  }
+
+  /** CDP の本物のタッチ（ブラウザのスクロール・touch-action・preventDefault を通る） */
+  async function realTouchDrag(x: number, y: number, dy: number, steps = 8) {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 })
+    await cdp().send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+    for (let i = 1; i <= steps; i++) {
+      await frame()
+      await cdp().send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + (dy * i) / steps }],
+      })
+    }
+    await wait(120)
+    await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  }
+
+  it("マウス: 下の段で中身から上へ引くと、向きが決まった所から指に 1:1 で広がり、中身はスクロールしない", async () => {
+    const { el, rest } = await openBody(0.4)
+    const body = el.querySelector<HTMLElement>('[data-testid="body"]')!
+    pointer(body, "pointerdown", 100, 700)
+    await frame()
+    pointer(body, "pointermove", 100, 690)
+    // 遊び幅を越えて向きが決まった時点では、まだ跳ばない
+    expect(offsetOf(el)).toBeCloseTo(rest, 0)
+    const at = await moveBy(body, [100, 690], 0, -100, 5)
+    expect(offsetOf(el)).toBeCloseTo(rest - 100, 0)
+    expect(scroller(el).scrollTop).toBe(0)
+    await wait(120)
+    pointer(body, "pointerup", at[0], at[1], 0)
+    // ゆっくり離した: 近い段（ここでは元の段）へ戻る（制御版の親はドラッグ中の途中の比率も受け取っている）
+    await until(() => el.getAttribute("data-snap-active") === "0.4", "元の段")
+    await settled(el, "y", rest)
+  })
+
+  it("マウス: 中身のスクロールバーの上から下へ引いても、シートは動かない（スクロールバーの操作）", async () => {
+    const { el } = await openBody(0.9)
+    const sc = scroller(el)
+    // headless chromium は幅のあるスクロールバーを出す（無い環境では確かめようがないので飛ばす）
+    if (sc.offsetWidth - sc.clientWidth < 4) return
+    const rect = sc.getBoundingClientRect()
+    const x = rect.right - 3
+    pointer(sc, "pointerdown", x, rect.top + 40)
+    const at = await moveBy(sc, [x, rect.top + 40], 0, 120, 4)
+    expect(Math.abs(offsetOf(el))).toBeLessThan(0.5)
+    pointer(sc, "pointerup", at[0], at[1], 0)
+    expect(el.getAttribute("data-snap-active")).toBe("0.9")
+  })
+
+  it("本物のタッチ: 下の段で中身から上へ引くと、シートが広がり中身はスクロールしない", async () => {
+    const { el, rest } = await openBody(0.4)
+    await realTouchDrag(195, 700, -300)
+    expect(scroller(el).scrollTop).toBe(0)
+    await until(() => el.getAttribute("data-snap-active") === "0.9", "一番上の段へ")
+    await settled(el)
+    expect(rest).toBeGreaterThan(100)
+  })
+
+  it("本物のタッチ: 一番上の段では、上へ引くと中身がスクロールし、シートは動かない", async () => {
+    const { el } = await openBody(0.9)
+    await realTouchDrag(195, 600, -300)
+    await until(() => scroller(el).scrollTop > 50, "中身がスクロールする")
+    expect(Math.abs(offsetOf(el))).toBeLessThan(0.5)
+    expect(el.getAttribute("data-snap-active")).toBe("0.9")
+  })
+
+  it("本物のタッチ: 一番上の段で中身が一番上なら、下へ引くとシートが下がる。スクロールの途中なら中身が戻る", async () => {
+    const { el } = await openBody(0.9)
+    scroller(el).scrollTop = 200
+    await realTouchDrag(195, 300, 150)
+    expect(scroller(el).scrollTop).toBeLessThan(200)
+    expect(el.getAttribute("data-snap-active")).toBe("0.9")
+    scroller(el).scrollTop = 0
+    await frame()
+    await realTouchDrag(195, 200, 300)
+    await until(() => el.getAttribute("data-snap-active") === "0.4", "下の段へ")
+  })
+})

@@ -539,6 +539,78 @@ export const BottomSheetSnap: Story = {
 }
 
 
+// ─── Snap: 中身から引く ──────────────────────────────────────────────────────
+//
+// iOS 標準のシートと同じく、中身（本文）から引いてもシートが動く。
+// - 下の段で中身が一番上なら、中身から上へ引くと先にシートが広がる（中身はスクロールしない）
+// - 中身が一番上なら、中身から下へ引くとシートが下がる（一番下の段より下へ引くと閉じる）
+// - 一番上の段では、上へ引くと中身がスクロールする（シートが一番上の段に着いた後は、指を一度離してから）
+// - 押せる部品の上から引いたときは押下にならない。タップなら押せる。入力欄から始めた指は入力欄のもの
+// 行は select-none にしてあるので、マウスで行の文字の上から引いても動かせる（文字を選べる段落は別に置いた）。
+
+function SnapBodyPullDemo() {
+  const [open, setOpen] = React.useState(false)
+  const [snap, setSnap] = React.useState<number | string | null>(0.4)
+  const [count, setCount] = React.useState(0)
+  const [memo, setMemo] = React.useState("")
+  return (
+    <div className="w-full min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--Surface-Secondary)] p-8">
+      <p className="typo-body-sm text-[var(--Text-Medium-Emphasis)]">
+        現在の snap: <code data-testid="snap-value">{String(snap)}</code> / 押した回数:{" "}
+        <code data-testid="count-value">{count}</code>
+      </p>
+      <Button data-testid="open" onClick={() => setOpen(true)}>
+        中身から引けるシートを開く
+      </Button>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next) setSnap(0.4)
+        }}
+        snapPoints={[0.4, 0.9]}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={setSnap}
+      >
+        <SheetContent side="bottom" className="px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <SheetHeader className="mb-4">
+            <SheetTitle>中身から引けるシート</SheetTitle>
+            <SheetDescription>
+              中身のどこからでも上下に引けます。一番上の段では、上へ引くと中身がスクロールします。
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-3 typo-body-md">
+            <Button data-testid="count" variant="secondary" className="w-full" onClick={() => setCount((n) => n + 1)}>
+              押した回数 {count}
+            </Button>
+            <FormField label="メモ">
+              <Input data-testid="memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="ここに入力" />
+            </FormField>
+            <p data-testid="selectable-text" className="text-[var(--Text-Medium-Emphasis)]">
+              この段落の文字はマウスで選べます（文字の上から始めたマウスのドラッグは文字選択になり、シートは動きません）。
+            </p>
+            {Array.from({ length: 24 }).map((_, i) => (
+              <p
+                key={i}
+                data-testid={`row-${i + 1}`}
+                className="select-none rounded-lg bg-[var(--Surface-Secondary)] p-3 text-[var(--Text-High-Emphasis)]"
+              >
+                コンテンツ行 {i + 1}
+              </p>
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
+
+export const BottomSheetSnapBodyPull: Story = {
+  name: "BottomSheet — Snap 中身から引く",
+  parameters: { layout: "fullscreen" },
+  render: () => <SnapBodyPullDemo />,
+}
+
 
 // ─── Snap (push-up layout) ────────────────────────────────────────────────────
 //
@@ -1135,5 +1207,58 @@ export const SwipeToCloseKeepsSliderDrag: Story = {
     // 文字も除外対象も無い余白からのスワイプ閉じは変わらない
     await mouseDragFrom(within(sheet).getByTestId("blank"), 300, 0)
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull())
+  },
+}
+
+/**
+ * snap のシートを中身から引く（マウス）。下の段で上へ引くと広がる・一番上の段で中身が一番上なら
+ * 下へ引くと下がる・押せる部品の上から引いても押下にならずタップなら押せる・入力欄から始めた指では
+ * 動かない。実ブラウザのタッチ（ブラウザのスクロールとの取り合い）は
+ * __tests__/browser/sheet-interruptible.test.tsx（chromium の本物のタッチ）。
+ */
+export const SnapBodyPullMouse: Story = {
+  tags: ["interaction", "!autodocs"],
+  parameters: { layout: "fullscreen" },
+  render: () => <SnapBodyPullDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(document.body)
+
+    await userEvent.click(canvas.getByTestId("open"))
+    const sheet = await body.findByRole("dialog")
+    await waitForSheetAtRest(sheet)
+    await expect(sheet).toHaveAttribute("data-snap-active", "0.4")
+
+    // 下の段で中身（行）から上へ引くと、シートが広がる
+    await mouseDragFrom(within(sheet).getByTestId("row-1"), 0, -300)
+    await waitFor(() => expect(sheet).toHaveAttribute("data-snap-active", "0.9"))
+    await waitForSheetAtRest(sheet)
+
+    // 中身が一番上なら、中身から下へ引くとシートが下がる
+    await mouseDragFrom(within(sheet).getByTestId("row-1"), 0, 300)
+    await waitFor(() => expect(sheet).toHaveAttribute("data-snap-active", "0.4"))
+    await waitForSheetAtRest(sheet)
+
+    // 押せる部品の上から引いたら、シートは動くが押下にはならない
+    const countButton = within(sheet).getByTestId("count")
+    await mouseDragFrom(countButton, 0, -300)
+    countButton.click()
+    await waitFor(() => expect(sheet).toHaveAttribute("data-snap-active", "0.9"))
+    await expect(canvas.getByTestId("count-value")).toHaveTextContent("0")
+    await waitForSheetAtRest(sheet)
+    // タップなら押せる（引いた直後の click を捨てる時間が過ぎてから）
+    await new Promise((r) => setTimeout(r, 450))
+    await userEvent.click(countButton)
+    await expect(canvas.getByTestId("count-value")).toHaveTextContent("1")
+
+    // 入力欄から始めた指ではシートは動かない（#787）
+    const rest = sheet.style.transform
+    await mouseDragFrom(within(sheet).getByTestId("memo"), 0, 300)
+    await expect(sheet).toHaveAttribute("data-snap-active", "0.9")
+    await expect(sheet.style.transform).toBe(rest)
+    // 文字の上から始めたマウスのドラッグは文字選択（#787）
+    await mouseDragFrom(within(sheet).getByTestId("selectable-text"), 0, 300)
+    await expect(sheet).toHaveAttribute("data-snap-active", "0.9")
+    await expect(sheet.style.transform).toBe(rest)
   },
 }
