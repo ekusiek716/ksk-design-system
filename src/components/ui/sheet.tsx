@@ -349,6 +349,32 @@ function decideSwipeGesture(dy: number, dx: number, atTop: boolean): "drag" | "s
 }
 
 /**
+ * snap のシートで、中身（本文）から始めた指をシートが受け取るか。iOS 標準のシート
+ * （UISheetPresentationController・prefersScrollingExpandsWhenScrolledToEdge）と native の Sheet
+ * （#988 / #989）と同じ決まり:
+ *
+ * - 6px の遊び幅の中は未確定（`null`）。
+ * - 横向きが勝つ（|dx| >= |dy|）指は中身のもの（横スクロール・カルーセル）。
+ * - 中身が一番上（`atTop`）なら、下向きはシート（どの段でも）。
+ * - 中身が一番上で、一番上の段でない（`!atMaxSnap`）なら、上向きもシート（先に広がる）。
+ *   中身が収まっていてスクロールしない（`!scrollable`）ときは、一番上の段でも上向きはシート（端の抵抗）。
+ * - それ以外（一番上の段での上向き・中身がスクロールの途中）は中身のスクロール。
+ *
+ * Exported for unit testing only — not part of the public package API.
+ */
+function decideSnapBodyGesture(
+  dy: number,
+  dx: number,
+  { atTop, atMaxSnap, scrollable }: { atTop: boolean; atMaxSnap: boolean; scrollable: boolean }
+): "drag" | "scroll" | null {
+  if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return null
+  if (Math.abs(dx) >= Math.abs(dy)) return "scroll"
+  if (!atTop) return "scroll"
+  if (dy > 0) return "drag"
+  return !atMaxSnap || !scrollable ? "drag" : "scroll"
+}
+
+/**
  * A single drag sample: vertical position (`y`, px) at a moment in time
  * (`t`, ms — any monotonic clock; `event.timeStamp` in practice).
  */
@@ -1492,6 +1518,75 @@ function findScrollableAncestor(
   return null
 }
 
+/**
+ * snap の中身から始めた指: 押した要素から `root`（中のスクロール領域）までの、縦にスクロールできる
+ * 祖先（`root` を含む）。中身が「一番上」かは、このすべてが一番上かで決める（入れ子のリストが
+ * 一番上でも、外側がスクロールの途中なら下へ引いた指は外側のスクロールに渡す）。
+ */
+function verticalScrollChain(start: EventTarget | null, root: HTMLElement | null): HTMLElement[] {
+  const chain: HTMLElement[] = []
+  let node: Element | null = start instanceof Element ? start : null
+  while (node) {
+    if (node instanceof HTMLElement) {
+      const overflowY = getComputedStyle(node).overflowY
+      if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1) {
+        chain.push(node)
+      }
+    }
+    if (node === root) break
+    node = node.parentElement
+  }
+  return chain
+}
+
+/**
+ * マウスで押した所がスクロールバーの上か（押した要素の中身の領域より右・下）。デスクトップで
+ * スクロールバーのつまみを下へ引く操作を、シートを下げる指と取り違えないために見る。
+ * 重ねて出るスクロールバー（モバイル・macOS の既定）は幅 0 なので常に false。
+ */
+function isOnScrollbar(target: EventTarget | null, clientX: number, clientY: number): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const style = getComputedStyle(target)
+  const borderX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
+  const borderY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+  // 枠線（border）だけの幅は数えない。スクロールバーの幅が無ければ常に false
+  const barX = target.offsetWidth - target.clientWidth - borderX
+  const barY = target.offsetHeight - target.clientHeight - borderY
+  if (barX < 1 && barY < 1) return false
+  const rect = target.getBoundingClientRect()
+  return (
+    (barX >= 1 && clientX >= rect.left + target.clientLeft + target.clientWidth) ||
+    (barY >= 1 && clientY >= rect.top + target.clientTop + target.clientHeight)
+  )
+}
+
+/**
+ * マウス・ペンで中身から引いてシートを動かした直後の click を 1 回だけ捨てる（押せる部品の上から
+ * 引いたときに、離した所で押下が成立しないように。ポインタを握った要素や押した要素に click を出す
+ * ブラウザがある）。捨てるのは `boundary`（シート）の中の click だけ。次に押した（pointerdown）・
+ * 少し経った（SUPPRESS_CLICK_AFTER_DRAG_MS）ら外し、続くタップは食わない。
+ * タッチは動かした指に click が出ない（タップと認識されない）ので使わない。
+ */
+const SUPPRESS_CLICK_AFTER_DRAG_MS = 300
+
+function suppressNextClick(boundary: HTMLElement | null): void {
+  if (typeof window === "undefined" || boundary == null) return
+  const onClick = (e: MouseEvent) => {
+    remove()
+    if (!(e.target instanceof Node) || !boundary.contains(e.target)) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const timer = window.setTimeout(() => remove(), SUPPRESS_CLICK_AFTER_DRAG_MS)
+  function remove() {
+    window.clearTimeout(timer)
+    window.removeEventListener("click", onClick, true)
+    window.removeEventListener("pointerdown", remove, true)
+  }
+  window.addEventListener("click", onClick, true)
+  window.addEventListener("pointerdown", remove, true)
+}
+
 // #787: 子要素が自分でドラッグ操作を持つ場所。ここから始めたジェスチャは、
 // シート / ドロワーの閉じドラッグにせず子要素へ渡す（入力欄の文字選択・
 // Slider のつまみ・consumer 独自のジェスチャ）。`data-no-swipe` は consumer
@@ -2587,7 +2682,7 @@ function SnapBottomSheetContent({
   const dragStartOffsetRef = React.useRef(0)
   const [tracker] = React.useState(createVelocityTracker)
   const sheetRef = React.useRef<HTMLDivElement>(null)
-  const scrollerRef = React.useRef<HTMLDivElement>(null)
+  const scrollerRef = React.useRef<HTMLDivElement | null>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
   const { setContentNode, applyDescribedBy } = useDescribedByLink(
     sheetRef,
@@ -2688,14 +2783,18 @@ function SnapBottomSheetContent({
     })
   }
 
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Only respond to primary pointer (touch / left mouse)
-    if (e.button != null && e.button !== 0) return
+  // ── つまみと中身で共通のドラッグ ──────────────────────────────────────────
+  // 掴む（startDrag）・動かす（moveDrag）・離す（releaseDrag）は、つまみからでも中身からでも
+  // 同じ処理を通す（指に 1:1・端の抵抗・途中の値の通知・離したときの段の決め方・速度・閉じる決まり・触覚）。
+  // どちらが指を持っているかは dragOwnerRef で 1 つに決め、二重に動かさない。
+  const dragOwnerRef = React.useRef<null | "handle" | "body">(null)
+
+  const startDrag = (clientY: number, t: number): boolean => {
     // 動いている途中（開く途中・段を移る途中）でも、その場で止めて指に渡す。閉じる途中は掴まない。
-    if (!motion.grab()) return
+    if (!motion.grab()) return false
     draggingRef.current = true
     movedRef.current = false
-    dragStartYRef.current = e.clientY
+    dragStartYRef.current = clientY
     // 触覚の「前の段」: 掴んだときに親が受け入れている段（途中の比率なら段に当たらず -1 ＝鳴らさない）
     grabbedSnapIndexRef.current = snapRatios.findIndex((r) => maxSnap - r === restRef.current)
     // 端の外（一番上の段より上など）で掴んだら、抵抗をかける前の生の位置を起点にする（跳ばない）
@@ -2707,19 +2806,15 @@ function SnapBottomSheetContent({
       SNAP_RUBBER_BAND_PX / vh
     )
     tracker.reset()
-    tracker.add(e.clientY, e.timeStamp)
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      // setPointerCapture は未対応環境で例外を投げるため無視
-    }
+    tracker.add(clientY, t)
+    return true
   }
 
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const moveDrag = (clientY: number, t: number) => {
     if (!draggingRef.current) return
-    const dy = e.clientY - dragStartYRef.current
+    const dy = clientY - dragStartYRef.current
     if (Math.abs(dy) >= SNAP_TAP_SLOP_PX) movedRef.current = true
-    tracker.add(e.clientY, e.timeStamp)
+    tracker.add(clientY, t)
     const vh = viewportHeight()
     // 一番上の段より上（offset < 0）と、閉じられないときの一番下の段より下は、端の抵抗で重くなる。
     const lowest = dismissible ? maxSnap : maxSnap - minSnap
@@ -2733,7 +2828,7 @@ function SnapBottomSheetContent({
     if (movedRef.current) notifySnapDrag(Math.min(maxSnap, Math.max(0, maxSnap - next)))
   }
 
-  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+  const releaseDrag = (t: number) => {
     if (!draggingRef.current) return
     draggingRef.current = false
     if (!movedRef.current) {
@@ -2745,7 +2840,7 @@ function SnapBottomSheetContent({
     const vh = viewportHeight()
     const fromIndex = grabbedSnapIndexRef.current
     // offset の速度（比率 / 秒、下向きが正）と、見えている比率の速度（上向きが正）
-    const offsetVelocity = tracker.velocity(e.timeStamp) / vh
+    const offsetVelocity = tracker.velocity(t) / vh
     tracker.reset()
     const visible = maxSnap - motion.offset
     // 行き先は離した位置ではなく「勢いのまま止まる位置」で決める（軽く弾くだけで次の段へ行ける）。
@@ -2783,6 +2878,244 @@ function SnapBottomSheetContent({
     )
     setActiveSnapPoint(snapPoints[index])
     reconcileAfterRelease(fromIndex)
+  }
+
+  // ── つまみ（ハンドル）: 押した瞬間に掴む（遊び幅なしで指に 1:1） ─────────────────
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Only respond to primary pointer (touch / left mouse)
+    if (e.button != null && e.button !== 0) return
+    // 中身から引いている途中に別の指でつまみを押しても、二重に動かさない
+    if (dragOwnerRef.current != null) return
+    if (!startDrag(e.clientY, e.timeStamp)) return
+    dragOwnerRef.current = "handle"
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // setPointerCapture は未対応環境で例外を投げるため無視
+    }
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragOwnerRef.current !== "handle") return
+    moveDrag(e.clientY, e.timeStamp)
+  }
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragOwnerRef.current !== "handle") return
+    dragOwnerRef.current = null
+    releaseDrag(e.timeStamp)
+  }
+
+  // ── 中身（本文）から引く ──────────────────────────────────────────────────
+  // iOS 標準のシート・native の Sheet（#988 / #989）と同じ決まりで、中身から始めた指もシートを動かす
+  // （判定は decideSnapBodyGesture）。つまみと違い、6px の遊び幅を越えて向きが決まってから掴む
+  // （タップ・横スクロール・中身のスクロールを奪わない）。掴んだ所を起点にするので、遊び幅の分は跳ばない。
+  //
+  // タッチは非 passive の touchmove で受け、シートが受け取ると決めた指は preventDefault して
+  // ブラウザのスクロールを止める（pointer だけだと、中身のスクロール領域は pan-y なので
+  // ブラウザがスクロールとして指を取り、pointercancel で途切れる。swipeToClose と同じ作り）。
+  // マウス・ペンは pointer で受ける。同じタッチの pointer イベントは無視する（二重に動かさない）。
+  //
+  // 一番上の段に着いた後も、同じ指のままでは中身はスクロールしない（端の抵抗で粘る）。
+  // 中身のスクロールは指を離した後の次の指から（native と同じ。ブラウザも、止めた指のスクロールを
+  // 途中から始め直せない）。
+  const bodyGestureRef = React.useRef({
+    active: false,
+    decision: null as null | "drag" | "scroll",
+    startX: 0,
+    startY: 0,
+    atTop: true,
+    scrollable: false,
+    fromMouse: false,
+    selectionAtStart: null as SelectionSnapshot | null,
+    touchId: null as number | null,
+  })
+
+  const beginBodyGesture = (
+    clientX: number,
+    clientY: number,
+    target: EventTarget | null,
+    fromMouse: boolean,
+    touchId: number | null
+  ) => {
+    const g = bodyGestureRef.current
+    g.active = true
+    g.decision = null
+    g.startX = clientX
+    g.startY = clientY
+    g.fromMouse = fromMouse
+    g.touchId = touchId
+    g.selectionAtStart = fromMouse ? snapshotSelection() : null
+    // #787: 入力欄・Slider・data-no-swipe から始めた操作と、マウスで選択できる文字の上から
+    // 始めた操作（文字選択）は中身の部品のもの。つまみで動かしている途中の指も受けない。
+    if (
+      dragOwnerRef.current != null ||
+      isSwipeExcludedTarget(target, sheetRef.current) ||
+      (fromMouse && isSelectableTextTarget(target, sheetRef.current)) ||
+      (fromMouse && isOnScrollbar(target, clientX, clientY))
+    ) {
+      g.decision = "scroll"
+      return
+    }
+    // 中身が一番上かは指を置いた時点で決める（native と同じ。慣性で動いている途中は一番上でない）
+    const chain = verticalScrollChain(target, scrollerRef.current)
+    g.scrollable = chain.length > 0
+    g.atTop = chain.every((el) => el.scrollTop < 1)
+  }
+
+  // シートが指を持っていれば true（タッチは preventDefault してブラウザのスクロールを止める）
+  const moveBodyGesture = (clientX: number, clientY: number, t: number): boolean => {
+    const g = bodyGestureRef.current
+    if (!g.active || g.decision === "scroll") return false
+    if (g.decision === null) {
+      let decision = decideSnapBodyGesture(clientY - g.startY, clientX - g.startX, {
+        atTop: g.atTop,
+        // 一番上の段に「止まっている」か。親の段が一番上でも、まだそこへ動いている途中なら
+        // 上向きの指で掴める（つまみと同じく途中で掴める）。
+        atMaxSnap: activeRatio >= maxSnap && motion.offset <= 0.5 / viewportHeight(),
+        scrollable: g.scrollable,
+      })
+      if (decision === null) return false // 遊び幅の中: まだ決めない
+      // #787: 文字の無い余白から押して文字をなぞり始めた場合の保険（マウスだけ）
+      if (
+        decision === "drag" &&
+        g.fromMouse &&
+        hasNewTextSelectionWithin(sheetRef.current, g.selectionAtStart)
+      ) {
+        decision = "scroll"
+      }
+      if (decision === "drag") {
+        // 掴めない（閉じる途中・つまみが指を持っている）なら、この指は中身のもの
+        if (dragOwnerRef.current != null || !startDrag(clientY, t)) {
+          decision = "scroll"
+        } else {
+          dragOwnerRef.current = "body"
+          // 遊び幅を越えて向きが決まった指なので、離したらタップではなくドラッグとして扱う
+          movedRef.current = true
+        }
+      }
+      g.decision = decision
+      return decision === "drag"
+    }
+    if (dragOwnerRef.current !== "body") return false
+    moveDrag(clientY, t)
+    return true
+  }
+
+  const endBodyGesture = (t: number) => {
+    const g = bodyGestureRef.current
+    const owned = g.active && g.decision === "drag" && dragOwnerRef.current === "body"
+    const fromMouse = g.fromMouse
+    g.active = false
+    g.decision = null
+    g.touchId = null
+    if (!owned) return
+    dragOwnerRef.current = null
+    releaseDrag(t)
+    // 押せる部品の上から引いたとき、離した所で押下を成立させない（マウス・ペンだけ）
+    if (fromMouse) suppressNextClick(sheetRef.current)
+  }
+
+  // 2 本目の指が触れた: まだ向きが決まっていなければ、この回は中身のもの（ピンチ等）
+  const addBodyFinger = () => {
+    const g = bodyGestureRef.current
+    if (g.active && g.decision === null) g.decision = "scroll"
+  }
+
+  // タッチのリスナは要素に 1 回だけ付けるので、最新の処理（段・閉じられるか等）を ref 越しに呼ぶ
+  const bodyGestureHandlersRef = useLatestRef({
+    begin: beginBodyGesture,
+    move: moveBodyGesture,
+    end: endBodyGesture,
+    addFinger: addBodyFinger,
+  })
+
+  // 中のスクロール領域の要素が現れた・外れたときにタッチのリスナを付け外す（Content は開くまで
+  // 描かれないので、mount 時の effect ではなく callback ref。swipeToClose と同じ）
+  const detachBodyTouchRef = React.useRef<(() => void) | null>(null)
+  const setScrollerNode = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      scrollerRef.current = el
+      detachBodyTouchRef.current?.()
+      detachBodyTouchRef.current = null
+      if (!el) {
+        // 指（ボタン）を持ったまま閉じて中身が外れると、離した知らせ（pointerup / touchend）は
+        // もう届かない。持ち主の印を残すと、開き直したシートがつまみからも中身からも動かなくなる
+        // ので、ここで片付ける。
+        dragOwnerRef.current = null
+        draggingRef.current = false
+        movedRef.current = false
+        const g = bodyGestureRef.current
+        g.active = false
+        g.decision = null
+        g.touchId = null
+        return
+      }
+      const tracked = (list: TouchList) => {
+        const id = bodyGestureRef.current.touchId
+        for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i]
+        return null
+      }
+      const onTouchStart = (e: TouchEvent) => {
+        const h = bodyGestureHandlersRef.current
+        if (e.touches.length !== 1) {
+          h.addFinger()
+          return
+        }
+        const p = e.touches[0]
+        h.begin(p.clientX, p.clientY, e.target, false, p.identifier)
+      }
+      const onTouchMove = (e: TouchEvent) => {
+        const p = tracked(e.touches)
+        if (!p) return
+        if (bodyGestureHandlersRef.current.move(p.clientX, p.clientY, e.timeStamp) && e.cancelable) {
+          e.preventDefault()
+        }
+      }
+      const onTouchEnd = (e: TouchEvent) => {
+        if (!tracked(e.changedTouches)) return
+        bodyGestureHandlersRef.current.end(e.timeStamp)
+      }
+      el.addEventListener("touchstart", onTouchStart, { passive: true })
+      el.addEventListener("touchmove", onTouchMove, { passive: false })
+      el.addEventListener("touchend", onTouchEnd, { passive: true })
+      el.addEventListener("touchcancel", onTouchEnd, { passive: true })
+      detachBodyTouchRef.current = () => {
+        el.removeEventListener("touchstart", onTouchStart)
+        el.removeEventListener("touchmove", onTouchMove)
+        el.removeEventListener("touchend", onTouchEnd)
+        el.removeEventListener("touchcancel", onTouchEnd)
+      }
+    },
+    [bodyGestureHandlersRef]
+  )
+
+  // マウス・ペン（タッチは上の touch のリスナだけが扱う）
+  const onBodyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return
+    if (e.button != null && e.button !== 0) return
+    // React の合成イベントは Portal（中身から開いた Select の一覧など）の中からも届く。
+    // DOM 上で中のスクロール領域の外から始めた操作は受けない。
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
+    beginBodyGesture(e.clientX, e.clientY, e.target, true, null)
+  }
+
+  const onBodyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return
+    // ボタンを押していない素の移動（hover）では動かさない
+    if (e.buttons === 0) return
+    if (moveBodyGesture(e.clientX, e.clientY, e.timeStamp)) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // setPointerCapture は未対応環境で例外を投げるため無視
+      }
+    }
+  }
+
+  const onBodyPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return
+    endBodyGesture(e.timeStamp)
   }
   // #811: キーボード表示中の持ち上げ（bottom のみ）。undefined ならキーボード無し。
   const snapKeyboardStyle = resolveBottomSheetKeyboardStyle(keyboardInset, null, true)
@@ -2895,8 +3228,18 @@ function SnapBottomSheetContent({
           the viewport and the user can't scroll to the actual bottom of
           their content (rows ~18-20 in the snap story).
           We subtract a small allowance for the drag indicator row (~22px).
+          中身から引いてもシートを動かせる（つまみと同じ処理。判定は decideSnapBodyGesture）。
+          overscroll-y-none: 一番上で下へ引いたとき、iOS のバウンス（中身のスクロール）が遊び幅より先に
+          指を取ると preventDefault が効かず、シートと中身が二重に動くため（swipeToClose と同じ理由）。
         */}
-        <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto">
+        <div
+          ref={setScrollerNode}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-none"
+          onPointerDown={onBodyPointerDown}
+          onPointerMove={onBodyPointerMove}
+          onPointerUp={onBodyPointerEnd}
+          onPointerCancel={onBodyPointerEnd}
+        >
           <SheetKeyboardLiftedContext.Provider value={snapKeyboardStyle != null}>
             {children}
           </SheetKeyboardLiftedContext.Provider>
@@ -2992,6 +3335,7 @@ export {
   resolveBottomSheetKeyboardStyle,
   resolveFloatSheetKeyboardStyle,
   decideSwipeGesture,
+  decideSnapBodyGesture,
   computeFlickVelocity,
   decideSwipeDismiss,
   projectCloseAxisDelta,

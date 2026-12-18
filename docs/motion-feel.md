@@ -168,6 +168,47 @@ DS は触覚のライブラリに依存せず、利用側が `HapticsProvider` /
   背景の暗さ・描き直し無し・動きを減らす設定）、`__tests__/sheet-motion.test.ts`（駆動部）、
   `__tests__/sheet-snap-momentum.test.tsx`（段の選び方）。
 
+### snap を中身から引く（Web・2026-12-18）
+
+native の Sheet（#988 / #989）と同じく、iOS 標準のシート（`UISheetPresentationController` の
+`prefersScrollingExpandsWhenScrolledToEdge`）の決まりで、中身（本文）から始めた指でもシートを動かす。
+
+- **判定**（`decideSnapBodyGesture`）: 6px の遊び幅を越えてから決める。横向きが勝つ指は中身のもの。
+  中身が一番上なら下向きはシート。一番上の段でない段では、中身が一番上なら上向きもシート（先に広がる）。
+  一番上の段での上向き・中身がスクロールの途中の指は中身のスクロール。中身が収まっていてスクロールしない
+  ときは、一番上の段でも上向きはシート（端の抵抗）。
+- **「中身が一番上」**は指を置いた時点で決める。押した所から中のスクロール領域までの縦スクロール
+  （入れ子のリストを含む）がすべて一番上のとき。慣性で動いている途中は一番上ではない。
+- **掴む所**: 向きが決まった点を起点にして指に 1:1（遊び幅の分だけ跳ばない）。動いている途中のシートは、
+  決まった時点でその場で止めて指に渡す。一番上の段へ移る途中は「一番上の段に止まっている」と見なさない
+  （上向きの指でも掴める）。掴んだ後の動き・離したときの段・速度・閉じる決まり・触覚は、
+  つまみと同じ `startDrag` / `moveDrag` / `releaseDrag` を通す。どちらが指を持っているかは 1 つに決める
+  （二重に動かさない）。
+- **一番上の段に着いた瞬間**: 同じ指のままでは中身はスクロールしない（一番上の段より上は端の抵抗で粘る）。
+  離した次の指から中身がスクロールする。native と同じで、ブラウザも preventDefault した指のスクロールを
+  途中から始め直せない。
+- **タッチ**: 中のスクロール領域に非 passive の `touchmove` を付け、シートが受け取ると決めた指だけ
+  `preventDefault` する（pointer だけだと、pan-y の中身ではブラウザがスクロールとして指を取り、
+  pointercancel で途切れる。swipeToClose と同じ作り）。`touch-action` は変えない（スクロールの途中の
+  下の段でも中身をスクロールできるようにするため）。中のスクロール領域は `overscroll-behavior-y: none`
+  （一番上で下へ引いたとき、iOS のバウンスが遊び幅より先に指を取ると preventDefault が効かないため）。
+  マウス・ペンは pointer で受け、同じタッチの pointer イベントは無視する。
+- **中身の部品**: マウス・ペンでシートを中身から引いた直後の、シートの中の click は 1 回だけ捨てる
+  （押せる部品の上から引いても押下にしない。次に押すか 0.3 秒で外す）。タッチは動かした指に click が
+  出ない（タップと認識されない）ので何もしない。タップは押せる。DOM 上で中のスクロール領域の外
+  （中身から開いた Select の一覧など Portal の中）から始めたマウスの操作は受けない。#787 の除外（入力欄・Slider・`data-no-swipe`・
+  マウスで文字の上から始めたドラッグ）は swipeToClose と同じ。中身から引かせたくない領域は
+  `data-no-swipe` を付ける（呼び出し側で全体を戻す prop は足していない。native にも無い）。
+- **既知の制限**: タッチの取り合い（preventDefault が間に合うか）は chromium の本物のタッチでしか
+  確かめていない。iOS Safari・Android Chrome の実機は未確認。ペン（Windows 等）は pointer だけで受けるので、
+  中身がスクロールできる所ではブラウザのスクロールに取られて途切れることがある。consumer が中身の中に
+  自分で作ったスクロール領域（入れ子のリスト）のバウンスは止めない。
+- **読み上げ・キーボード**: 変えていない（↑/↓ で段を移す・フォーカスは従来どおり）。動きを減らす設定は
+  つまみと同じ（着地は置くだけ）。
+- **確認**: `__tests__/sheet-snap-body-pull.test.tsx`（判定・タッチとマウスの経路・除外・ボタン）、
+  `__tests__/browser/sheet-interruptible.test.tsx` の「中身から引く」（chromium の本物のタッチで
+  ブラウザのスクロールとの取り合い）、Storybook の `SnapBodyPullMouse`（chromium / WebKit の play）。
+
 ## native の Sheet の動き（2026-12-17）
 
 `src/native/components/Sheet.tsx`（RN の `Animated` と `PanResponder` だけ。reanimated・gesture-handler は使わない）と、
