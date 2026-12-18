@@ -32,12 +32,14 @@ import {
   decideRelease,
   DRAG_THRESHOLD,
   estimateFingerFromBounce,
+  LOCK_SETTLE_VELOCITY,
   resolveDragTranslateY,
   resolveGrabStartTranslateY,
   resolveRejectedClose,
   SCROLL_CAPTURE_MIN_DY,
   SCROLL_TOP_EPSILON,
   shouldCaptureDrag,
+  shouldLockContentScroll,
   shouldStartHandleDrag,
   smoothBouncePull,
   snapToTranslateY,
@@ -58,6 +60,7 @@ import { useLatestRef } from "../../lib/use-latest-ref"
 import { useHaptic } from "./Haptics"
 import { ToastOutlet } from "./Toast"
 import { useReduceMotionState } from "./use-reduce-motion"
+import { useScreenReaderState } from "./use-screen-reader"
 
 export type SheetSide = "bottom" | "top" | "left" | "right"
 
@@ -424,6 +427,12 @@ interface SheetDrag {
   cancelled: boolean
 }
 
+/**
+ * 中身を速く弾いて離した（onScrollEndDrag）のに慣性のスクロール（onMomentumScrollBegin）が始まらなかったとき、
+ * 中身のスクロールを止めるかを決め直すまでの猶予（ms）。慣性の始まりは離した直後に届く
+ */
+const LOCK_SETTLE_FALLBACK_DELAY = 150
+
 /** 掴んだ位置（native driver の stopAnimation）が届かなかったときに、掴んだ時点の段へ戻すまでの猶予 */
 const GRAB_VALUE_FALLBACK_DELAY = 300
 
@@ -549,6 +558,9 @@ function SnapBottomSheet({
   // responder になってもネイティブのスクロール（一番上ならバウンス）を止めないので、止めないとシートと中身が
   // 二重に動く。React の描き直しは掴んだときと離したときだけ（指が動く間は描き直さない）
   const [bodyDragging, setBodyDragging] = useState(false)
+  // 低い段で中身が一番上に止まっているので、中身のスクロールを止めている（段と中身の位置で決めた分。環境とキーボードは
+  // 描くときに掛ける。決め方は下の refreshScrollLock）
+  const [snapScrollLock, setSnapScrollLock] = useState(false)
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardOpen(true))
     const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardOpen(false))
@@ -614,7 +626,8 @@ function SnapBottomSheet({
   // 今の指を持っている Sheet の PanResponder（本文かハンドル）。掴みの有無（dragRef）とは別に持つ:
   // 掴んだ位置が届かず保険で掴みを捨てた後も、指はハンドルが持ったまま
   // scroll: 中身のネイティブのドラッグのバウンスでシートを動かしている（下の nativePullRef）
-  const heldByRef = useRef<"body" | "handle" | "scroll" | null>(null)
+  // touch: 低い段で中身のスクロールを止めている間に、本文の grant が来ないまま本文に届いた指の位置で動かしている（保険）
+  const heldByRef = useRef<"body" | "handle" | "scroll" | "touch" | null>(null)
   // この指で、本文の掴みが今の持ち主（スクロールした ScrollView 等）に断られたか。断られたら、この指の間は
   // 本文で掴もうとしない（move のたびに grant → 断られる、を繰り返して動きを止め直さない）
   const bodyRejectedRef = useRef(false)
@@ -677,6 +690,7 @@ function SnapBottomSheet({
     setEntryFaded(false)
     // 開閉で指の記録は捨てる（下の layout effect）。中身のスクロールも戻す
     setBodyDragging(false)
+    setSnapScrollLock(false)
   }
   const openRef = useRef(open)
   // 下スワイプの close を親が拒否したときに snap へ戻す timer（#797）
@@ -703,6 +717,41 @@ function SnapBottomSheet({
       showFallbackDelay: REVEAL_SHOW_FALLBACK_DELAY,
     }),
   )
+
+  // 低い段で中身から上へ引いたら、先にシートを広げる（iOS 標準のシートの prefersScrollingExpandsWhenScrolledToEdge と同じ）。
+  // 低い段で中身が一番上に止まっている間は、中身のスクロールを止める（scrollEnabled=false）。iOS では中身のネイティブの
+  // スクロールが始まると本文に grant が来ない（受付の実測 2026-12-17、#988）ので、スクロールの方を始めさせず、中身から引いた
+  // 指を本文（つまみと同じ共有の処理）に受け取らせる。止めるかは、段・中身の位置・中身のドラッグと慣性の有無が変わったときだけ
+  // 決め直す（指が動く間は描き直さない・中身のドラッグや慣性を途中で断ち切らない）。
+  // - Android は確かめていないので今までどおり（中身が先にスクロールする）。react-native-web（テスト）は iOS と同じに扱う
+  // - 画面の読み上げ中は止めない（3 本指のスクロール等で中身を読めるように。確かめられるまでは止めない）
+  const screenReaderState = useScreenReaderState()
+  const allowContentScrollLock = Platform.OS !== "android" && screenReaderState.resolved && !screenReaderState.screenReader
+  const allowContentScrollLockRef = useLatestRef(allowContentScrollLock)
+  // snapScrollLock（上の宣言）の写し。指のコールバックから読む
+  const snapScrollLockRef = useRef(false)
+  // 中身の慣性のスクロールの途中（onMomentumScrollBegin〜End）
+  const momentumRef = useRef(false)
+  // 速く弾いて離したのに慣性が始まらなかったときに決め直す保険
+  const lockSettleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const refreshScrollLock = useCallback(() => {
+    clearTimeout(lockSettleTimerRef.current)
+    const next = shouldLockContentScroll({
+      allowed: true,
+      active: activeRef.current,
+      maxSnap: configRef.current.maxSnap,
+      scrollTop: scrollTopRef.current,
+      scrolling: nativePullRef.current.dragging || momentumRef.current,
+      keyboardReducedViewport: false,
+    })
+    if (snapScrollLockRef.current === next) return
+    snapScrollLockRef.current = next
+    setSnapScrollLock(next)
+  }, [setSnapScrollLock])
+  useEffect(() => () => clearTimeout(lockSettleTimerRef.current), [])
+  const contentScrollLocked = allowContentScrollLock && !keyboardReducedViewport && snapScrollLock
+  // 指を置いた時点で中身のスクロールを止めていたか（本文が掴んだときの記録と、grant が来ないときの保険の条件）
+  const touchStartLockedRef = useRef(false)
 
   // 下の open 処理（layout effect）と onShow が同じ commit の最新値を読めるよう、
   // こちらも layout effect で先に更新する（#753）
@@ -778,6 +827,7 @@ function SnapBottomSheet({
       onComplete?: (finished: boolean) => void,
     ) => {
       activeRef.current = targetActive
+      refreshScrollLock()
       const toValue = snapToTranslateY(targetActive, configRef.current)
       if (reduceMotionRef.current) {
         animTokenRef.current += 1
@@ -793,7 +843,7 @@ function SnapBottomSheet({
         onComplete,
       })
     },
-    [animateTo, translateY, setTranslateY, reduceMotionRef, springsRef],
+    [animateTo, translateY, setTranslateY, reduceMotionRef, springsRef, refreshScrollLock],
   )
 
   // 動いている途中（入場・段の移動）で視差効果を減らす設定が有効になった（初回の取得が onShow より
@@ -818,12 +868,13 @@ function SnapBottomSheet({
       translateY.stopAnimation()
       phaseRef.current = "idle"
       activeRef.current = initialActive
+      refreshScrollLock()
       setTranslateY(initialTranslateY)
       fade.stopAnimation()
       fade.setValue(1)
       setEntryFaded(true)
     }
-  }, [initialActive, initialTranslateY, translateY, setTranslateY, fade])
+  }, [initialActive, initialTranslateY, translateY, setTranslateY, fade, refreshScrollLock])
 
   // onShow より先に走らせるため layout effect（#753。理由は createRevealLifecycle の注記）
   useLayoutEffect(() => {
@@ -839,6 +890,10 @@ function SnapBottomSheet({
     bodyRejectedRef.current = false
     nativePullRef.current = createNativePullState()
     setBounceGate(false)
+    // 中身のスクロールを止めるかは、開いた後に段が決まった時点で決め直す（上の render 中の setSnapScrollLock と同じ値）
+    snapScrollLockRef.current = false
+    momentumRef.current = false
+    clearTimeout(lockSettleTimerRef.current)
     setTranslateY(configRef.current.panelH)
     // 視差効果を減らす設定なら、入場フェードの始まり（透明）にしておく
     fade.stopAnimation()
@@ -863,6 +918,7 @@ function SnapBottomSheet({
           // 視差効果を減らす: 初期 snap に置き、Crossfade（150ms）で不透明度だけを上げる
           phaseRef.current = "idle"
           activeRef.current = initialActive
+          refreshScrollLock()
           setTranslateY(initialTranslateY)
           fade.setValue(0)
           Animated.timing(fade, {
@@ -959,6 +1015,13 @@ function SnapBottomSheet({
   // to React Native as a render-time ref read.
   // eslint-disable-next-line react-hooks/refs
   const [pan] = useState(() => {
+    // 低い段で中身のスクロールを止めているか（環境・キーボード・段と中身の位置。描くときの contentScrollLocked と同じ）
+    const isContentScrollLocked = () =>
+      allowContentScrollLockRef.current && !keyboardReducedViewportRef.current && snapScrollLockRef.current
+    // grant が来ないときの保険（本文に届いた指の位置で動かす）の状態。tracking: この指は保険の対象（触れた時点で中身の
+    // スクロールを止めていて、本文・つまみが持っていなかった）。pulling: 保険で動かしている。granted: この指で本文・つまみが
+    // responder の grant を受けた（断られたら false に戻す。responder の経路の指は保険で動かさない）
+    const touchPull = { tracking: false, pulling: false, granted: false, startX: 0, startY: 0, lastDx: 0, lastDy: 0 }
     // 本文で掴もうとしてよいか: 指を持っている（本文・ハンドル）間、この指で断られた後、キーボードで作業領域が
     // 縮んでいる間は掴まない
     const canTryBodyGrab = () =>
@@ -984,6 +1047,7 @@ function SnapBottomSheet({
           bodyRejectedRef.current = false
           scrolledThisTouchRef.current = false
           touchStartScrollTopRef.current = scrollTopRef.current
+          touchStartLockedRef.current = isContentScrollLocked()
         }
         return false
       },
@@ -996,16 +1060,19 @@ function SnapBottomSheet({
       onPanResponderGrant: (e, g) => {
         if (keyboardReducedViewportRef.current) return
         tracer.grant(e, dragRef.current !== null, {
-          owner: heldByRef.current === "scroll" ? "body" : heldByRef.current,
+          owner: heldByRef.current === "scroll" || heldByRef.current === "touch" ? "body" : heldByRef.current,
           via:
             heldByRef.current === "scroll"
               ? "bounce"
-              : e.nativeEvent && "contentOffset" in e.nativeEvent
+              : heldByRef.current === "touch"
+                ? "touch"
+                : e.nativeEvent && "contentOffset" in e.nativeEvent
                 ? "scroll"
                 : heldByRef.current === "handle"
                   ? "start"
                   : "move",
           scrollTopAtStart: touchStartScrollTopRef.current,
+          contentScrollLocked: touchStartLockedRef.current,
         })
         // 前の掴みの位置がまだ届いていない（native driver）なら、translateYRef は見えている位置ではない。
         // 動いている途中と同じく stopAnimation で位置を受け取り直す
@@ -1147,6 +1214,7 @@ function SnapBottomSheet({
         ...handlers,
         onPanResponderGrant: (e, g) => {
           heldByRef.current = owner
+          touchPull.granted = true
           if (owner === "body") setBodyDragging(true)
           handlers.onPanResponderGrant?.(e, g)
         },
@@ -1160,6 +1228,7 @@ function SnapBottomSheet({
         },
         onPanResponderReject: (e, g) => {
           release()
+          touchPull.granted = false
           if (owner === "body") bodyRejectedRef.current = true
           handlers.onPanResponderReject?.(e, g)
         },
@@ -1188,8 +1257,8 @@ function SnapBottomSheet({
     // バウンス）ら、その量から指の量を推定してシートを動かし、中身のバウンスは打ち消す（contentCounterY）。
     // 離したときの段の決め方は、つまみと同じ（共有の grant / move / release を合成のイベントで呼ぶ）。
     const synthEvent = (time: number) => ({ nativeEvent: { timestamp: time } }) as unknown as GestureResponderEvent
-    const synthGesture = (dy: number) =>
-      ({ dx: 0, dy, vx: 0, vy: 0, moveX: 0, moveY: 0, x0: 0, y0: 0, numberActiveTouches: 1, stateID: 0 }) as PanResponderGestureState
+    const synthGesture = (dy: number, dx = 0) =>
+      ({ dx, dy, vx: 0, vy: 0, moveX: 0, moveY: 0, x0: 0, y0: 0, numberActiveTouches: 1, stateID: 0 }) as PanResponderGestureState
     const pullFinger = (offsetY: number) => {
       const p = nativePullRef.current
       const bounce = Math.max(0, -offsetY)
@@ -1305,24 +1374,105 @@ function SnapBottomSheet({
       const y = e.nativeEvent?.pageY
       return typeof y === "number" ? y : NaN
     }
+    const pageXOfTouch = (e: GestureResponderEvent) => {
+      const x = e.nativeEvent?.pageX
+      return typeof x === "number" ? x : NaN
+    }
+
+    // ── 低い段で中身のスクロールを止めている間の保険（grant が来ないとき） ──
+    // 中身のスクロールを止めた指は、ふつうは本文の responder が遊び幅（6pt）を越えた所で掴む（onMoveShouldSetPanResponder）。
+    // ただ #988 の受付の実測では、iOS で中身から引いた指に本文の grant が一度も来なかった（onTouchMove は届き続けた）。
+    // 原因はネイティブのスクロールが先に始まったことだと考えている（仮説）が、止めた後も grant が来ない場合に何もしないと、
+    // 低い段で中身から引いても何も動かなくなる。そこで、grant が来ないまま本文に届いた指（onTouch*）が、本文の決まり
+    // （shouldCaptureDrag）を満たした所で、その指の位置でシートを動かす。入力欄など、指を手放さない部品に本文が断られた
+    // 指も同じ（#988 の「JS に指が届き続けるとき」と同じ扱い）。RN は responder の問い合わせ・grant を onTouch* より先に
+    // 回す（ReactFabric-prod.js の eventPluginOrder）ので、同じタッチで本文が掴んだらここは動かない（二重に動かない）。
+    // 離したときの段の決め方・速さの扱いは共有の処理（つまみと同じ）。時刻はタッチの時刻（nativeEvent.timestamp）
+    const touchEvent = (e: GestureResponderEvent) =>
+      ({ nativeEvent: { timestamp: eventTime(e), pageY: pageYOfTouch(e) } }) as unknown as GestureResponderEvent
+    const pullByTouch = {
+      start(e: GestureResponderEvent) {
+        const held = heldByRef.current !== null
+        Object.assign(touchPull, {
+          tracking: touchStartLockedRef.current && !held,
+          pulling: false,
+          granted: held,
+          startX: pageXOfTouch(e),
+          startY: pageYOfTouch(e),
+          lastDx: 0,
+          lastDy: 0,
+        })
+      },
+      move(e: GestureResponderEvent) {
+        if (!touchPull.tracking) return
+        const y = pageYOfTouch(e)
+        if (!Number.isFinite(y)) return
+        const x = pageXOfTouch(e)
+        const dx = Number.isFinite(x) && Number.isFinite(touchPull.startX) ? x - touchPull.startX : 0
+        const dy = y - touchPull.startY
+        touchPull.lastDx = dx
+        touchPull.lastDy = dy
+        if (touchPull.pulling) {
+          if (heldByRef.current !== "touch") {
+            touchPull.tracking = false
+            touchPull.pulling = false
+            return
+          }
+          handlers.onPanResponderMove?.(touchEvent(e), synthGesture(dy, dx))
+          return
+        }
+        // 本文・つまみ・バウンスの経路が持っている（または responder で持っていた）指は、そちらのもの
+        if (heldByRef.current !== null || touchPull.granted) return
+        if (scrolledThisTouchRef.current || keyboardReducedViewportRef.current) return
+        if (!shouldCaptureDrag(dy, bodyCaptureState(dx))) return
+        touchPull.pulling = true
+        heldByRef.current = "touch"
+        setBodyDragging(true)
+        handlers.onPanResponderGrant?.(touchEvent(e), synthGesture(dy, dx))
+      },
+      finish(e: GestureResponderEvent, cancelled: boolean) {
+        const pulling = touchPull.pulling
+        touchPull.tracking = false
+        touchPull.pulling = false
+        if (!pulling || heldByRef.current !== "touch") return
+        heldByRef.current = null
+        setBodyDragging(false)
+        const y = pageYOfTouch(e)
+        const dy = Number.isFinite(y) ? y - touchPull.startY : touchPull.lastDy
+        if (cancelled) handlers.onPanResponderTerminate?.(touchEvent(e), synthGesture(dy, touchPull.lastDx))
+        else handlers.onPanResponderRelease?.(touchEvent(e), synthGesture(dy, touchPull.lastDx))
+      },
+    }
+
     Object.assign(body.panHandlers, {
       onTouchStart: (e: GestureResponderEvent) => {
         const y = pageYOfTouch(e)
-        if ((e.nativeEvent?.touches?.length ?? 1) <= 1) bodyTouchRef.current = { alive: true, startPageY: y, lastPageY: y }
-        bodyTracer.touchStart(y)
+        const single = (e.nativeEvent?.touches?.length ?? 1) <= 1
+        if (single) {
+          bodyTouchRef.current = { alive: true, startPageY: y, lastPageY: y }
+          // capture（onStartShouldSetPanResponderCapture）が届かない場合にも、触れた時点の状態を持つ
+          touchStartLockedRef.current = isContentScrollLocked()
+          pullByTouch.start(e)
+        }
+        bodyTracer.touchStart(y, touchStartLockedRef.current)
       },
       onTouchMove: (e: GestureResponderEvent) => {
         const y = pageYOfTouch(e)
         if (Number.isFinite(y)) bodyTouchRef.current.lastPageY = y
         bodyTracer.touchMove(y)
         bounce.touchMove()
+        pullByTouch.move(e)
       },
       onTouchEnd: (e: GestureResponderEvent) => {
-        if ((e.nativeEvent?.touches?.length ?? 0) === 0) bodyTouchRef.current.alive = false
+        if ((e.nativeEvent?.touches?.length ?? 0) === 0) {
+          bodyTouchRef.current.alive = false
+          pullByTouch.finish(e, false)
+        }
         bodyTracer.touchEnd(false)
       },
-      onTouchCancel: () => {
+      onTouchCancel: (e: GestureResponderEvent) => {
         bodyTouchRef.current.alive = false
+        pullByTouch.finish(e, true)
         bodyTracer.touchEnd(true)
       },
     })
@@ -1351,6 +1501,8 @@ function SnapBottomSheet({
     // 指を離した後の慣性のスクロールでも立つが、次の指を置いたときに消える
     if (y > Math.max(touchStartScrollTopRef.current, 0) + SCROLL_TOP_EPSILON) scrolledThisTouchRef.current = true
     pan.bounce.scroll(y)
+    // 中身が一番上に戻って止まった・一番上から離れた（ドラッグと慣性の途中は決め直さない）
+    refreshScrollLock()
   }
   const handleContentScrollRef = useLatestRef(handleContentScroll)
   // The listener reads the ref only from scroll events (same boundary as the
@@ -1483,7 +1635,7 @@ function SnapBottomSheet({
             <Animated.ScrollView
               ref={scrollRef}
               onFocus={revealFocusedInput}
-              scrollEnabled={!bodyDragging}
+              scrollEnabled={!bodyDragging && !contentScrollLocked}
               onLayout={(e) => {
                 scrollViewportHRef.current = e.nativeEvent.layout.height
               }}
@@ -1502,7 +1654,25 @@ function SnapBottomSheet({
                 pan.bounce.beginDrag(e.nativeEvent.contentOffset.y)
               }}
               onScrollEndDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                pan.bounce.endDrag(e.nativeEvent.contentOffset.y, e.nativeEvent.velocity?.y ?? NaN)
+                const velocityY = e.nativeEvent.velocity?.y ?? NaN
+                pan.bounce.endDrag(e.nativeEvent.contentOffset.y, velocityY)
+                // ゆっくり離した（慣性が続かない）ならその場で、速く離したら慣性が終わってから中身のスクロールを止めるか決め直す。
+                // 慣性が始まらなかったときの保険で、少し後にも決め直す
+                if (!(Math.abs(velocityY) >= LOCK_SETTLE_VELOCITY)) refreshScrollLock()
+                else {
+                  clearTimeout(lockSettleTimerRef.current)
+                  lockSettleTimerRef.current = setTimeout(() => {
+                    if (!momentumRef.current) refreshScrollLock()
+                  }, LOCK_SETTLE_FALLBACK_DELAY)
+                }
+              }}
+              onMomentumScrollBegin={() => {
+                momentumRef.current = true
+                clearTimeout(lockSettleTimerRef.current)
+              }}
+              onMomentumScrollEnd={() => {
+                momentumRef.current = false
+                refreshScrollLock()
               }}
               scrollEventThrottle={16}
               keyboardShouldPersistTaps="handled"

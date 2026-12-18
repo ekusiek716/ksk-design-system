@@ -184,6 +184,40 @@ export function canStartBouncePull(state: {
 }
 
 /**
+ * 中身のネイティブのドラッグを離したときの速さ（onScrollEndDrag の velocity.y、pt/ms）がこれ未満なら、慣性のスクロールは
+ * 続かないとみなす（shouldLockContentScroll をその場で決め直す）。これ以上なら慣性が終わる（onMomentumScrollEnd）まで待つ。
+ * 50pt/秒。iOS の慣性はこれより遅いと数 pt で止まる。
+ */
+export const LOCK_SETTLE_VELOCITY = 0.05
+
+/**
+ * 低い段（一番上の段でない）で、中身の ScrollView のスクロールを止めるか。止めると、中身から引いた指は
+ * ネイティブのスクロールにならず本文（シート）が受け取るので、上へ引くと先にシートが広がる。
+ * iOS 標準のシート（UISheetPresentationController の prefersScrollingExpandsWhenScrolledToEdge。既定 true）と同じ決まり。
+ * - allowed: 止めてよい環境か（iOS で、画面の読み上げが無いと確かめられたとき。Sheet が決める）
+ * - 一番上の段・キーボードで作業領域が縮んでいる間は止めない（中身をスクロールして読む・入力欄を出す）
+ * - 中身がスクロールの途中（一番上から 1pt より先・バウンスの負の値も含む）なら止めない（そのスクロールは中身のもの）
+ * - 中身のネイティブのドラッグ・慣性のスクロールの途中では決め直さない（scrolling: true の間は止めない。途中で
+ *   scrollEnabled を切って動きを断ち切らない）
+ */
+export function shouldLockContentScroll(state: {
+  allowed: boolean
+  active: number
+  maxSnap: number
+  scrollTop: number
+  scrolling: boolean
+  keyboardReducedViewport: boolean
+}): boolean {
+  return (
+    state.allowed &&
+    !state.keyboardReducedViewport &&
+    !state.scrolling &&
+    state.active < state.maxSnap &&
+    Math.abs(state.scrollTop) <= SCROLL_TOP_EPSILON
+  )
+}
+
+/**
  * ハンドルは触れた時点で掴む（本文のスクロール位置に関係なく）。動いている途中も掴める。
  * 閉じる途中・キーボードで作業領域が縮んでいる間は掴まない。
  */
