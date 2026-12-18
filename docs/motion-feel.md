@@ -343,21 +343,25 @@ native の Sheet（#988 / #989）と同じく、iOS 標準のシート（`UIShee
       - **0.9 の段で経路が分かれていた理由**: 文字の上から下へ引くと、上と同じく本文に問い合わせが来ないので、中身のネイティブの
         バウンス（#988 のバウンスの経路）で動く。入力欄の間の部品（Pressable）の上からは、部品が responder なので本文が 6pt で
         掴み（本来の経路）、中身のスクロールを止める（本文が掴んでいる間の `scrollEnabled=false`。#988）。
-      - **直し（2026-12-18、iOS）**: 中身の ScrollView の中（中身を包む `Animated.View`）に、触れた時点の受け皿
-        （`onStartShouldSetResponder` が true。grant は `false` を返してネイティブを止めない。手放すかを聞かれたら手放す）を置く。
-        中身の部品は受け皿より内側なので先に聞かれ、今までどおり自分で取る。誰も取らない指だけを受け皿が Modal より先に持つ。
-        受け皿が持てば、move の問い合わせは受け皿の外側（ScrollView・本文）に届き、押せる部品の上からと同じく本文が 6pt で掴む
-        （受け皿は手放す）。中身がスクロールを始めれば ScrollView が取る（`onScrollShouldSetResponder`）。受け皿を ScrollView の
-        外（祖先）に置くと、受け皿が JS の responder の間 `_shouldDisableScrollInteraction` が真になり、一番上の段で中身を上へ
-        スクロールできなくなるので、ScrollView の中に置く。余白から触れた指も受けるよう、中身の余白は ScrollView の
-        `contentContainerStyle` からこの要素へ移した。ソフトキーボードが出ている間は取らない（ScrollView の「中身の部品の外を
-        タップしたらキーボードを閉じる」（`ScrollView.js` 1444〜1462 行の `_handleStartShouldSetResponder`）は中身の部品の後・
-        受け皿の後に聞かれるので、受け皿が取るとそれが効かなくなる）。Android は今までどおり（取らない）。
+      - **直し（2026-12-18、iOS）**: 本文の触れた時点の問い合わせ（bubble の `onStartShouldSetPanResponder`）で、問い合わせの
+        泡立ちを止める（`stopPropagation`）。ResponderEventPlugin は問い合わせの部品を順に回す間 `isPropagationStopped` を見て、
+        止まったら次の部品に聞かず、誰も responder にしない（`ReactFabric-prod.js` 820〜841 行）。bubble は内側から外側へ聞く
+        ので、中身の部品（押せる部品・入力欄）・中身の ScrollView（キーボード表示中のタップでキーボードを閉じる
+        `_handleStartShouldSetResponder`、`ScrollView.js` 1444〜1461 行）・つまみが取った指では、本文のここは呼ばれない。
+        誰も取らなかった指だけ、Modal の手前で止まる。誰も responder でなければ、move の問い合わせは触れた所から外側へ聞き直される
+        （同 770〜812 行の `else JSCompiler_temp = targetInst`）ので本文に届き、押せる部品の上からと同じく本文が 6pt で掴む。
+        中身がスクロールを始めれば ScrollView が取る（`onScrollShouldSetResponder`）。Android は今までどおり（止めない）。
+        - 選ばなかった案: 中身の ScrollView の中に「触れた時点で取って、頼まれたら手放す」受け皿の View を置く（最初の実装。
+          独立レビューで差し戻し）。受け皿が JS の responder になると、受け皿の内側にある ScrollView（中身の中の横スクロールの部品）
+          から見て祖先が JS の responder になり、iOS の ScrollView はスクロールを始めない（`RCTScrollViewComponentView.mm` 566〜582 行の
+          `_shouldDisableScrollInteraction` を 730〜735 行の `touchesShouldCancelInContentView` が使う。`setIsJSResponder` は
+          `blockNativeResponder` に関係なく立つ。`RCTMountingManager.mm` 274〜283 行）。止める方法は誰も JS の responder にしないので、
+          どの ScrollView にも関わらない。
         - 0.9 の段の下向き（#988）の決まりは変えていない（一番上から始まった下向きの指はシートが受け取る）。経路だけが、文字の
-          上からも押せる部品の上からと同じ `6pt の move` になる。バウンスの経路は、受け皿が取らないとき（キーボード表示中）や
-          ネイティブのスクロールが先に始まって JS に指が届かなくなったときの経路として残す。
-        - 中身の外（中身が短いときの ScrollView の下の空き）から触れた指は、今までどおり Modal が持ち、保険の経路で動く
-          （`contentContainerStyle` に `flexGrow` を足すと中身の高さの測り方が変わるので、足していない）。
+          上からも押せる部品の上からと同じ `6pt の move` になる。バウンスの経路は、ネイティブのスクロールが先に始まって JS に
+          指が届かなくなったときと、入力欄など手放さない部品が指を持っているときの経路として残す。
+        - 中身の中の、move で指を取る部品（横スワイプの行など。触れた時点では取らない）も、文字の上から始めた指で問い合わせを
+          受けるようになる（Modal が持っていたときは聞かれなかった）。
       - **引いた・スクロールした指で入ったフォーカス（2026-12-18）**: 保険の経路だけでなく、本文・つまみの掴み・中身の
         バウンスでシートを動かした指、中身をスクロールした指も対象にする（遊び幅 6pt を越えて動かした指だけ。タップ・動かさなかった
         指ではフォーカスは入る）。一番上の段で入力欄から少し下へ引くと、入力欄が指を持ったまま中身のバウンスの経路でシートが動き、
@@ -365,6 +369,8 @@ native の Sheet（#988 / #989）と同じく、iOS 標準のシート（`UIShee
         押下は TextInput の中（Pressability）で決まり、外から取り消す公開の口が無いので、入ったフォーカスを外すだけ（focus と
         blur の命令が同じ処理の中で続けて出る。キーボードが一瞬出かかるかは受付の確認待ち）。離した後に遅れて入るフォーカス
         （ネイティブのフォーカス）は見張って `-debugSheet` に出すだけで、外さない（遅れて入った正当なフォーカスを外さないため）。
+        中身のスクロールは、指で中身を引いている間（`onScrollBeginDrag`〜`onScrollEndDrag`）のものだけ数える（キーボードの出入りで
+        入力欄を見せるスクロールなどは数えない）。
       - 残る制限: Pressable の `cancelable={false}` のように手放さない押せる部品から引いたときは、保険の経路で動き、近くで離すと
         押下が成立しうる（JS からは取り消せない）。追うのは最初の指だけ（identifier で見分ける）で、まだ動かしていないうちに 2 本目の指が
       触れたらその指は追わない。中身の慣性の終わり（`onMomentumScrollEnd`）は指で止めたときに来ないことがあるので、

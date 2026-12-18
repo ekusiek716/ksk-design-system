@@ -274,18 +274,14 @@ export interface SheetBodyTouchTrace {
    */
   lateFocus: boolean
   /**
-   * 触れた時点で指を持った部品（iOS）。content: Sheet が中身に置いた受け皿（文字・余白から触れた）、
-   * modal: RN の Modal（受け皿が取らなかった: キーボード表示中・Android・確認用に外した）、
-   * inner: 受け皿まで問い合わせが来なかった（押せる部品・入力欄・つまみなど中身の部品が先に取った、または中身の外）
+   * 触れた時点で指を持った部品。none: 誰も持たない（中身の部品が取らなかった指の泡立ちを、本文が Modal の手前で止めた。
+   * iOS。move の問い合わせは触れた所から聞き直されて本文に届く）、modal: RN の Modal（本文は止めなかった: Android・
+   * 確認用に Modal に取らせた）、inner: 本文まで問い合わせが来なかった（押せる部品・入力欄・つまみ・スクロール中の
+   * ScrollView など、本文の内側の部品が先に取った）
    */
-  startHolder: "content" | "modal" | "inner"
+  startHolder: "none" | "modal" | "inner"
   /** 触れた所の部品の種類（RN の部品名。例: RCTParagraph＝文字、RCTView）。分からなければ「不明」 */
   target: string
-  /**
-   * 中身の受け皿の出来事（この指の間）。grants: 触れた時点で受け皿が持った、toBody: 本文に手放した（本文が掴んだ）、
-   * toOther: 本文以外に手放した（スクロールを始めた中身の ScrollView など）
-   */
-  contentResponder: { grants: number; toBody: number; toOther: number }
 }
 
 /** 入力欄のフォーカスを外した理由（何を動かした指か）。-debugSheet */
@@ -322,7 +318,6 @@ function emptyBodyTouchTrace(): SheetBodyTouchTrace {
     lateFocus: false,
     startHolder: "inner",
     target: "不明",
-    contentResponder: { grants: 0, toBody: 0, toOther: 0 },
   }
 }
 
@@ -339,19 +334,16 @@ export function createSheetBodyTouchTracer() {
   // 触れた時点の capture は、RN が onTouchStart より先に回す（ReactFabric-prod.js の eventPluginOrder）。新しい指の
   // 記録は onTouchStart で作るので、それまでの回数をここに持っておき、記録を作ったときに移す
   let pendingStartCaptures = 0
-  // 中身の受け皿への触れた時点の問い合わせも onTouchStart より先に届く（同じく記録を作ったときに移す）
-  let pendingContentAsk: "claimed" | "declined" | null = null
-  let pendingContentGrants = 0
+  // 本文の触れた時点の問い合わせ（bubble）も onTouchStart より先に届く（同じく記録を作ったときに移す）
+  let pendingStartHolder: "none" | "modal" | null = null
   // touchStart は新しい指なので、指も中身のドラッグも終わっていれば記録を作り直す。onScrollBeginDrag は、今の記録に
   // まだドラッグが無ければ同じ指のもの（指が先に切れて、その後にドラッグの始まりが届く順番でも記録を消さない）
   const beginTouch = () => {
     if (trace === null || (!touching && !dragging)) trace = emptyBodyTouchTrace()
     trace.asks.startCapture += pendingStartCaptures
     pendingStartCaptures = 0
-    if (pendingContentAsk !== null) trace.startHolder = pendingContentAsk === "claimed" ? "content" : "modal"
-    trace.contentResponder.grants += pendingContentGrants
-    pendingContentAsk = null
-    pendingContentGrants = 0
+    if (pendingStartHolder !== null) trace.startHolder = pendingStartHolder
+    pendingStartHolder = null
     return trace
   }
   const beginDragTrace = () => {
@@ -365,7 +357,6 @@ export function createSheetBodyTouchTracer() {
         asks: { ...trace.asks },
         lastAsk: { ...trace.lastAsk },
         responder: { ...trace.responder },
-        contentResponder: { ...trace.contentResponder },
       })
     }
   }
@@ -452,17 +443,18 @@ export function createSheetBodyTouchTracer() {
       trace.lateFocus = true
       emit()
     },
-    /** 中身の受け皿に、触れた時点の問い合わせが届いた（取ったか）。onTouchStart より先に届く */
-    contentAsked(claimed: boolean) {
+    /**
+     * 本文に触れた時点の問い合わせ（bubble）が届いた。stopped: Modal への泡立ちを止めた（誰も持たない）。
+     * onTouchStart より先に届く（触れている間の 2 本目の指は今の記録を変えない）
+     */
+    startAsked(stopped: boolean) {
       if (!bodyTouchListener) return
-      if (trace !== null && touching) trace.startHolder = claimed ? "content" : "modal"
-      else pendingContentAsk = claimed ? "claimed" : "declined"
+      if (trace !== null && touching) return
+      pendingStartHolder = stopped ? "none" : "modal"
     },
-    /** 中身の受け皿の responder としての出来事 */
-    contentResponder(kind: "grants" | "toBody" | "toOther") {
-      if (!bodyTouchListener) return
-      if (kind === "grants" && !(trace !== null && touching)) pendingContentGrants += 1
-      else if (trace) trace.contentResponder[kind] += 1
+    /** 診断を受け取る登録があるか（無ければ診断だけの見張りをしない） */
+    active() {
+      return bodyTouchListener !== null
     },
   }
 }
@@ -470,7 +462,7 @@ export function createSheetBodyTouchTracer() {
 let listener: ((info: SheetReleaseDebugInfo) => void) | null = null
 let abandonListener: ((info: SheetGestureAbandonedInfo) => void) | null = null
 let bodyTouchListener: ((trace: SheetBodyTouchTrace) => void) | null = null
-let contentResponderDisabled = false
+let modalTakesTouch = false
 let overlay: React.ComponentType | null = null
 
 /**
@@ -485,23 +477,23 @@ export function setSheetReleaseDebug(
     /** 本文に触れた指と中身のネイティブのドラッグ（どこで指が切れたか）。指が終わったとき・ドラッグの始まりと終わりで届く */
     onBodyTouch?: (trace: SheetBodyTouchTrace) => void
     /**
-     * 確認用: Sheet が中身に置いた触れた時点の受け皿（iOS）を外す。外すと、文字・余白から触れた指は RN の Modal が持ち、
-     * 本文に move の問い合わせが届かない（直す前の動き。受付が受け皿の効き目を比べるため）
+     * 確認用: 触れた時点の指の泡立ちを本文で止めない（iOS）。文字・余白から触れた指は RN の Modal が持ち、本文に move の
+     * 問い合わせが届かない（直す前の動き。受付が直しの効き目を同じアプリで比べるため）
      */
-    disableContentResponder?: boolean
+    modalTakesTouch?: boolean
     overlay?: React.ComponentType
   } | null,
 ): void {
-  contentResponderDisabled = options?.disableContentResponder === true
+  modalTakesTouch = options?.modalTakesTouch === true
   listener = options?.onRelease ?? null
   abandonListener = options?.onAbandon ?? null
   bodyTouchListener = options?.onBodyTouch ?? null
   overlay = options?.overlay ?? null
 }
 
-/** 確認用に中身の受け皿を外しているか（setSheetReleaseDebug の disableContentResponder） */
-export function isSheetContentResponderDisabled(): boolean {
-  return contentResponderDisabled
+/** 確認用に、触れた時点の指を Modal に取らせているか（setSheetReleaseDebug の modalTakesTouch） */
+export function isSheetModalTakesTouch(): boolean {
+  return modalTakesTouch
 }
 
 /** Sheet が離したときに呼ぶ。登録が無ければ何もしない */
