@@ -908,6 +908,12 @@ function SnapBottomSheet({
 
   useEffect(() => () => revealLifecycle.cancel(), [revealLifecycle])
   useEffect(() => () => clearTimeout(rejectedCloseTimerRef.current), [])
+  // 段の組み（snapPoints）が後から変わった: 中身のスクロールを止めるかを決め直す（一番上の段が変わると、止めたまま
+  // スクロールのイベントも来なくなる）。上の open の layout effect の後に置く（開閉で消した後に決め直す順番にする）。
+  // 閉じている間は決めない（開いて段が決まった時点で決める）
+  useLayoutEffect(() => {
+    if (openRef.current) refreshScrollLock()
+  }, [maxSnap, refreshScrollLock])
 
   const handleModalShow = () => {
     revealLifecycle.onModalShow(
@@ -1021,7 +1027,8 @@ function SnapBottomSheet({
     // grant が来ないときの保険（本文に届いた指の位置で動かす）の状態。tracking: この指は保険の対象（触れた時点で中身の
     // スクロールを止めていて、本文・つまみが持っていなかった）。pulling: 保険で動かしている。granted: この指で本文・つまみが
     // responder の grant を受けた（断られたら false に戻す。responder の経路の指は保険で動かさない）
-    const touchPull = { tracking: false, pulling: false, granted: false, startX: 0, startY: 0, lastDx: 0, lastDy: 0 }
+    // id: 追っている指の identifier（2 本目の指の位置で跳ばないよう、この指の位置だけを見る）
+    const touchPull = { tracking: false, pulling: false, granted: false, id: undefined as number | undefined, startX: 0, startY: 0, lastDx: 0, lastDy: 0 }
     // 本文で掴もうとしてよいか: 指を持っている（本文・ハンドル）間、この指で断られた後、キーボードで作業領域が
     // 縮んでいる間は掴まない
     const canTryBodyGrab = () =>
@@ -1388,26 +1395,40 @@ function SnapBottomSheet({
     // 指も同じ（#988 の「JS に指が届き続けるとき」と同じ扱い）。RN は responder の問い合わせ・grant を onTouch* より先に
     // 回す（ReactFabric-prod.js の eventPluginOrder）ので、同じタッチで本文が掴んだらここは動かない（二重に動かない）。
     // 離したときの段の決め方・速さの扱いは共有の処理（つまみと同じ）。時刻はタッチの時刻（nativeEvent.timestamp）
-    const touchEvent = (e: GestureResponderEvent) =>
-      ({ nativeEvent: { timestamp: eventTime(e), pageY: pageYOfTouch(e) } }) as unknown as GestureResponderEvent
+    type TouchPoint = { identifier?: number | string; pageX?: number; pageY?: number }
+    // 追っている指の今の位置（e.nativeEvent.touches から identifier で探す）。identifier が無い入力では nativeEvent の位置
+    const trackedTouch = (e: GestureResponderEvent, list: "touches" | "changedTouches"): TouchPoint | undefined => {
+      const touches = (e.nativeEvent as unknown as Record<string, TouchPoint[] | undefined>)?.[list]
+      if (touchPull.id === undefined || !Array.isArray(touches)) return list === "touches" ? (e.nativeEvent as TouchPoint) : undefined
+      return touches.find((t) => Number(t.identifier) === touchPull.id)
+    }
+    const touchEvent = (e: GestureResponderEvent, pageY: number) =>
+      ({ nativeEvent: { timestamp: eventTime(e), pageY } }) as unknown as GestureResponderEvent
     const pullByTouch = {
       start(e: GestureResponderEvent) {
         const held = heldByRef.current !== null
+        const id = Number((e.nativeEvent as TouchPoint)?.identifier)
         Object.assign(touchPull, {
           tracking: touchStartLockedRef.current && !held,
           pulling: false,
           granted: held,
+          id: Number.isFinite(id) ? id : undefined,
           startX: pageXOfTouch(e),
           startY: pageYOfTouch(e),
           lastDx: 0,
           lastDy: 0,
         })
       },
+      /** 2 本目の指が触れた: まだ動かしていなければこの指は追わない（responder の経路と同じく、2 本指ではシートを掴まない） */
+      extraTouch() {
+        if (!touchPull.pulling) touchPull.tracking = false
+      },
       move(e: GestureResponderEvent) {
         if (!touchPull.tracking) return
-        const y = pageYOfTouch(e)
+        const touch = trackedTouch(e, "touches")
+        const y = typeof touch?.pageY === "number" ? touch.pageY : NaN
         if (!Number.isFinite(y)) return
-        const x = pageXOfTouch(e)
+        const x = typeof touch?.pageX === "number" ? touch.pageX : NaN
         const dx = Number.isFinite(x) && Number.isFinite(touchPull.startX) ? x - touchPull.startX : 0
         const dy = y - touchPull.startY
         touchPull.lastDx = dx
@@ -1418,7 +1439,7 @@ function SnapBottomSheet({
             touchPull.pulling = false
             return
           }
-          handlers.onPanResponderMove?.(touchEvent(e), synthGesture(dy, dx))
+          handlers.onPanResponderMove?.(touchEvent(e, y), synthGesture(dy, dx))
           return
         }
         // 本文・つまみ・バウンスの経路が持っている（または responder で持っていた）指は、そちらのもの
@@ -1428,19 +1449,23 @@ function SnapBottomSheet({
         touchPull.pulling = true
         heldByRef.current = "touch"
         setBodyDragging(true)
-        handlers.onPanResponderGrant?.(touchEvent(e), synthGesture(dy, dx))
+        handlers.onPanResponderGrant?.(touchEvent(e, y), synthGesture(dy, dx))
       },
-      finish(e: GestureResponderEvent, cancelled: boolean) {
+      /** 指が離れた・取り消された。追っている指が残っていれば（離れたのは別の指）続ける */
+      end(e: GestureResponderEvent, cancelled: boolean) {
+        if (!cancelled && touchPull.id !== undefined && trackedTouch(e, "touches") !== undefined) return
         const pulling = touchPull.pulling
         touchPull.tracking = false
         touchPull.pulling = false
         if (!pulling || heldByRef.current !== "touch") return
         heldByRef.current = null
         setBodyDragging(false)
-        const y = pageYOfTouch(e)
+        const ended = trackedTouch(e, "changedTouches") ?? (touchPull.id === undefined ? (e.nativeEvent as TouchPoint) : undefined)
+        const y = typeof ended?.pageY === "number" ? ended.pageY : NaN
         const dy = Number.isFinite(y) ? y - touchPull.startY : touchPull.lastDy
-        if (cancelled) handlers.onPanResponderTerminate?.(touchEvent(e), synthGesture(dy, touchPull.lastDx))
-        else handlers.onPanResponderRelease?.(touchEvent(e), synthGesture(dy, touchPull.lastDx))
+        const ev = touchEvent(e, Number.isFinite(y) ? y : touchPull.startY + dy)
+        if (cancelled) handlers.onPanResponderTerminate?.(ev, synthGesture(dy, touchPull.lastDx))
+        else handlers.onPanResponderRelease?.(ev, synthGesture(dy, touchPull.lastDx))
       },
     }
 
@@ -1450,9 +1475,15 @@ function SnapBottomSheet({
         const single = (e.nativeEvent?.touches?.length ?? 1) <= 1
         if (single) {
           bodyTouchRef.current = { alive: true, startPageY: y, lastPageY: y }
+          // 中身に触れると、中身の慣性のスクロールは止まる（指で止めただけだと onMomentumScrollEnd が来ないことがある）。
+          // つまみに触れた指（responder の grant が先に来て heldBy が handle）では中身の慣性は止まらないので消さない。
+          // 決め直しは次のスクロール・ドラッグの終わりで行う（触れた指の途中で中身のスクロールを止めない）
+          if (heldByRef.current !== "handle") momentumRef.current = false
           // capture（onStartShouldSetPanResponderCapture）が届かない場合にも、触れた時点の状態を持つ
           touchStartLockedRef.current = isContentScrollLocked()
           pullByTouch.start(e)
+        } else {
+          pullByTouch.extraTouch()
         }
         bodyTracer.touchStart(y, touchStartLockedRef.current)
       },
@@ -1464,15 +1495,13 @@ function SnapBottomSheet({
         pullByTouch.move(e)
       },
       onTouchEnd: (e: GestureResponderEvent) => {
-        if ((e.nativeEvent?.touches?.length ?? 0) === 0) {
-          bodyTouchRef.current.alive = false
-          pullByTouch.finish(e, false)
-        }
+        if ((e.nativeEvent?.touches?.length ?? 0) === 0) bodyTouchRef.current.alive = false
+        pullByTouch.end(e, false)
         bodyTracer.touchEnd(false)
       },
       onTouchCancel: (e: GestureResponderEvent) => {
         bodyTouchRef.current.alive = false
-        pullByTouch.finish(e, true)
+        pullByTouch.end(e, true)
         bodyTracer.touchEnd(true)
       },
     })
@@ -1651,6 +1680,8 @@ function SnapBottomSheet({
               }}
               onScroll={onContentScroll}
               onScrollBeginDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                // 新しいドラッグが始まった: 前の慣性は止まっている（onMomentumScrollEnd が来ないことがある）
+                momentumRef.current = false
                 pan.bounce.beginDrag(e.nativeEvent.contentOffset.y)
               }}
               onScrollEndDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {

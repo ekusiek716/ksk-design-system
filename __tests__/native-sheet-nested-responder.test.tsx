@@ -1472,6 +1472,102 @@ describe("native Sheet: 低い段で中身から上へ引くと、先にシー�
     }
   })
 
+  it("grant が来ない経路で引いている途中に指が取り消されたら（touchCancel）、掴んだ段（0.5）へ戻す", async () => {
+    await openAt(0.5)
+    const t = touchOnly()
+    t.start(CONTENT_Y)
+    for (const d of [-10, -60, -120]) t.move(CONTENT_Y + d)
+    expect(y()).toBeCloseTo(HALF_TY - 110, 1)
+    act(() => {
+      ;(body() as Handlers).onTouchCancel?.({ nativeEvent: { identifier: 1, pageX: 201, pageY: CONTENT_Y - 120, touches: [], changedTouches: [] } } as never)
+    })
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+    expect(scrollerEnabled()).toBe(false)
+  })
+
+  it("grant が来ない経路で、2 本目の指の位置ではシートは跳ばない。2 本目を離しても続き、1 本目を離した所で離した扱いになる", async () => {
+    await openAt(0.5)
+    const touch = (identifier: number, pageY: number) => ({ identifier, target: 1, pageX: 201, pageY, locationX: 201, locationY: 10, timestamp: touchClock })
+    const send = (name: "onTouchStart" | "onTouchMove" | "onTouchEnd", changed: ReturnType<typeof touch>, touches: Array<ReturnType<typeof touch>>, afterMs = 16) => {
+      advance(afterMs)
+      touchClock += afterMs
+      act(() => {
+        ;(body() as Handlers)[name]?.({ nativeEvent: { ...changed, touches, changedTouches: [changed] } } as never)
+      })
+    }
+    touchClock += 1000
+    send("onTouchStart", touch(1, CONTENT_Y), [touch(1, CONTENT_Y)], 0)
+    for (const d of [-10, -60]) send("onTouchMove", touch(1, CONTENT_Y + d), [touch(1, CONTENT_Y + d)])
+    expect(y()).toBeCloseTo(HALF_TY - 50, 1)
+    // 2 本目の指が下の方に触れて動く（nativeEvent はその指）
+    send("onTouchStart", touch(2, 800), [touch(1, CONTENT_Y - 60), touch(2, 800)])
+    send("onTouchMove", touch(2, 780), [touch(1, CONTENT_Y - 60), touch(2, 780)])
+    expect(y()).toBeCloseTo(HALF_TY - 50, 1)
+    send("onTouchEnd", touch(2, 780), [touch(1, CONTENT_Y - 60)])
+    expect(releases).toHaveLength(0)
+    send("onTouchMove", touch(1, CONTENT_Y - 120), [touch(1, CONTENT_Y - 120)])
+    expect(y()).toBeCloseTo(HALF_TY - 110, 1)
+    send("onTouchEnd", touch(1, CONTENT_Y - 120), [], 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(HALF_TY - 110, 1)
+    expect(releases[0].gesture?.releaseDy).toBeCloseTo(-120, 1)
+  })
+
+  it("grant が来ない経路で引いている途中にシートを閉じて開き直しても、残った指でシートは動かず、固まらない", async () => {
+    await openAt(0.5)
+    const t = touchOnly()
+    t.start(CONTENT_Y)
+    for (const d of [-10, -60]) t.move(CONTENT_Y + d)
+    await openAt(0.5)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+    t.move(CONTENT_Y - 200)
+    t.end(600)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(HALF_TY, 1)
+    // 新しい指は普通に動かせる
+    const next = touchOnly()
+    next.start(CONTENT_Y)
+    for (const d of [-10, -60]) next.move(CONTENT_Y + d)
+    next.end(600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].gesture).toMatchObject({ grants: 1, via: "touch" })
+  })
+
+  it("慣性の終わり（onMomentumScrollEnd）が来ないまま次のドラッグが始まっても、止めるかの決め直しは固まらない", async () => {
+    await openAt(0.5)
+    scrollContentTo(120)
+    beginNativeDrag(120)
+    nativeScroll(200)
+    endNativeDrag(200, 16, 1.5)
+    momentum("begin", 200)
+    nativeScroll(260)
+    // 指で慣性を止めて（onMomentumScrollEnd は来ない）、そのまま一番上までゆっくり戻して離す
+    beginNativeDrag(260)
+    for (const offset of [180, 90, 0]) nativeScroll(offset)
+    expect(scrollerEnabled()).toBe(true)
+    endNativeDrag(0, 300, 0)
+    expect(scrollerEnabled()).toBe(false)
+  })
+
+  it("段の組み（snapPoints）が後から変わって今の段が一番上の段になったら、中身のスクロールを戻す", async () => {
+    const sheet = (points: number[]) => (
+      <ThemeProvider>
+        <Sheet open onClose={() => {}} title={TITLE} snapPoints={points} initialSnap={0.5}>
+          {null}
+        </Sheet>
+      </ThemeProvider>
+    )
+    await openAt(0.5)
+    expect(scrollerEnabled()).toBe(false)
+    await act(async () => {
+      view.render(sheet([0.5]))
+    })
+    expect(scrollerEnabled()).toBe(true)
+  })
+
   it("-debugSheet: 本文に触れた指の記録に、触れた時点で中身のスクロールを止めていたかが出る", async () => {
     const bodyTraces: SheetBodyTouchTrace[] = []
     setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => bodyTraces.push(trace) })
