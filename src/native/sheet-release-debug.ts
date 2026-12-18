@@ -232,7 +232,42 @@ export interface SheetBodyTouchTrace {
    * ネイティブのドラッグは起きない（beginDrags 0）はずで、指は本文（シート）が受け取る
    */
   scrollLocked: boolean
+  /**
+   * 本文の PanResponder に、RN の responder の仕組み（ResponderEventPlugin）から問い合わせが届いた回数（この指の間）。
+   * startCapture: 触れた時点の capture（onStartShouldSetResponderCapture）、moveCapture: move の capture、
+   * move: move の本文の判断（onMoveShouldSetResponder）。onTouch* は届くのにここが 0 なら、responder の仕組みが本文まで
+   * 問い合わせていない（grant が来ない理由の手がかり）
+   */
+  asks: { startCapture: number; moveCapture: number; move: number }
+  /**
+   * 最後の move の問い合わせへの本文の答え。answer: 掴むと答えたか（null は問い合わせが無い）。
+   * reason: 掴まない理由（掴むなら "ok"）。fingerDy: 判断に使った、触れた所からの指の縦の量（pt）。
+   * gestureDy: RN の PanResponder の gestureState.dy（ずれていれば、gestureState が move を取りこぼしている）。
+   * touches: touchHistory の指の数（2 以上なら、離した指の記録が残っている）
+   */
+  lastAsk: {
+    answer: boolean | null
+    reason: SheetBodyAskReason | null
+    fingerDy: number
+    gestureDy: number
+    touches: number
+  }
+  /**
+   * 本文の PanResponder の responder としての出来事（この指の間。保険の経路の掴みは数えない）。
+   * grants: grant、rejects: grant の後に今の持ち主に断られた、terminates: 別の部品に奪われた、
+   * terminationRequests: 本文が持ち主のときに手放すかを聞かれた（本文は手放すと答える）
+   */
+  responder: { grants: number; rejects: number; terminates: number; terminationRequests: number }
+  /** 保険の経路で動かした指で入った入力欄のフォーカスを外したか（指を離したときに入力欄が押下を受け取った） */
+  blurredInput: boolean
 }
+
+/**
+ * 本文が move で掴まなかった理由（-debugSheet）。ok: 掴む、held: 指はもう本文・つまみ・バウンス・保険の経路が持っている、
+ * rejected: この指で一度断られた、scrolled: この指で中身がスクロールした、keyboard: キーボードで作業領域が縮んでいる、
+ * closing / threshold / horizontal / direction: 段と指の動きの決まり（captureDragRefusal）
+ */
+export type SheetBodyAskReason = "ok" | "held" | "rejected" | "scrolled" | "keyboard" | "closing" | "threshold" | "horizontal" | "direction"
 
 function emptyBodyTouchTrace(): SheetBodyTouchTrace {
   return {
@@ -250,6 +285,10 @@ function emptyBodyTouchTrace(): SheetBodyTouchTrace {
     pullMaxBounce: NaN,
     pullFinger: NaN,
     scrollLocked: false,
+    asks: { startCapture: 0, moveCapture: 0, move: 0 },
+    lastAsk: { answer: null, reason: null, fingerDy: NaN, gestureDy: NaN, touches: NaN },
+    responder: { grants: 0, rejects: 0, terminates: 0, terminationRequests: 0 },
+    blurredInput: false,
   }
 }
 
@@ -263,10 +302,15 @@ export function createSheetBodyTouchTracer() {
   let touching = false
   let dragging = false
   let startPageY = NaN
+  // 触れた時点の capture は、RN が onTouchStart より先に回す（ReactFabric-prod.js の eventPluginOrder）。新しい指の
+  // 記録は onTouchStart で作るので、それまでの回数をここに持っておき、記録を作ったときに移す
+  let pendingStartCaptures = 0
   // touchStart は新しい指なので、指も中身のドラッグも終わっていれば記録を作り直す。onScrollBeginDrag は、今の記録に
   // まだドラッグが無ければ同じ指のもの（指が先に切れて、その後にドラッグの始まりが届く順番でも記録を消さない）
   const beginTouch = () => {
     if (trace === null || (!touching && !dragging)) trace = emptyBodyTouchTrace()
+    trace.asks.startCapture += pendingStartCaptures
+    pendingStartCaptures = 0
     return trace
   }
   const beginDragTrace = () => {
@@ -274,7 +318,9 @@ export function createSheetBodyTouchTracer() {
     return trace
   }
   const emit = () => {
-    if (bodyTouchListener && trace) bodyTouchListener({ ...trace })
+    if (bodyTouchListener && trace) {
+      bodyTouchListener({ ...trace, asks: { ...trace.asks }, lastAsk: { ...trace.lastAsk }, responder: { ...trace.responder } })
+    }
   }
   return {
     touchStart(pageY: number, scrollLocked = false) {
@@ -323,6 +369,33 @@ export function createSheetBodyTouchTracer() {
       trace.endDrags += 1
       trace.endDragVelocityY = velocityY
       emit()
+    },
+    /** 触れた時点の capture の問い合わせが本文に届いた（1 本目の指。onTouchStart より先に届く） */
+    askStartCapture() {
+      if (!bodyTouchListener) return
+      if (trace !== null && (touching || dragging)) trace.asks.startCapture += 1
+      else pendingStartCaptures += 1
+    },
+    /** move の capture の問い合わせが本文に届いた */
+    askMoveCapture() {
+      if (!bodyTouchListener || !trace || !touching) return
+      trace.asks.moveCapture += 1
+    },
+    /** move の本文の判断（onMoveShouldSetResponder）と、その材料 */
+    askMove(answer: boolean, reason: SheetBodyAskReason, fingerDy: number, gestureDy: number, touches: number) {
+      if (!bodyTouchListener || !trace || !touching) return
+      trace.asks.move += 1
+      trace.lastAsk = { answer, reason, fingerDy, gestureDy, touches }
+    },
+    /** 本文の PanResponder の responder としての出来事 */
+    responder(kind: "grants" | "rejects" | "terminates" | "terminationRequests") {
+      if (!bodyTouchListener || !trace || !touching) return
+      trace.responder[kind] += 1
+    },
+    /** 保険の経路で動かした指で入った入力欄のフォーカスを外した */
+    blurredInput() {
+      if (!bodyTouchListener || !trace) return
+      trace.blurredInput = true
     },
   }
 }

@@ -20,6 +20,7 @@ import {
   chooseReleaseVelocity,
   isEventClockTrusted,
   shouldLockContentScroll,
+  captureDragRefusal,
 } from "../src/native/sheet-snap-gesture"
 import { decelerationRates, projectPosition } from "../src/lib/motion"
 
@@ -311,5 +312,23 @@ describe("shouldLockContentScroll（低い段で中身のスクロールを止�
     expect(shouldLockContentScroll({ ...base, scrolling: true })).toBe(false)
     expect(shouldLockContentScroll({ ...base, keyboardReducedViewport: true })).toBe(false)
     expect(shouldLockContentScroll({ ...base, allowed: false })).toBe(false)
+  })
+})
+
+describe("captureDragRefusal（本文が掴まない理由。-debugSheet の表示用。shouldCaptureDrag と同じ決まり）", () => {
+  const base = { active: 0.55, maxSnap: 0.92, scrollTop: 0, phase: "idle" as const }
+  it("受け取るときは null、受け取らないときは理由", () => {
+    expect(captureDragRefusal(-40, base)).toBeNull()
+    expect(captureDragRefusal(40, { ...base, phase: "closing" })).toBe("closing")
+    expect(captureDragRefusal(DRAG_THRESHOLD - 1, base)).toBe("threshold")
+    expect(captureDragRefusal(0, base)).toBe("threshold")
+    expect(captureDragRefusal(20, { ...base, dx: 30 })).toBe("horizontal")
+    expect(captureDragRefusal(-40, { ...base, active: 0.92 })).toBe("direction")
+    expect(captureDragRefusal(40, { ...base, active: 0.92, scrollTop: 120 })).toBe("direction")
+    expect(captureDragRefusal(40, { ...base, active: 0.92 })).toBeNull()
+  })
+  it("指の量が読めない（NaN）ときは受け取らない", () => {
+    expect(captureDragRefusal(Number.NaN, base)).toBe("threshold")
+    expect(shouldCaptureDrag(Number.NaN, base)).toBe(false)
   })
 })

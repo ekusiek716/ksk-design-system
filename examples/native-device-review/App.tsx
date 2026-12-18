@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Keyboard, Linking, Platform, ScrollView, Settings, View, useWindowDimensions } from 'react-native'
+import { Keyboard, Linking, Platform, Pressable, ScrollView, Settings, View, useWindowDimensions } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ThemeProvider, useTheme } from '../../src/native/theme/ThemeProvider'
 import { SafeAreaInsetsProvider } from '../../src/native/theme/SafeAreaInsetsProvider'
@@ -11,7 +11,7 @@ import { Sheet } from '../../src/native/components/Sheet'
 import { Chip } from '../../src/native/components/Chip'
 import { GlassView } from '../../src/native/components/GlassView'
 import { KeyboardAwareSheetFooter } from '../../src/native/components/KeyboardAwareSheetFooter'
-import { enableSheetReleaseDebug, isDebugFlagOn } from './SheetReleaseDebug'
+import { enableSheetReleaseDebug, isDebugFlagOn, recordReviewPress, useReviewPresses } from './SheetReleaseDebug'
 
 // 起動引数 -debugSheet 1（iOS）: シートを離したときの判断（速さ・予測した位置・選んだ段）を右上に出す。付けなければ何も変わらない
 if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) enableSheetReleaseDebug()
@@ -51,6 +51,43 @@ function parseReviewUrl(url: string | null): { scrollTo?: string; open?: string;
     if (k) out[decodeURIComponent(k)] = decodeURIComponent(v ?? '')
   }
   return out
+}
+
+/**
+ * シートの中身の押せる部品（受付の確認用）。押すと数が増える。0.5 の段でこの上から引いたとき、押した数が増えないこと
+ * （押下が取り消される）・タップでは増えることを見る。数は -debugSheet 1 の右上にも出る（押し始めの数も）。
+ * 上は DS の Button、入力欄の間は RN の Pressable（DS の部品でない押せる部品の代表）
+ */
+function SheetTopPressButton() {
+  const counts = useReviewPresses()
+  return <Button
+    variant="secondary"
+    testID="review-sheet-press-top"
+    onPressIn={() => recordReviewPress('top', 'pressIn')}
+    onPress={() => recordReviewPress('top', 'press')}
+  >{`上のボタン（押した数 ${counts.top.press}）`}</Button>
+}
+
+function SheetMiddlePressable() {
+  const counts = useReviewPresses()
+  const { theme, scales } = useTheme()
+  return <Pressable
+    accessibilityRole="button"
+    testID="review-sheet-press-middle"
+    onPressIn={() => recordReviewPress('middle', 'pressIn')}
+    onPress={() => recordReviewPress('middle', 'press')}
+    style={({ pressed }) => ({
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: scales.spacing.scale[4],
+      borderRadius: scales.borderRadius.md,
+      borderWidth: 1,
+      borderColor: theme.border['medium-emphasis'],
+      backgroundColor: pressed ? theme.surface.secondary : theme.surface.primary,
+    })}
+  >
+    <Text>{`入力欄の間の部品（押した数 ${counts.middle.press}）`}</Text>
+  </Pressable>
 }
 
 function Review() {
@@ -146,10 +183,14 @@ function Review() {
     </Stack></KeyboardAwareSheetFooter>}>
         <Stack gap={4}>
           <Text>最初と最後の入力欄をタップし、ソフトキーボード表示中も入力欄と操作へ到達できるか確認してください。</Text>
-          {values.map((value, index) => <Stack key={index} gap={2}>
-            <Text>項目 {index + 1}</Text>
-            <Input accessibilityLabel={`項目 ${index + 1}`} value={value} onChangeText={next => setValues(current => current.map((item, i) => i === index ? next : item))} placeholder="入力してください" />
-          </Stack>)}
+          <SheetTopPressButton />
+          {values.map((value, index) => <React.Fragment key={index}>
+            <Stack gap={2}>
+              <Text>項目 {index + 1}</Text>
+              <Input accessibilityLabel={`項目 ${index + 1}`} value={value} onChangeText={next => setValues(current => current.map((item, i) => i === index ? next : item))} placeholder="入力してください" />
+            </Stack>
+            {index === 0 ? <SheetMiddlePressable /> : null}
+          </React.Fragment>)}
         </Stack>
     </Sheet>
   </SafeAreaInsetsProvider>
