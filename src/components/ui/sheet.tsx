@@ -1546,33 +1546,45 @@ function verticalScrollChain(start: EventTarget | null, root: HTMLElement | null
  */
 function isOnScrollbar(target: EventTarget | null, clientX: number, clientY: number): boolean {
   if (!(target instanceof HTMLElement)) return false
+  const style = getComputedStyle(target)
+  const borderX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
+  const borderY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+  // 枠線（border）だけの幅は数えない。スクロールバーの幅が無ければ常に false
+  const barX = target.offsetWidth - target.clientWidth - borderX
+  const barY = target.offsetHeight - target.clientHeight - borderY
+  if (barX < 1 && barY < 1) return false
   const rect = target.getBoundingClientRect()
   return (
-    clientX >= rect.left + target.clientLeft + target.clientWidth + 0.5 ||
-    clientY >= rect.top + target.clientTop + target.clientHeight + 0.5
-  ) && (target.offsetWidth > target.clientWidth || target.offsetHeight > target.clientHeight)
+    (barX >= 1 && clientX >= rect.left + target.clientLeft + target.clientWidth) ||
+    (barY >= 1 && clientY >= rect.top + target.clientTop + target.clientHeight)
+  )
 }
 
 /**
- * 中身から引いてシートを動かした直後の click を 1 回だけ捨てる（押せる部品の上から引いたときに、
- * 離した所で押下が成立しないように）。マウスはポインタを握った要素に click が出る環境があり、
- * タッチでも動かした指の click を出すブラウザがあるための保険。来なければ少し後に外す。
+ * マウス・ペンで中身から引いてシートを動かした直後の click を 1 回だけ捨てる（押せる部品の上から
+ * 引いたときに、離した所で押下が成立しないように。ポインタを握った要素や押した要素に click を出す
+ * ブラウザがある）。捨てるのは `boundary`（シート）の中の click だけ。次に押した（pointerdown）・
+ * 少し経った（SUPPRESS_CLICK_AFTER_DRAG_MS）ら外し、続くタップは食わない。
+ * タッチは動かした指に click が出ない（タップと認識されない）ので使わない。
  */
-const SUPPRESS_CLICK_AFTER_DRAG_MS = 400
+const SUPPRESS_CLICK_AFTER_DRAG_MS = 300
 
-function suppressNextClick(): void {
-  if (typeof window === "undefined") return
+function suppressNextClick(boundary: HTMLElement | null): void {
+  if (typeof window === "undefined" || boundary == null) return
   const onClick = (e: MouseEvent) => {
+    remove()
+    if (!(e.target instanceof Node) || !boundary.contains(e.target)) return
     e.preventDefault()
     e.stopPropagation()
-    remove()
   }
   const timer = window.setTimeout(() => remove(), SUPPRESS_CLICK_AFTER_DRAG_MS)
   function remove() {
     window.clearTimeout(timer)
     window.removeEventListener("click", onClick, true)
+    window.removeEventListener("pointerdown", remove, true)
   }
   window.addEventListener("click", onClick, true)
+  window.addEventListener("pointerdown", remove, true)
 }
 
 // #787: 子要素が自分でドラッグ操作を持つ場所。ここから始めたジェスチャは、
@@ -2958,7 +2970,9 @@ function SnapBottomSheetContent({
     if (g.decision === null) {
       let decision = decideSnapBodyGesture(clientY - g.startY, clientX - g.startX, {
         atTop: g.atTop,
-        atMaxSnap: activeRatio >= maxSnap,
+        // 一番上の段に「止まっている」か。親の段が一番上でも、まだそこへ動いている途中なら
+        // 上向きの指で掴める（つまみと同じく途中で掴める）。
+        atMaxSnap: activeRatio >= maxSnap && motion.offset <= 0.5 / viewportHeight(),
         scrollable: g.scrollable,
       })
       if (decision === null) return false // 遊び幅の中: まだ決めない
@@ -2991,14 +3005,15 @@ function SnapBottomSheetContent({
   const endBodyGesture = (t: number) => {
     const g = bodyGestureRef.current
     const owned = g.active && g.decision === "drag" && dragOwnerRef.current === "body"
+    const fromMouse = g.fromMouse
     g.active = false
     g.decision = null
     g.touchId = null
     if (!owned) return
     dragOwnerRef.current = null
     releaseDrag(t)
-    // 押せる部品の上から引いたとき、離した所で押下を成立させない
-    suppressNextClick()
+    // 押せる部品の上から引いたとき、離した所で押下を成立させない（マウス・ペンだけ）
+    if (fromMouse) suppressNextClick(sheetRef.current)
   }
 
   // 2 本目の指が触れた: まだ向きが決まっていなければ、この回は中身のもの（ピンチ等）
@@ -3067,6 +3082,9 @@ function SnapBottomSheetContent({
   const onBodyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return
     if (e.button != null && e.button !== 0) return
+    // React の合成イベントは Portal（中身から開いた Select の一覧など）の中からも届く。
+    // DOM 上で中のスクロール領域の外から始めた操作は受けない。
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
     beginBodyGesture(e.clientX, e.clientY, e.target, true, null)
   }
 

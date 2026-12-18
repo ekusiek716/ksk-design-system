@@ -17,6 +17,7 @@
  */
 import * as React from "react"
 import { act } from "react"
+import { createPortal } from "react-dom"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -150,6 +151,8 @@ function Controlled({
           <div data-testid="row" style={{ overflowX: "auto" }}>
             <div style={{ width: 2000, height: 40 }} />
           </div>
+          {/* 中身から開いた一覧（Select 等）のように、React では子・DOM ではシートの外 */}
+          {createPortal(<div data-testid="portal" style={{ height: 100 }} />, document.body)}
         </div>
       </SheetContent>
     </Sheet>
@@ -289,15 +292,60 @@ describe("snap: 中身から引く（タッチ）", () => {
 })
 
 describe("snap: 中身のボタン", () => {
-  it("ボタンの上から引いたらシートが動き、続く click は押下にしない", () => {
+  it("タッチでボタンの上から引いても、シートが動く（ボタンは押下の対象外・click は出ない）", () => {
+    const onSnap = vi.fn()
+    open(0.4, { onSnap })
+    touchDrag(byTestId("button"), 0, -300)
+    expect(onSnap).toHaveBeenLastCalledWith(0.9)
+  })
+
+  it("マウスでボタンの上から引いたらシートが動き、続く click は押下にしない", () => {
     const onPress = vi.fn()
     const onSnap = vi.fn()
     open(0.4, { onPress, onSnap })
     const button = byTestId("button")
-    touchDrag(button, 0, -300)
+    mouseDrag(button, -300)
     expect(onSnap).toHaveBeenLastCalledWith(0.9)
     act(() => button.click())
     expect(onPress).not.toHaveBeenCalled()
+    // 捨てるのは 1 回だけ。次のタップは押せる
+    act(() => button.click())
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it("引いた直後でも、次に押した（pointerdown）後の click と、シートの外の click は食わない", () => {
+    const onPress = vi.fn()
+    open(0.4, { onPress })
+    const button = byTestId("button")
+    mouseDrag(button, -300)
+    const outside = document.createElement("button")
+    const onOutside = vi.fn()
+    outside.addEventListener("click", onOutside)
+    document.body.appendChild(outside)
+    act(() => outside.click())
+    expect(onOutside).toHaveBeenCalledTimes(1)
+    mouseDrag(button, 300)
+    pointer(button, "pointerdown", 400, (clock += 1000))
+    act(() => button.click())
+    expect(onPress).toHaveBeenCalledTimes(1)
+    outside.remove()
+  })
+
+  it("引いた直後の click を捨てる仕掛けは、少し経つと外れる", () => {
+    vi.useFakeTimers()
+    try {
+      const onPress = vi.fn()
+      open(0.4, { onPress })
+      const button = byTestId("button")
+      mouseDrag(button, -300)
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      act(() => button.click())
+      expect(onPress).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("タップ（動かさない）なら押せる", () => {
@@ -325,6 +373,16 @@ describe("snap: 中身から引く（マウス）", () => {
     const onSnap = vi.fn()
     open(0.4, { onSnap })
     mouseDrag(byTestId("text"), -300)
+    expect(onSnap).not.toHaveBeenCalled()
+  })
+
+  it("Portal（DOM ではシートの外）の中から始めたマウスのドラッグでは動かない", () => {
+    const onSnap = vi.fn()
+    open(0.4, { onSnap })
+    const portal = document.querySelector<HTMLElement>('body > [data-testid="portal"]')!
+    expect(content().contains(portal)).toBe(false)
+    mouseDrag(portal, -300)
+    mouseDrag(portal, 300)
     expect(onSnap).not.toHaveBeenCalled()
   })
 

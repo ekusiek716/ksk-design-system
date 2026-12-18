@@ -960,6 +960,29 @@ describe("snap（2 段）: 中身から引く", () => {
     expect(el.getAttribute("data-snap-active")).toBe("0.9")
   })
 
+  it("マウス: 一番上の段へ移る途中なら、中身から上へ引いても見えている位置で掴み、指に付いてくる", async () => {
+    const { el, rest } = await openBody(0.4)
+    el.focus()
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }))
+    })
+    expect(el.getAttribute("data-snap-active")).toBe("0.9")
+    await until(() => offsetOf(el) < rest * 0.75, "上へ移る途中")
+    const body = el.querySelector<HTMLElement>('[data-testid="body"]')!
+    pointer(body, "pointerdown", 100, 700)
+    await frame()
+    pointer(body, "pointermove", 100, 690)
+    const caught = offsetOf(el)
+    expect(caught).toBeGreaterThan(rest * 0.3)
+    const at = await moveBy(body, [100, 690], 0, -50, 3)
+    await wait(100)
+    // 掴んだので、ばねの続きで一番上まで行かず、指の分だけ上がった所に留まる
+    expect(offsetOf(el)).toBeCloseTo(caught - 50, 0)
+    expect(scroller(el).scrollTop).toBe(0)
+    pointer(body, "pointerup", at[0], at[1], 0)
+    await settled(el)
+  })
+
   it("本物のタッチ: 下の段で中身から上へ引くと、シートが広がり中身はスクロールしない", async () => {
     const { el, rest } = await openBody(0.4)
     await realTouchDrag(195, 700, -300)
