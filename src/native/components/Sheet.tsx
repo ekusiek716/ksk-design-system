@@ -25,6 +25,7 @@ import { resolveTypo } from "../typography"
 import { resolveSheetViewportLayout } from "../sheet-viewport-layout"
 import { createRevealLifecycle } from "../modal-reveal-lifecycle"
 import {
+  canHandOffBouncePull,
   canStartBouncePull,
   captureDragRefusal,
   chooseReleaseVelocity,
@@ -33,6 +34,7 @@ import {
   decideRelease,
   DRAG_THRESHOLD,
   estimateFingerFromBounce,
+  fingerYAtScrollTop,
   LOCK_SETTLE_VELOCITY,
   resolveDragTranslateY,
   resolveGrabStartTranslateY,
@@ -52,6 +54,7 @@ import {
   createSheetBodyTouchTracer,
   createSheetGestureTracer,
   isSheetModalTakesTouch,
+  sheetDebugContentOffsetOnOpen,
   renderSheetReleaseDebugOverlay,
   reportSheetGestureAbandoned,
   reportSheetRelease,
@@ -498,6 +501,8 @@ function createNativePullState() {
   return {
     dragging: false,
     eligible: false,
+    armed: false,
+    topBaseKnown: false,
     pulling: false,
     usesTouch: false,
     touchBaseY: 0,
@@ -576,7 +581,8 @@ function SnapBottomSheet({
   const scrollRef = useRef<ScrollView>(null)
   const scrollTopRef = useRef(0)
   // 指を置いた時点の中身のスクロール位置。本文で掴むかはこの値で決める（指が動いてからのスクロール・バウンスで
-  // 揺れない。iOS 標準のシートと同じく、スクロールの途中から始めた指は中身のもの）
+  // 揺れない。iOS 標準のシートと同じく、スクロールの途中から始めた指は中身のもの。その指で中身が一番上に着いた後は、
+  // 下の nativePullRef のバウンスの経路でシートへ渡す）
   const touchStartScrollTopRef = useRef(0)
   // この指の間に中身が上へスクロールした（一番上より先へ動いた）。中身のスクロールが始まった指は、一番上へ戻って
   // バウンスしても中身のもの（本文は掴もうとしない。掴んでも、スクロールを見た ScrollView に断られるだけ）
@@ -584,6 +590,8 @@ function SnapBottomSheet({
   // 中身の高さと、中身が見えている高さ。中身が収まっていてスクロールしないかを決める（contentFitsViewport）
   const scrollContentHRef = useRef(0)
   const scrollViewportHRef = useRef(0)
+  // 確認用（-debugSheet の -sheetScrollY）: 開いた後、中身を指定の量だけスクロールしたか（開くたびに 1 回）
+  const debugOffsetAppliedRef = useRef(false)
   // 本文が指を持っている間は中身のスクロールを止める。Fabric（新しい描画の仕組み）の ScrollView は、祖先が JS の
   // responder になってもネイティブのスクロール（一番上ならバウンス）を止めないので、止めないとシートと中身が
   // 二重に動く。React の描き直しは掴んだときと離したときだけ（指が動く間は描き直さない）
@@ -692,7 +700,10 @@ function SnapBottomSheet({
   const lateFocusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(lateFocusTimerRef.current), [])
   // 中身のネイティブのドラッグ（onScrollBeginDrag〜onScrollEndDrag）でシートを動かす状態。
-  // eligible: このドラッグは中身が一番上から始まった（canStartBouncePull）。pulling: バウンスでシートを動かしている。
+  // eligible: このドラッグのバウンスでシートを動かしてよい（中身が一番上から始まった canStartBouncePull、または途中で
+  // 一番上に着いた）。armed: 中身が一番上でない所から始まったドラッグで、一番上に着いたら eligible にする
+  // （canHandOffBouncePull。iOS 標準のシートと同じく、同じ指のままシートが下がる）。topBaseKnown: armed の間に、一番上に
+  // 着く指の位置（touchBaseY）を指の位置から求めた。pulling: バウンスでシートを動かしている。
   // usesTouch: JS に指が届いているので、その位置で動かす。touchBaseY: ネイティブのドラッグが始まった時点の指の位置
   // （指の量の起点。スクロールの遊び幅の分は数えない）。estimateOffset: 途中で指が切れたときに続きから推定するための差。
   // lastEstimate: 最後の推定（または指の位置）の量。lastFinger: 最後にシートへ渡した量（推定はならしてから渡す）
@@ -940,6 +951,7 @@ function SnapBottomSheet({
       // Modal は非表示時に children を unmount するため、再 open 時の
       // ScrollView は先頭に戻る。スクロール位置の記憶も一緒に捨てる。
       scrollTopRef.current = 0
+      debugOffsetAppliedRef.current = false
       revealLifecycle.onOpen(() => revealAtInitialSnapRef.current())
     }
   }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef, cancelPendingGrab, setBounceGate])
@@ -1431,7 +1443,22 @@ function SnapBottomSheet({
       p.lastEstimate = finger
       p.lastFinger = source === "touch" ? finger : smoothBouncePull(p.lastFinger, finger)
       bodyTracer.pull(source, bounce, finger)
+      bodyTracer.sheet(p.lastFinger)
       handlers.onPanResponderMove?.(synthEvent(receivedTime()), synthGesture(p.lastFinger))
+    }
+    const handOffState = () => ({
+      phase: phaseRef.current,
+      keyboardReducedViewport: keyboardReducedViewportRef.current,
+      held: heldByRef.current !== null,
+    })
+    // 中身が一番上でない間（armed）: 中身はスクロールの範囲の中では指に 1:1 で付くので、一番上に着く指の位置を今の指の
+    // 位置と中身の位置から求めておく（JS に指が届いているとき。届いていなければバウンスの推定で動かす）
+    const noteTopFingerY = (offsetY: number) => {
+      const p = nativePullRef.current
+      const touch = bodyTouchRef.current
+      if (!touch.alive) return
+      p.touchBaseY = fingerYAtScrollTop(touch.lastPageY, offsetY, scrollViewportHRef.current)
+      p.topBaseKnown = true
     }
     const bounce = {
       beginDrag(offsetY: number) {
@@ -1439,13 +1466,13 @@ function SnapBottomSheet({
         const p = nativePullRef.current
         p.dragging = true
         p.pulling = false
+        p.topBaseKnown = false
         p.touchBaseY = bodyTouchRef.current.lastPageY
-        p.eligible = canStartBouncePull({
-          offsetY,
-          phase: phaseRef.current,
-          keyboardReducedViewport: keyboardReducedViewportRef.current,
-          held: heldByRef.current !== null,
-        })
+        p.eligible = canStartBouncePull({ offsetY, ...handOffState() })
+        // 中身が一番上でない所から始まったドラッグ: 途中で一番上に着いたら、そこから先のバウンスでシートを動かす
+        p.armed = !p.eligible && canHandOffBouncePull(handOffState())
+        if (p.eligible) bodyTracer.handoff("start", offsetY)
+        else if (p.armed && offsetY > SCROLL_TOP_EPSILON) noteTopFingerY(offsetY)
         setBounceGate(p.eligible)
       },
       scroll(offsetY: number) {
@@ -1456,11 +1483,29 @@ function SnapBottomSheet({
           if (!p.pulling && offsetY >= -SCROLL_TOP_EPSILON) setBounceGate(false)
           return
         }
-        if (!p.eligible) return
+        if (!p.eligible) {
+          if (!p.armed) return
+          if (offsetY > SCROLL_TOP_EPSILON) {
+            noteTopFingerY(offsetY)
+            return
+          }
+          // ドラッグの途中で中身が一番上に着いた（1 回の onScroll で一番上を越えて負へ跳んだときも含む）
+          p.armed = false
+          if (!canHandOffBouncePull(handOffState())) return
+          p.eligible = true
+          // 一番上に着く前の位置から起点が求めてあれば、それを使う（バウンスからの推定より確か）
+          if (offsetY >= 0 || !p.topBaseKnown) noteTopFingerY(offsetY)
+          bodyTracer.handoff("reachedTop", offsetY)
+          setBounceGate(true)
+        }
         if (!p.pulling) {
-          // 本文が JS の指で掴んだ（指が切れていなかった）・中身が上へスクロールした: このドラッグは動かさない
+          // 本文が JS の指で掴んだ（指が切れていなかった）: このドラッグは動かさない。中身が上へスクロールした:
+          // 動かさずに中身に任せ、また一番上に着いたら動かす（armed。iOS 標準のシートと同じく同じ指のまま）
           if (heldByRef.current !== null || offsetY > SCROLL_TOP_EPSILON) {
             p.eligible = false
+            p.armed = heldByRef.current === null
+            p.topBaseKnown = false
+            if (p.armed) noteTopFingerY(offsetY)
             setBounceGate(false)
             return
           }
@@ -1482,9 +1527,12 @@ function SnapBottomSheet({
         if (p.pulling && p.usesTouch && heldByRef.current === "scroll") updatePull(scrollTopRef.current)
       },
       endDrag(offsetY: number, velocityY: number) {
-        bodyTracer.endDrag(velocityY)
         const p = nativePullRef.current
+        // 離す時点でシートへ渡す量（下のならしの遅れの取り戻しの後の量）を、記録を届ける前に入れる
+        if (p.pulling && heldByRef.current === "scroll") bodyTracer.sheet(p.lastEstimate)
+        bodyTracer.endDrag(velocityY)
         p.dragging = false
+        p.armed = false
         if (!p.pulling) {
           setBounceGate(false)
           return
@@ -1900,6 +1948,12 @@ function SnapBottomSheet({
               }}
               onContentSizeChange={(_w, h) => {
                 scrollContentHRef.current = h
+                // 確認用（setSheetReleaseDebug の contentOffsetOnOpen）: 中身が一番上でない状態で開く。登録が無ければ 0 で何もしない
+                const debugOffset = sheetDebugContentOffsetOnOpen()
+                if (debugOffset > 0 && !debugOffsetAppliedRef.current && h > 0) {
+                  debugOffsetAppliedRef.current = true
+                  scrollRef.current?.scrollTo({ y: debugOffset, animated: false })
+                }
               }}
               style={{ flex: 1 }}
               contentContainerStyle={{

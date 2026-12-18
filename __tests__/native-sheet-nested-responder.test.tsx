@@ -1008,27 +1008,38 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     expect(y()).toBeCloseTo(0, 1)
   })
 
-  it("一番上から上へスクロールした後に一番上へ戻ってバウンスしても、そのドラッグではシートは動かない", async () => {
+  it("一番上から上へスクロールした後に一番上へ戻ってバウンスすると、同じ指のままシートが下がる（iOS 標準のシートと同じ）", async () => {
     await openAtFull()
     touchContentThenNativeDrag()
-    for (const offset of [10, 30, 10, 0, -5, -15]) nativeScroll(offset)
+    for (const offset of [10, 30, 10]) {
+      nativeScroll(offset)
+      // 中身がスクロールしている間は打ち消さない（中身のもの）
+      expect(contentCounter()).toBeCloseTo(0, 1)
+    }
     expect(y()).toBeCloseTo(0, 1)
-    expect(contentCounter()).toBeCloseTo(0, 1)
-    endNativeDrag(-15, 100)
-    advance(1000)
-    expect(releases).toHaveLength(0)
+    for (const finger of [10, 20, 30]) nativeScroll(-bounceFor(finger))
+    expect(y()).toBeGreaterThan(10)
+    expect(contentCounter()).toBeCloseTo(-bounceFor(30), 1)
+    endNativeDrag(-bounceFor(30), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0, owner: "body", via: "bounce" })
   })
 
-  it("中身がスクロールの途中（120pt）から始まったドラッグでは、一番上へ戻ってバウンスしてもシートは動かない", async () => {
+  it("中身がスクロールの途中（120pt）から始まったドラッグでも、途中で一番上に着いた後のバウンスでシートが下がる", async () => {
     await openAtFull()
     scrollContentTo(120)
     touchContentThenNativeDrag(400, 120)
-    for (const offset of [90, 40, 0, -10, -20]) nativeScroll(offset)
+    for (const offset of [90, 40, 0]) nativeScroll(offset)
     expect(y()).toBeCloseTo(0, 1)
-    expect(contentCounter()).toBeCloseTo(0, 1)
-    endNativeDrag(-20, 100)
-    advance(1000)
-    expect(releases).toHaveLength(0)
+    for (const finger of [10, 20, 36]) nativeScroll(-bounceFor(finger))
+    expect(y()).toBeGreaterThan(10)
+    expect(y()).toBeLessThanOrEqual(36 + 0.01)
+    expect(contentCounter()).toBeCloseTo(-bounceFor(36), 1)
+    endNativeDrag(-bounceFor(36), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(36, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
   })
 
   it("下へ引いた後、始めの所より上へ戻して中身がスクロールしてから離すと、弾きにせず元の段へ戻る", async () => {
@@ -1086,6 +1097,197 @@ describe("native Sheet: 中身から下へ引く（実機の順番。ネイテ�
     expect(last.minOffsetY).toBeCloseTo(-bounceFor(67), 1)
     expect(last.pullMaxBounce).toBeCloseTo(bounceFor(67), 1)
     expect(last.pullFinger).toBeCloseTo(67, 1)
+  })
+})
+
+/**
+ * 受付の実測（2026-12-18、#992 の main.jsbundle）: 0.9 の段で中身が約 2pt だけ下へスクロールした状態から説明文の上で
+ * 下へ 67pt 引くと、シートは動かず、中身が一番上を越えて −25 ほど引っ張られて戻った。iOS 標準のシートは、中身が
+ * 一番上に着いた後、同じ指のままシートが下がる。ここではその「途中で一番上に着いた」ドラッグを固定する。
+ */
+describe("native Sheet: 中身がスクロールした状態から下へ引き、途中で一番上に着いたら同じ指でシートが下がる（iOS）", () => {
+  it("0.9 で中身が 2pt スクロールした状態から下へ 120pt 引く（JS の指が切れる）: 一番上に着いた後のバウンスでシートが下がり、止めて離すと近い段へ", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    scrollContentTo(2)
+    touchContentThenNativeDrag(400, 2)
+    nativeScroll(1)
+    nativeScroll(0)
+    expect(y()).toBeCloseTo(0, 1)
+    let previous = 0
+    // 一番上に着いた後の指の量（2pt は中身を一番上へ戻すのに使った）
+    for (const finger of [20, 40, 60, 80, 100, 118]) {
+      nativeScroll(-bounceFor(finger))
+      expect(y()).toBeGreaterThan(previous)
+      expect(y()).toBeLessThanOrEqual(finger + 0.01)
+      previous = y()
+      // 中身は負の contentOffset.y の分だけ上へ戻す（シートと中身が二重に動かない）
+      expect(contentCounter()).toBeCloseTo(-bounceFor(finger), 1)
+    }
+    endNativeDrag(-bounceFor(118), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(118, 1)
+    expect(releases[0].velocity).toBe(0)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    expect(releases[0].gesture).toMatchObject({ grants: 1, rejects: 0, owner: "body", via: "bounce", startAtGrant: 0 })
+    // 離した後もバウンスが戻りきるまで打ち消す
+    nativeScroll(-5)
+    expect(contentCounter()).toBeCloseTo(-5, 1)
+    nativeScroll(0)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+    const last = traces[traces.length - 1]
+    expect(last).toMatchObject({ beginOffsetY: 2, pull: "bounce", handoff: "reachedTop" })
+    // 1pt 以内は一番上とみなす（SCROLL_TOP_EPSILON）ので、1 の onScroll で一番上に着いた扱い
+    expect(last.handoffOffsetY).toBe(1)
+    expect(last.pullSheetDy).toBeCloseTo(118, 1)
+    expect(last.pullSheetMaxDy).toBeCloseTo(118, 1)
+    expect(last.minOffsetY).toBeCloseTo(-bounceFor(118), 1)
+  })
+
+  it("中身が 2pt スクロールした状態から、真ん中より下まで引いて止めて離すと下の段（0.5）へ。速く弾くと速さが残る", async () => {
+    await openAtFull()
+    scrollContentTo(2)
+    touchContentThenNativeDrag(400, 2)
+    nativeScroll(0)
+    for (const finger of [60, 120, 180, 240]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(240), 600)
+    expect(releases[0].releasedTY).toBeCloseTo(240, 1)
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+
+    await openAtFull()
+    releases.length = 0
+    scrollContentTo(2)
+    touchContentThenNativeDrag(400, 2)
+    nativeScroll(0, 8)
+    for (let i = 1; i <= 4; i++) nativeScroll(-bounceFor(i * 10), 8)
+    endNativeDrag(-bounceFor(40), 8, -1.5)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].velocity).toBeGreaterThan(500)
+  })
+
+  it("1 回の onScroll で正の位置から一番上を越えて負へ跳んでも、一番上を越えた分（バウンスの推定）だけ動く（跳ばない）", async () => {
+    await openAtFull()
+    scrollContentTo(30)
+    touchContentThenNativeDrag(400, 30)
+    nativeScroll(10)
+    nativeScroll(-bounceFor(10))
+    expect(y()).toBeGreaterThan(0)
+    expect(y()).toBeLessThanOrEqual(10 + 0.01)
+    endNativeDrag(-bounceFor(10), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(10, 1)
+  })
+
+  it("中身を 100pt スクロールした状態から下へ 60pt だけ引いて止めて離すと（一番上に着かない）、シートは動かず、打ち消しも掛けない", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    scrollContentTo(100)
+    touchContentThenNativeDrag(400, 100)
+    for (const offset of [80, 60, 40]) {
+      nativeScroll(offset)
+      expect(contentCounter()).toBeCloseTo(0, 1)
+    }
+    endNativeDrag(40, 600)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+    const last = traces[traces.length - 1]
+    expect(last).toMatchObject({ beginOffsetY: 100, pull: "none", handoff: "none" })
+    expect(last.minOffsetY).toBeCloseTo(40, 1)
+  })
+
+  it("一番上に着いた後、バウンスする前に上へ戻して中身をスクロールしてから離すと、シートは動かない", async () => {
+    await openAtFull()
+    scrollContentTo(20)
+    touchContentThenNativeDrag(400, 20)
+    for (const offset of [10, 0, 0.5, 10, 30]) nativeScroll(offset)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+    endNativeDrag(30, 600)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+  })
+
+  it("中身が一番上から始めた今の動きは変わらない（-debugSheet の handoff は「始めから一番上」）", async () => {
+    const traces: SheetBodyTouchTrace[] = []
+    setSheetReleaseDebug({ onRelease: (info) => releases.push(info), onBodyTouch: (trace) => traces.push(trace) })
+    await openAtFull()
+    touchContentThenNativeDrag()
+    for (const finger of [20, 40, 67]) nativeScroll(-bounceFor(finger))
+    endNativeDrag(-bounceFor(67), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(67, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    const last = traces[traces.length - 1]
+    expect(last).toMatchObject({ beginOffsetY: 0, handoff: "start" })
+    expect(last.handoffOffsetY).toBeCloseTo(0, 1)
+  })
+
+  it("JS に指が届き続けているときは、中身が一番上に着いた所からの指の位置どおりに動く（スクロールに使った分は数えない）", async () => {
+    await openAtFull()
+    scrollContentTo(5)
+    const sim = new ResponderSim()
+    sim.target = "content"
+    sim.scrollView = nativeScrollView()
+    sim.start(400)
+    sim.move(403, 16)
+    beginNativeDrag(5)
+    // 中身は指に 1:1 で付いて一番上へ戻る（403 → 408 で 5pt）
+    sim.move(405, 16)
+    sim.scroll(3)
+    sim.move(408, 16)
+    sim.scroll(0)
+    expect(y()).toBeCloseTo(0, 1)
+    for (const d of [10, 30, 50]) {
+      sim.move(408 + d, 16)
+      sim.scroll(-bounceFor(d) / 2)
+    }
+    // 一番上に着いた所（408）から 50pt
+    expect(y()).toBeCloseTo(50, 1)
+    endNativeDrag(-bounceFor(50) / 2, 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(50, 1)
+    expect(releases[0].action).toEqual({ kind: "snap", snap: 0.9 })
+    sim.end(0)
+  })
+
+  it("中身が一番上でない状態から上へ引いてスクロールする動きは変わらない", async () => {
+    await openAtFull()
+    scrollContentTo(20)
+    touchContentThenNativeDrag(400, 20)
+    for (const offset of [30, 60, 100]) nativeScroll(offset)
+    endNativeDrag(100, 100)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
+    expect(contentCounter()).toBeCloseTo(0, 1)
+  })
+
+  it("下の段（0.5）でも、中身がスクロールした状態から下へ引いて一番上に着いたらシートが下がる", async () => {
+    await openAt(0.5)
+    scrollContentTo(10)
+    touchContentThenNativeDrag(600, 10)
+    nativeScroll(0)
+    for (const finger of [20, 40, 60]) nativeScroll(-bounceFor(finger))
+    expect(y()).toBeGreaterThan(HALF_TY + 30)
+    endNativeDrag(-bounceFor(60), 600)
+    expect(releases).toHaveLength(1)
+    expect(releases[0].releasedTY).toBeCloseTo(HALF_TY + 60, 1)
+    expect(lastSpring().toValue).toBeCloseTo(HALF_TY)
+  })
+
+  it("慣性のスクロール（指を離した後）で一番上を越えても、シートは動かない", async () => {
+    await openAtFull()
+    scrollContentTo(40)
+    touchContentThenNativeDrag(400, 40)
+    nativeScroll(30)
+    endNativeDrag(30, 16, -1.5)
+    for (const offset of [10, 0, -8, -3, 0]) nativeScroll(offset)
+    advance(1000)
+    expect(releases).toHaveLength(0)
+    expect(y()).toBeCloseTo(0, 1)
   })
 })
 

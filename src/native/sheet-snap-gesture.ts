@@ -196,7 +196,30 @@ export function canStartBouncePull(state: {
   keyboardReducedViewport: boolean
   held: boolean
 }): boolean {
-  return state.phase !== "closing" && !state.keyboardReducedViewport && !state.held && isScrollAtTop(state.offsetY)
+  return canHandOffBouncePull(state) && isScrollAtTop(state.offsetY)
+}
+
+/**
+ * 中身のネイティブのドラッグの途中で、中身が一番上（isScrollAtTop）に着いた時点で、そこから先のバウンスでシートを
+ * 動かしてよいか。iOS 標準のシート（UISheetPresentationController）は、中身がスクロールした状態から下へ引くと、
+ * 中身が一番上まで戻った後、同じ指のままシートが下がる。位置以外の決まりは canStartBouncePull と同じ
+ * （閉じる途中・キーボードで作業領域が縮んでいる間・ほかの指の持ち主がいる間は動かさない）。
+ */
+export function canHandOffBouncePull(state: {
+  phase: SheetMotionPhase
+  keyboardReducedViewport: boolean
+  held: boolean
+}): boolean {
+  return state.phase !== "closing" && !state.keyboardReducedViewport && !state.held
+}
+
+/**
+ * 中身が一番上に着いた時点の指の位置（pageY）を、今の指の位置と中身の位置から求める（JS に指が届いているときの、
+ * シートへ渡す指の量の起点）。中身はスクロールの範囲の中では指に 1:1 で付くので、まだ offsetY（> 0）残っていれば
+ * 一番上に着くのは offsetY だけ先。一番上を越えて負（バウンス）なら、越えた分の指の量を estimateFingerFromBounce で戻す。
+ */
+export function fingerYAtScrollTop(pageY: number, offsetY: number, dimension: number): number {
+  return offsetY >= 0 ? pageY + offsetY : pageY - estimateFingerFromBounce(-offsetY, dimension)
 }
 
 /**

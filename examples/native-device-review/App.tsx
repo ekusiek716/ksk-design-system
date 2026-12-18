@@ -16,8 +16,13 @@ import { enableSheetReleaseDebug, isDebugFlagOn, recordReviewPress, useReviewPre
 // 起動引数 -debugSheet 1（iOS）: シートを離したときの判断（速さ・予測した位置・選んだ段）を右上に出す。付けなければ何も変わらない
 // 起動引数 -sheetModalTakesTouch 1（-debugSheet 1 と一緒に）: 文字・余白から触れた指を RN の Modal に取らせる（直す前の動き）。
 // 直しの効き目を同じ .app で比べるため。付けなければ直した動き
+// 起動引数 -sheetScrollY N（-debugSheet 1 と一緒に）: シートを開いたとき、中身を下へ N pt スクロールした状態にする
+// （中身が一番上でない所から下へ引く動きを確かめるため。例: -sheetScrollY 3）。付けなければ一番上で開く
 if (Platform.OS === 'ios' && isDebugFlagOn(Settings.get('debugSheet'))) {
-  enableSheetReleaseDebug({ modalTakesTouch: isDebugFlagOn(Settings.get('sheetModalTakesTouch')) })
+  enableSheetReleaseDebug({
+    modalTakesTouch: isDebugFlagOn(Settings.get('sheetModalTakesTouch')),
+    contentOffsetOnOpen: Number(Settings.get('sheetScrollY') ?? 0),
+  })
 }
 
 const LONG_JA = '過去問の演習で間違えた問題だけを、弱点の分野ごとにまとめて復習する'

@@ -74,6 +74,11 @@ const viaLabel = {
 } as const
 const fmt2 = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—')
 const pullLabel = { none: 'なし', touch: 'あり（指の位置）', bounce: 'あり（バウンスから推定）' } as const
+const handoffLabel: Record<SheetBodyTouchTrace['handoff'], string> = {
+  none: 'なし',
+  start: '始めから一番上',
+  reachedTop: '途中で一番上に着いた',
+}
 const askReasonLabel: Record<SheetBodyAskReason, string> = {
   ok: '掴む',
   held: '指は持ち主あり',
@@ -105,6 +110,9 @@ function bodyLines(body: SheetBodyTouchTrace): string[] {
     `中身のドラッグ 始まり ${body.beginDrags}・終わり ${body.endDrags}・始めの位置 ${fmt1(body.beginOffsetY)}・最小 ${fmt1(body.minOffsetY)}`,
     `離した速さ（ネイティブ）${fmt2(body.endDragVelocityY)} pt/ms`,
     `バウンスで動かした ${pullLabel[body.pull]}・最大バウンス ${fmt1(body.pullMaxBounce)}・指の量 ${fmt1(body.pullFinger)}`,
+    // 中身が一番上でない所から引いた指で、途中で一番上に着いた後にシートへ渡したか（iOS 標準のシートと同じ動き）
+    `シートへ渡した時点 ${handoffLabel[body.handoff]}・その時の中身の位置 ${fmt1(body.handoffOffsetY)}`,
+    `シートへ渡した移動量 離した時 ${fmt1(body.pullSheetDy)}・最大 ${fmt1(body.pullSheetMaxDy)}`,
     `触れた時の中身のスクロール ${body.scrollLocked ? '止めていた（低い段）' : '動く'}`,
     // responder の仕組みから本文に届いた問い合わせ（onTouch* は届くのにここが 0 なら、本文まで問い合わせが来ていない）
     `本文への問い合わせ 触れた時 ${body.asks.startCapture}・move ${body.asks.move}（capture ${body.asks.moveCapture}）`,
@@ -195,10 +203,12 @@ function SheetReleaseDebugPanel() {
 /**
  * -debugSheet が付いていたら登録する（アプリの起動時に 1 回）。
  * modalTakesTouch: 確認用に、文字・余白から触れた指を RN の Modal に取らせる（起動引数 -sheetModalTakesTouch 1。直す前の動きと比べる）
+ * contentOffsetOnOpen: 確認用に、開いたとき中身を下へこの量（pt）スクロールしておく（起動引数 -sheetScrollY N）
  */
-export function enableSheetReleaseDebug(options: { modalTakesTouch?: boolean } = {}) {
+export function enableSheetReleaseDebug(options: { modalTakesTouch?: boolean; contentOffsetOnOpen?: number } = {}) {
   setSheetReleaseDebug({
     modalTakesTouch: options.modalTakesTouch === true,
+    contentOffsetOnOpen: options.contentOffsetOnOpen,
     onRelease: info => {
       last = { kind: 'release', info }
       notify()

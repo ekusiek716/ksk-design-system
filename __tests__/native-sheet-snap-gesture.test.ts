@@ -21,6 +21,10 @@ import {
   isEventClockTrusted,
   shouldLockContentScroll,
   captureDragRefusal,
+  canHandOffBouncePull,
+  canStartBouncePull,
+  estimateFingerFromBounce,
+  fingerYAtScrollTop,
 } from "../src/native/sheet-snap-gesture"
 import { decelerationRates, projectPosition } from "../src/lib/motion"
 
@@ -330,5 +334,23 @@ describe("captureDragRefusal（本文が掴まない理由。-debugSheet の表�
   it("指の量が読めない（NaN）ときは受け取らない", () => {
     expect(captureDragRefusal(Number.NaN, base)).toBe("threshold")
     expect(shouldCaptureDrag(Number.NaN, base)).toBe(false)
+  })
+})
+
+describe("中身がスクロールした状態から下へ引いたときの引き継ぎ（canHandOffBouncePull / fingerYAtScrollTop）", () => {
+  const base = { phase: "idle" as const, keyboardReducedViewport: false, held: false }
+  it("位置以外の決まりは canStartBouncePull と同じ（閉じる途中・キーボード・ほかの持ち主では引き継がない）", () => {
+    expect(canHandOffBouncePull(base)).toBe(true)
+    expect(canHandOffBouncePull({ ...base, phase: "closing" })).toBe(false)
+    expect(canHandOffBouncePull({ ...base, keyboardReducedViewport: true })).toBe(false)
+    expect(canHandOffBouncePull({ ...base, held: true })).toBe(false)
+    // 始まりで引き継げるのは一番上（1pt 以内）だけ
+    expect(canStartBouncePull({ ...base, offsetY: SCROLL_TOP_EPSILON })).toBe(true)
+    expect(canStartBouncePull({ ...base, offsetY: 2 })).toBe(false)
+  })
+  it("一番上に着く指の位置: まだ正なら残りの分だけ先、負（バウンス）なら越えた分の指の量だけ手前", () => {
+    expect(fingerYAtScrollTop(405, 3, 600)).toBe(408)
+    expect(fingerYAtScrollTop(408, 0, 600)).toBe(408)
+    expect(fingerYAtScrollTop(420, -5, 600)).toBeCloseTo(420 - estimateFingerFromBounce(5, 600), 6)
   })
 })

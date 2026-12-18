@@ -228,6 +228,17 @@ export interface SheetBodyTouchTrace {
   pullMaxBounce: number
   pullFinger: number
   /**
+   * 中身のドラッグのバウンスでシートを動かせるようになった時点。none: ならなかった（中身が一番上に着かなかった・
+   * ほかの持ち主がいた等）、start: ドラッグの始まりで中身が一番上だった、reachedTop: 中身が一番上でない所から始まった
+   * ドラッグの途中で、中身が一番上に着いた（そこから先のバウンスでシートを動かす。iOS 標準のシートと同じく同じ指のまま）
+   */
+  handoff: "none" | "start" | "reachedTop"
+  /** handoff の時点の中身の contentOffset.y（1pt 以内なら一番上。1 回の onScroll で負へ跳んだら負）。無ければ NaN */
+  handoffOffsetY: number
+  /** バウンスで動かしたとき、シートへ渡した移動量（pt、下向きが正。推定はならした後の量）。最後と最大。動かしていなければ NaN */
+  pullSheetDy: number
+  pullSheetMaxDy: number
+  /**
    * 触れた時点で中身のスクロールを止めていたか（低い段で中身が一番上。shouldLockContentScroll）。true なら中身の
    * ネイティブのドラッグは起きない（beginDrags 0）はずで、指は本文（シート）が受け取る
    */
@@ -309,6 +320,10 @@ function emptyBodyTouchTrace(): SheetBodyTouchTrace {
     pull: "none",
     pullMaxBounce: NaN,
     pullFinger: NaN,
+    handoff: "none",
+    handoffOffsetY: NaN,
+    pullSheetDy: NaN,
+    pullSheetMaxDy: NaN,
     scrollLocked: false,
     asks: { startCapture: 0, moveCapture: 0, move: 0 },
     lastAsk: { answer: null, reason: null, fingerDy: NaN, gestureDy: NaN, touches: NaN },
@@ -402,6 +417,18 @@ export function createSheetBodyTouchTracer() {
       if (!(bounce <= trace.pullMaxBounce)) trace.pullMaxBounce = bounce
       trace.pullFinger = finger
     },
+    /** 中身のドラッグのバウンスでシートを動かせるようになった（ドラッグの始まりで一番上・途中で一番上に着いた） */
+    handoff(kind: "start" | "reachedTop", offsetY: number) {
+      if (!bodyTouchListener || !trace) return
+      trace.handoff = kind
+      trace.handoffOffsetY = offsetY
+    },
+    /** バウンスで動かしたとき、シートへ渡した移動量 */
+    sheet(dy: number) {
+      if (!bodyTouchListener || !trace) return
+      trace.pullSheetDy = dy
+      if (!(dy <= trace.pullSheetMaxDy)) trace.pullSheetMaxDy = dy
+    },
     endDrag(velocityY: number) {
       if (!bodyTouchListener || !trace) return
       dragging = false
@@ -463,6 +490,7 @@ let listener: ((info: SheetReleaseDebugInfo) => void) | null = null
 let abandonListener: ((info: SheetGestureAbandonedInfo) => void) | null = null
 let bodyTouchListener: ((trace: SheetBodyTouchTrace) => void) | null = null
 let modalTakesTouch = false
+let contentOffsetOnOpen = 0
 let overlay: React.ComponentType | null = null
 
 /**
@@ -481,10 +509,17 @@ export function setSheetReleaseDebug(
      * 問い合わせが届かない（直す前の動き。受付が直しの効き目を同じアプリで比べるため）
      */
     modalTakesTouch?: boolean
+    /**
+     * 確認用: 開いたとき、中身を下へこの量（pt）だけスクロールした状態にする（中身が一番上でない所から引く動きを
+     * シミュレーターで作りやすくするため。0・未指定なら何もしない）
+     */
+    contentOffsetOnOpen?: number
     overlay?: React.ComponentType
   } | null,
 ): void {
   modalTakesTouch = options?.modalTakesTouch === true
+  const offset = options?.contentOffsetOnOpen
+  contentOffsetOnOpen = typeof offset === "number" && Number.isFinite(offset) && offset > 0 ? offset : 0
   listener = options?.onRelease ?? null
   abandonListener = options?.onAbandon ?? null
   bodyTouchListener = options?.onBodyTouch ?? null
@@ -494,6 +529,11 @@ export function setSheetReleaseDebug(
 /** 確認用に、触れた時点の指を Modal に取らせているか（setSheetReleaseDebug の modalTakesTouch） */
 export function isSheetModalTakesTouch(): boolean {
   return modalTakesTouch
+}
+
+/** 確認用に、開いたときに中身をスクロールしておく量（pt。setSheetReleaseDebug の contentOffsetOnOpen。無ければ 0） */
+export function sheetDebugContentOffsetOnOpen(): number {
+  return contentOffsetOnOpen
 }
 
 /** Sheet が離したときに呼ぶ。登録が無ければ何もしない */
