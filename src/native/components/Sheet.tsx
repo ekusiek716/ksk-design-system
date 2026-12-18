@@ -1180,8 +1180,8 @@ function SnapBottomSheet({
         if (!drag) return
         // grant と同じタッチの move（RN は grant の直後に、同じタッチの responderMove を本文へ回す）。ふつうは本文の capture が
         // そのタッチを数え終えていて PanResponder が呼ばない。capture が move を取りこぼしていた（判断を指の位置で決めた
-        // ので、gestureState が数えていないまま掴んだ）ときだけ届き、g.dy に掴む前の指の量（遊び幅）が入っている。
-        // そこを起点に置き直す（掴んだ瞬間に遊び幅の分だけ跳ばない。#984 の決まり）
+        // ので、gestureState が数えていないまま掴んだ）ときだけ届き、g.dy に grant の前の 1 歩（前の move から掴んだ move
+        // までの指の量）が入っている。そこを起点に置き直す（掴んだ瞬間にその分だけ跳ばない。#984 の決まり）
         if (drag.grantStamp !== undefined && (e as unknown as ResponderEventShape).touchHistory?.mostRecentTimeStamp === drag.grantStamp) {
           drag.grantStamp = undefined
           drag.grantDy = g.dy
@@ -1509,6 +1509,11 @@ function SnapBottomSheet({
       if (typeof state?.blurTextInput === "function") state.blurTextInput(input)
       else (input as { blur?: () => void } | null)?.blur?.()
     }
+    const focusInput = (input: unknown) => {
+      const state = TextInput.State as unknown as { focusTextInput?: (input: unknown) => void }
+      if (typeof state?.focusTextInput === "function") state.focusTextInput(input)
+      else (input as { focus?: () => void } | null)?.focus?.()
+    }
     const touchEvent = (e: GestureResponderEvent, pageY: number) =>
       ({ nativeEvent: { timestamp: eventTime(e), pageY } }) as unknown as GestureResponderEvent
     const pullByTouch = {
@@ -1581,10 +1586,12 @@ function SnapBottomSheet({
         // なので、離した指は RN からその部品にも届き、押した所の近くで離すと押下になる。TextInput は押下で自分に
         // フォーカスを入れる（TextInput.js の onPress）。シートを引いた指で入ったフォーカスは外す（iOS 標準のシートでも、
         // 入力欄から引いてシートを動かした指ではフォーカスは入らない）。RN は responder の release を onTouchEnd より先に
-        // 回すので、ここではもうフォーカスが入っている。触れた時点でフォーカスがあった入力欄はそのまま
+        // 回すので、ここではもうフォーカスが入っている。触れた時点で別の入力欄にフォーカスがあったなら、そちらへ戻す
+        // （同じ入力欄ならそのまま）
         const focused = focusedInput()
         if (focused != null && focused !== touchPull.focusedAtStart) {
-          blurInput(focused)
+          if (touchPull.focusedAtStart != null) focusInput(touchPull.focusedAtStart)
+          else blurInput(focused)
           bodyTracer.blurredInput()
         }
       },

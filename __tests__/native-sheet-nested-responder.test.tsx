@@ -1615,17 +1615,23 @@ function textInputChild(focus: () => void) {
 function fakeTextInputState() {
   const state = TextInput.State as unknown as Record<string, unknown>
   const saved = { currentlyFocusedInput: state.currentlyFocusedInput, blurTextInput: state.blurTextInput }
-  const focus = { current: null as unknown, blurred: [] as unknown[] }
+  const saved2 = { focusTextInput: state.focusTextInput }
+  const focus = { current: null as unknown, blurred: [] as unknown[], refocused: [] as unknown[] }
   state.currentlyFocusedInput = () => focus.current
   state.blurTextInput = (input: unknown) => {
     focus.blurred.push(input)
     if (focus.current === input) focus.current = null
+  }
+  state.focusTextInput = (input: unknown) => {
+    focus.refocused.push(input)
+    focus.current = input
   }
   return {
     focus,
     restore() {
       state.currentlyFocusedInput = saved.currentlyFocusedInput
       state.blurTextInput = saved.blurTextInput
+      state.focusTextInput = saved2.focusTextInput
     },
   }
 }
@@ -1751,6 +1757,48 @@ describe("native Sheet: 中身のボタン・入力欄の上から引く（本�
       drag.end(600)
       expect(releases).toHaveLength(1)
       expect(state.focus.current).toBe(input)
+      expect(state.focus.blurred).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("入力欄から引いている途中で指が取り消された（touchCancel）ときは、フォーカスに触らない", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const sim = contentSim(textInputChild(() => {
+        state.focus.current = {}
+      }))
+      sim.start(CONTENT_Y)
+      for (const d of [-10, -40]) sim.move(CONTENT_Y + d, 16)
+      sim.cancel()
+      advance(1000)
+      expect(releases).toHaveLength(0)
+      expect(y()).toBeCloseTo(HALF_TY, 1)
+      expect(state.focus.blurred).toEqual([])
+      expect(state.focus.refocused).toEqual([])
+    } finally {
+      state.restore()
+    }
+  })
+
+  it("別の入力欄 A にフォーカスがあるまま入力欄 B から引いて近くで離し、B にフォーカスが移ったら A へ戻す", async () => {
+    const state = fakeTextInputState()
+    try {
+      await openAt(0.5)
+      const a = {}
+      const b = {}
+      state.focus.current = a
+      const sim = contentSim(textInputChild(() => {
+        state.focus.current = b
+      }))
+      sim.start(CONTENT_Y)
+      for (const d of [-10, -40, -12]) sim.move(CONTENT_Y + d, 16)
+      sim.end(600)
+      expect(releases).toHaveLength(1)
+      expect(state.focus.current).toBe(a)
+      expect(state.focus.refocused).toEqual([a])
       expect(state.focus.blurred).toEqual([])
     } finally {
       state.restore()

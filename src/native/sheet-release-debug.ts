@@ -234,7 +234,7 @@ export interface SheetBodyTouchTrace {
   scrollLocked: boolean
   /**
    * 本文の PanResponder に、RN の responder の仕組み（ResponderEventPlugin）から問い合わせが届いた回数（この指の間）。
-   * startCapture: 触れた時点の capture（onStartShouldSetResponderCapture）、moveCapture: move の capture、
+   * startCapture: 触れた時点の capture（onStartShouldSetResponderCapture。この指の間に 2 本目の指が触れたらその分も数える）、moveCapture: move の capture、
    * move: move の本文の判断（onMoveShouldSetResponder）。onTouch* は届くのにここが 0 なら、responder の仕組みが本文まで
    * 問い合わせていない（grant が来ない理由の手がかり）
    */
@@ -258,7 +258,7 @@ export interface SheetBodyTouchTrace {
    * terminationRequests: 本文が持ち主のときに手放すかを聞かれた（本文は手放すと答える）
    */
   responder: { grants: number; rejects: number; terminates: number; terminationRequests: number }
-  /** 保険の経路で動かした指で入った入力欄のフォーカスを外したか（指を離したときに入力欄が押下を受け取った） */
+  /** 保険の経路で動かした指で入った入力欄のフォーカスを外したか（指を離したときに入力欄が押下を受け取った。触れた時点で別の入力欄にフォーカスがあったら、そちらへ戻した） */
   blurredInput: boolean
 }
 
@@ -370,7 +370,7 @@ export function createSheetBodyTouchTracer() {
       trace.endDragVelocityY = velocityY
       emit()
     },
-    /** 触れた時点の capture の問い合わせが本文に届いた（1 本目の指。onTouchStart より先に届く） */
+    /** 触れた時点の capture の問い合わせが本文に届いた（onTouchStart より先に届く。触れている間の 2 本目の指は今の記録に足す） */
     askStartCapture() {
       if (!bodyTouchListener) return
       if (trace !== null && (touching || dragging)) trace.asks.startCapture += 1
