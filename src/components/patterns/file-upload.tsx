@@ -15,7 +15,14 @@ export interface UploadedFile {
 }
 
 export interface FileUploadProps {
-  /** 受け付けるファイル形式。例: "image/*", ".pdf,.doc" */
+  /**
+   * 受け付けるファイル形式。例: "image/*", ".pdf,.doc"
+   * 「ファイルを選択」のダイアログはブラウザが絞る。ドロップされたファイルはブラウザが絞らないので、部品が同じ指定で
+   * 検査し、合わないものが 1 つでもあれば受け付けずにエラーを出す（issue #994）。ダイアログで選んだファイルは
+   * ブラウザの絞り込みに任せ、部品では検査しない（OS が種類を返さない HEIC などを弾かないため）。
+   * ドロップの検査では、拡張子（`.png`）は大文字小文字を区別せずファイル名の末尾と、`image/*` は種類の前半と、
+   * `image/png` は種類と比べる（すべての種類を表す `*` 同士の指定は全部受け付ける）。種類が空のファイルは拡張子の指定とだけ比べる。
+   */
   accept?: string
   /** 最大ファイルサイズ（バイト）。例: 5 * 1024 * 1024 = 5MB */
   maxSize?: number
@@ -45,10 +52,36 @@ export interface FileUploadProps {
   browseLabel?: string
   /** ファイルサイズ超過エラーメッセージ生成関数。省略時は KskLabelsProvider の `fileUploadMaxSize`（`{size}` を "5.0 MB" 等に置換。Provider 無しは "最大 5.0 MB まで"） */
   maxSizeLabel?: (maxBytes: number) => string
+  /** `accept` に合わない種類のファイルがドロップされたときのエラーメッセージ。省略時は KskLabelsProvider の `fileUploadInvalidType`（Provider 無しは "この種類のファイルは選べません"。locale="en" で "This file type isn't allowed"） */
+  invalidTypeLabel?: string
   /** 最大ファイル数超過エラーメッセージ生成関数。省略時は KskLabelsProvider の `fileUploadMaxFiles`（`{max}` を件数に置換。Provider 無しは "最大 N ファイルまで"） */
   maxFilesLabel?: (max: number) => string
   /** 削除ボタンの語（aria-label は「{name} を{removeLabel}」/ en は「{removeLabel} {name}」）。省略時は KskLabelsProvider の `fileUploadRemove`（Provider 無しは "削除"。locale="en" で "Remove"） */
   removeLabel?: string
+}
+
+/**
+ * `accept`（input[type=file] の accept と同じ書式）にファイルが当たるか。ドロップのときブラウザは絞らないので部品側で見る。
+ * 空・空白だけの指定は「絞らない」扱い。
+ */
+function matchesAccept(file: File, accept: string | undefined): boolean {
+  const tokens = (accept ?? "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    // "." だけ・"/" を含まない語は拡張子にも種類にもならないので捨てる
+    .filter((t) => (t.startsWith(".") ? t.length > 1 : t.includes("/")))
+  if (tokens.length === 0) return true
+  const name = file.name.toLowerCase()
+  // "text/plain;charset=utf-8" のような付加情報は外して比べる
+  const type = file.type.split(";")[0].trim().toLowerCase()
+  return tokens.some((token) => {
+    if (token.startsWith(".")) return name.endsWith(token)
+    if (token === "*/*") return true
+    // 種類が空（OS が判別できない）のファイルは、種類の指定には当たらない
+    if (!type) return false
+    if (token.endsWith("/*")) return type.startsWith(token.slice(0, -1))
+    return type === token
+  })
 }
 
 function formatBytes(bytes: number): string {
@@ -72,6 +105,7 @@ function FileUpload({
   browseLabel: browseLabelProp,
   maxSizeLabel: maxSizeLabelProp,
   maxFilesLabel: maxFilesLabelProp,
+  invalidTypeLabel: invalidTypeLabelProp,
   removeLabel: removeLabelProp,
 }: FileUploadProps) {
   const defaultLabels = useKskLabels()
@@ -82,6 +116,7 @@ function FileUpload({
     maxSizeLabelProp ?? ((max: number) => formatKskLabel(defaultLabels.fileUploadMaxSize, { size: formatBytes(max) }))
   const maxFilesLabel =
     maxFilesLabelProp ?? ((max: number) => formatKskLabel(defaultLabels.fileUploadMaxFiles, { max }))
+  const invalidTypeLabel = invalidTypeLabelProp ?? defaultLabels.fileUploadInvalidType
   const removeLabel = removeLabelProp ?? defaultLabels.fileUploadRemove
   const [dragging, setDragging] = React.useState(false)
   const [files, setFiles] = React.useState<File[]>([])
@@ -100,23 +135,30 @@ function FileUpload({
   const { minWidth, minHeight, aspectRatio, aspectTolerance } = imageDimensions ?? {}
   // 受け付ける条件の鍵。検査を始めた時点と終わった時点で比べ、変わっていたら反映しない
   // （上の effect が中断するまでの、描画と effect の間に終わった検査も取りこぼさないため）
-  const constraintsKey = [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance].join("|")
+  const constraintsKey = [accept, maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance].join("|")
   const constraintsKeyRef = useLatestRef(constraintsKey)
   // （検査の後始末は検査自身の finally が行うので、ここでは中断するだけ）
   React.useEffect(() => {
     checkAbort.current?.abort()
-  }, [maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance])
+  }, [accept, maxSize, maxFiles, multiple, disabled, minWidth, minHeight, aspectRatio, aspectTolerance])
 
-  const validate = (incoming: File[]): File[] | null => {
+  // checkAccept: ドロップのときだけ true（ダイアログはブラウザが accept で絞っている）
+  const validate = (incoming: File[], checkAccept: boolean): File[] | null => {
     setError(null)
+    // 単一選択では先頭の 1 つしか使わないので、使わないファイルで全体を拒否しない
+    const candidates = multiple ? incoming : incoming.slice(0, 1)
+    if (checkAccept && candidates.some((f) => !matchesAccept(f, accept))) {
+      setError(invalidTypeLabel)
+      return null
+    }
     if (maxSize) {
-      const over = incoming.find((f) => f.size > maxSize)
+      const over = candidates.find((f) => f.size > maxSize)
       if (over) {
         setError(maxSizeLabel(maxSize))
         return null
       }
     }
-    const next = multiple ? [...filesRef.current, ...incoming] : incoming.slice(0, 1)
+    const next = multiple ? [...filesRef.current, ...candidates] : candidates
     if (multiple && next.length > maxFiles) {
       setError(maxFilesLabel(maxFiles))
       return null
@@ -148,12 +190,12 @@ function FileUpload({
     }
   }
 
-  const addFiles = (incoming: File[]) => {
+  const addFiles = (incoming: File[], checkAccept: boolean) => {
     // 前の検査が残っていれば中断する（選び直した・続けてドロップした）
     checkAbort.current?.abort()
     checkAbort.current = null
     setChecking(false)
-    const next = validate(incoming)
+    const next = validate(incoming, checkAccept)
     if (!next) return
     const rule = imageDimensions
     // 規則を渡していなければ従来どおり同期で受け付ける
@@ -183,7 +225,7 @@ function FileUpload({
         // 前提に頼らず、中断済みなら何も反映しない
         if (controller.signal.aborted || constraintsKeyRef.current !== startedWith) return
         // 検査の間に一覧が変わっている（削除した）かもしれないので、最新の一覧で組み直す
-        const latest = validate(incoming)
+        const latest = validate(incoming, checkAccept)
         if (latest) commitFiles(latest)
       } catch (e) {
         // 中断は新しい選択・アンマウントが引き継ぐ。それ以外の想定外は画像が読めなかった扱い
@@ -209,11 +251,11 @@ function FileUpload({
     e.preventDefault()
     setDragging(false)
     if (disabled) return
-    addFiles(Array.from(e.dataTransfer.files))
+    addFiles(Array.from(e.dataTransfer.files), true)
   }
 
   const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) addFiles(Array.from(e.target.files))
+    if (e.target.files) addFiles(Array.from(e.target.files), false)
     e.target.value = ""
   }
 
