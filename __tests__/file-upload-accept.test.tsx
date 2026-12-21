@@ -6,32 +6,20 @@
  */
 import * as React from "react"
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { FileUpload, type FileUploadProps } from "../src/components/patterns/file-upload"
 import { KskLabelsProvider } from "../src/components/ui/ksk-labels"
+import { mount as mountNode } from "./helpers"
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-let container: HTMLDivElement
-let root: Root
-
-beforeEach(() => {
-  container = document.createElement("div")
-  document.body.appendChild(container)
-  root = createRoot(container)
-})
-afterEach(() => {
-  act(() => root.unmount())
-  container.remove()
-})
+// いま出している部品の入れ物（mount のたびに差し替える。後始末は helpers が行う）
+let container: HTMLElement
 
 const makeFile = (name: string, type = "", size = 10) => new File([new Uint8Array(size)], name, { type })
 
 function mount(props: Partial<FileUploadProps> = {}, wrap?: (node: React.ReactNode) => React.ReactNode) {
   const node = <FileUpload {...props} />
-  act(() => root.render(wrap ? wrap(node) : node))
+  container = mountNode(wrap ? wrap(node) : node).host
   return container.querySelector<HTMLElement>('[data-slot="file-upload"] [role="button"]')!
 }
 
@@ -137,8 +125,6 @@ describe("FileUpload の accept（ドロップ）", () => {
     drop(zone, [makeFile("weird.", "")])
     expect(onUpload).toHaveBeenCalledTimes(1) // 絞らない扱い
 
-    act(() => root.unmount())
-    root = createRoot(container)
     const onUpload2 = vi.fn()
     const zone2 = mount({ accept: " , ", onUpload: onUpload2 })
     drop(zone2, [makeFile("setup.exe", "application/x-msdownload")])
@@ -157,8 +143,6 @@ describe("FileUpload の accept（ドロップ）", () => {
     drop(zone, [makeFile("a.pdf", "application/pdf")])
     expect(alertText()).toBe("画像だけ選べます")
 
-    act(() => root.unmount())
-    root = createRoot(container)
     const zoneEn = mount({ accept: "image/*" }, (n) => <KskLabelsProvider locale="en">{n}</KskLabelsProvider>)
     drop(zoneEn, [makeFile("a.pdf", "application/pdf")])
     expect(alertText()).toBe("This file type isn't allowed")
