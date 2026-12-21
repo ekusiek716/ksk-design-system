@@ -220,6 +220,17 @@ function TimeCountdown({
   // ref 越しに呼ぶ（#812）。期限も Date の作り直しで張り直さないよう、時刻（ms）で比べる
   const onEndRef = useLatestRef(onEnd)
   const targetMs = targetDate.getTime()
+  // 期限が変わったら、その描画のうちに残り時間と終了かどうかを決め直す（#995）。終了の state は下の effect が
+  // "ended" へ進めるだけなので、ここで戻さないと、終了後に先の期限を渡し直しても終了表示のまま固まる
+  // （effect で戻すと、渡し直した直後の 1 回は古い終了表示が出る）
+  const [seenTargetMs, setSeenTargetMs] = React.useState(targetMs)
+  if (seenTargetMs !== targetMs) {
+    setSeenTargetMs(targetMs)
+    const next = calcRemaining(targetDate)
+    setRemaining(next)
+    // 下の effect の tick と同じ基準（残り 0 秒で終了）
+    setState(next.totalSec === 0 ? "ended" : "active")
+  }
 
   const tickInterval = granularity === "hour" ? 60 * 1000 : granularity === "minute" ? 1000 : 1000
 

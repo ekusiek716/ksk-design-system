@@ -145,3 +145,51 @@ describe("CountdownTimer（Web）: 終了の通知は 1 回だけ（#812 の取�
     expect(calls).toEqual([1, 2])
   })
 })
+
+describe("CountdownTimer（Web）: 終了の後に先の期限を渡し直したら、カウントに戻る（#995）", () => {
+  it("読み込み前の仮の日時（いま）→ 本当の期限（1 時間後）", () => {
+    render(<CountdownTimer targetDate={new Date(Date.now())} />)
+    expect(state()).toBe("ended")
+    render(<CountdownTimer targetDate={new Date(Date.now() + 60 * 60 * 1000)} />)
+    // 渡し直した直後の描画から終了表示を出さない（effect を待たない）
+    expect(state()).toBe("active")
+    advance(2000)
+    expect(state()).toBe("active")
+    expect(host.textContent).not.toContain("受付終了")
+  })
+
+  it("カウントが終わった後、次の期限へ変えるとカウントに戻り、その期限でまた終了する", () => {
+    const calls: number[] = []
+    render(<CountdownTimer targetDate={new Date(Date.now() + 2000)} onEnd={() => calls.push(1)} />)
+    advance(2000)
+    expect(state()).toBe("ended")
+    expect(calls).toEqual([1])
+    const next = new Date(Date.now() + 6000)
+    render(<CountdownTimer targetDate={next} onEnd={() => calls.push(2)} />)
+    advance(1000)
+    expect(state()).toBe("active")
+    advance(5000)
+    expect(state()).toBe("ended")
+    expect(calls).toEqual([1, 2])
+  })
+
+  it("分・時の粒度でも戻る", () => {
+    for (const granularity of ["minute", "hour"] as const) {
+      render(<CountdownTimer granularity={granularity} targetDate={new Date(Date.now() - 1000)} />)
+      expect(state()).toBe("ended")
+      render(<CountdownTimer granularity={granularity} targetDate={new Date(Date.now() + 2 * 60 * 60 * 1000)} />)
+      expect(state()).toBe("active")
+      advance(1000)
+      expect(state()).toBe("active")
+    }
+  })
+
+  it("過ぎた期限を別の過ぎた期限へ変えても終了のまま", () => {
+    render(<CountdownTimer targetDate={new Date(Date.now() - 1000)} />)
+    expect(state()).toBe("ended")
+    render(<CountdownTimer targetDate={new Date(Date.now() - 5000)} />)
+    expect(state()).toBe("ended")
+    advance(1000)
+    expect(state()).toBe("ended")
+  })
+})
