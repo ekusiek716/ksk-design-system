@@ -224,7 +224,8 @@ function TimeCountdown({
   // "ended" へ進めるだけなので、ここで戻さないと、終了後に先の期限を渡し直しても終了表示のまま固まる
   // （effect で戻すと、渡し直した直後の 1 回は古い終了表示が出る）
   const [seenTargetMs, setSeenTargetMs] = React.useState(targetMs)
-  if (seenTargetMs !== targetMs) {
+  // 不正な Date（getTime() が NaN）でも止まるよう Object.is で比べる（NaN !== NaN で描画が止まらなくなる）
+  if (!Object.is(seenTargetMs, targetMs)) {
     setSeenTargetMs(targetMs)
     const next = calcRemaining(targetDate)
     setRemaining(next)

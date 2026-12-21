@@ -184,6 +184,14 @@ describe("CountdownTimer（Web）: 終了の後に先の期限を渡し直した
     }
   })
 
+  it("不正な Date（getTime() が NaN）を渡しても描画が止まらなくならない", () => {
+    render(<CountdownTimer targetDate={new Date(Date.now() + 5000)} />)
+    expect(() => render(<CountdownTimer targetDate={new Date("invalid")} />)).not.toThrow()
+    expect(() => render(<CountdownTimer targetDate={new Date("invalid")} />)).not.toThrow()
+    advance(1000)
+    expect(host.querySelector('[data-slot="countdown-timer"]')).not.toBeNull()
+  })
+
   it("過ぎた期限を別の過ぎた期限へ変えても終了のまま", () => {
     render(<CountdownTimer targetDate={new Date(Date.now() - 1000)} />)
     expect(state()).toBe("ended")
