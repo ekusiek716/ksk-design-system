@@ -336,6 +336,7 @@ describe("KskLabelsProvider", () => {
       fileUploadImageAspectRatio: "縦横比が合いません。{ratio} に近い画像を選んでください（この画像は {actual}）",
       fileUploadImageItemError: "{name}：{message}",
       fileUploadImageChecking: "画像を確認しています",
+      fileUploadInvalidType: "この種類のファイルは選べません",
     })
   })
 
@@ -563,6 +564,7 @@ describe("KskLabelsProvider", () => {
       fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (this one is {actual})",
       fileUploadImageItemError: "{name}: {message}",
       fileUploadImageChecking: "Checking images",
+      fileUploadInvalidType: "This file type isn't allowed",
     })
   })
 

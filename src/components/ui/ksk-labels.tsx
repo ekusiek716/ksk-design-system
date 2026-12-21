@@ -477,6 +477,8 @@ interface KskLabels {
   fileUploadImageItemError?: string
   /** FileUpload の画像の寸法の検査中に読み上げる文（画面には出ない） */
   fileUploadImageChecking?: string
+  /** FileUpload: `accept` に合わない種類のファイルが入った（ドロップはブラウザが絞らないので部品側で弾く） */
+  fileUploadInvalidType?: string
 }
 
 /** 全キーを解決済みの文言（部品の中・既定値で使う）。 */
@@ -706,6 +708,7 @@ const JA_LABELS: ResolvedKskLabels = {
   fileUploadImageAspectRatio: "縦横比が合いません。{ratio} に近い画像を選んでください（この画像は {actual}）",
   fileUploadImageItemError: "{name}：{message}",
   fileUploadImageChecking: "画像を確認しています",
+  fileUploadInvalidType: "この種類のファイルは選べません",
 }
 
 /** en の既定文言（KskLabelsProvider locale="en"） */
@@ -932,6 +935,7 @@ const EN_LABELS: ResolvedKskLabels = {
   fileUploadImageAspectRatio: "The aspect ratio doesn't match. Choose an image close to {ratio} (this one is {actual})",
   fileUploadImageItemError: "{name}: {message}",
   fileUploadImageChecking: "Checking images",
+  fileUploadInvalidType: "This file type isn't allowed",
 }
 
 const KSK_DEFAULT_LABELS: Record<KskLocale, ResolvedKskLabels> = { ja: JA_LABELS, en: EN_LABELS }
