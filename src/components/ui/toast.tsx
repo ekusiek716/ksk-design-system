@@ -448,7 +448,8 @@ const TOAST_DRAG_THRESHOLD = 8
  *   フェードで消す・その場へ置く。
  *
  * 読み上げは ToastAnnouncer が store の中身から行うので、退場中のカードは読み上げに関わらない
- * （inert で操作・読み上げの対象から外す）。
+ * （inert で操作・読み上げの対象から外す）。退場中のカードの所を押した指は、動かない外側の包み
+ * （toast-hit-area）が受け止め、下の画面には届かない（#1012）。
  */
 function ToastCard({
   toast: t,
@@ -679,85 +680,95 @@ function ToastCard({
   }
 
   return (
-    <div
-      ref={cardRef}
-      data-slot="toast"
-      data-variant={t.variant ?? "default"}
-      data-state={leaving ? "closed" : "open"}
-      // 退場中は押せない・読めない（読み上げは ToastAnnouncer が store から外している）
-      inert={leaving || undefined}
-      // #1005: 入れ物（none）の中でカードだけを押せるようにする。modal な Dialog / Sheet が body を
-      // none にしている間も押せる。クラスでなく inline style（ToastViewport のコメント参照）
-      style={{ pointerEvents: "auto" }}
-      className={cn(toastVariants({ variant: t.variant }))}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      // 払った直後に届く click で、押し始めた所のボタン（action・閉じる）を押させない
-      onClickCapture={(e) => {
-        if (!suppressClick.current) return
-        suppressClick.current = false
-        e.preventDefault()
-        e.stopPropagation()
-      }}
-      // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
-      // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
-      // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
-      // 触るまで来ないため、止めると押した後に消えなくなる。
-      onPointerEnter={(e) => {
-        if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
-      }}
-      onPointerLeave={(e) => {
-        toastStore.release(t.id, "hover")
-        // 払う操作が決まる前（ポインタを握る前）に外へ出たら、外で離した pointerup は届かない。
-        // 掴んで止めた戻りの動きが途中で止まったままにならないよう、記録を捨てて戻す
-        if (pendingPointerId.current === e.pointerId && !draggingRef.current) {
-          pendingPointerId.current = null
-          settleBack(0)
-        }
-      }}
-      // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
-      // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
-      // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
-      onFocus={(e) => {
-        if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
-        else toastStore.release(t.id, "focus")
-      }}
-      onBlur={(e) => {
-        // トースト内の移動（action → 閉じるボタン等）では再開しない
-        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-        toastStore.release(t.id, "focus")
-      }}
-    >
-      <ReleaseToastHoldsOnUnmount id={t.id} />
-      <div className="flex-1 min-w-0">
-        <p className="typo-label-md">{t.title}</p>
-        {t.description && (
-          <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
+    // #1012: 押した指を受け止める包み。inert にせず、位置も動かさない（退場・払う動きはカードだけ）。
+    // 退場中のカードは inert で当たり判定から外れ、入れ物は none なので、包みが無いと
+    // × の二度タップの 2 回目が通知を素通りして下の画面（一覧の行・モーダルの購入ボタン・背景）に届く。
+    // 包みは入れ物（DismissableLayer.Branch）の中なので、ここで止まった押下は下の層の「外側を押した」
+    // 扱いにもならない。退場が終わると包みごと外れるので、閉じ終わった後は下の画面を塞がない。
+    // 寸法はカードと同じ（入れ物の flex-col items-stretch で横に伸び、高さはカードの高さ）。
+    // pointer-events はクラスでなく inline style（ToastViewport のコメント参照）
+    <div data-slot="toast-hit-area" style={{ pointerEvents: "auto" }}>
+      <div
+        ref={cardRef}
+        data-slot="toast"
+        data-variant={t.variant ?? "default"}
+        data-state={leaving ? "closed" : "open"}
+        // 退場中は押せない・読めない（読み上げは ToastAnnouncer が store から外している）。
+        // 押した指は外側の包み（toast-hit-area）が受け止める（#1012）
+        inert={leaving || undefined}
+        // #1005: 入れ物（none）の中でカードだけを押せるようにする。modal な Dialog / Sheet が body を
+        // none にしている間も押せる。クラスでなく inline style（ToastViewport のコメント参照）
+        style={{ pointerEvents: "auto" }}
+        className={cn(toastVariants({ variant: t.variant }))}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        // 払った直後に届く click で、押し始めた所のボタン（action・閉じる）を押させない
+        onClickCapture={(e) => {
+          if (!suppressClick.current) return
+          suppressClick.current = false
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+        // ポインタが乗っている間・中にキーボードフォーカスがある間は自動消去を止め、
+        // 離れたら残り時間から再開する（issue #798。WCAG 2.2.1）。
+        // タッチは対象外: タップでも pointerenter は届くが、pointerleave は別の場所を
+        // 触るまで来ないため、止めると押した後に消えなくなる。
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") toastStore.hold(t.id, "hover")
+        }}
+        onPointerLeave={(e) => {
+          toastStore.release(t.id, "hover")
+          // 払う操作が決まる前（ポインタを握る前）に外へ出たら、外で離した pointerup は届かない。
+          // 掴んで止めた戻りの動きが途中で止まったままにならないよう、記録を捨てて戻す
+          if (pendingPointerId.current === e.pointerId && !draggingRef.current) {
+            pendingPointerId.current = null
+            settleBack(0)
+          }
+        }}
+        // フォーカスはキーボード由来（:focus-visible）のときだけ止める。マウス・タップで
+        // action を押すとブラウザがボタンへフォーカスを移すが、押した後はポインタが離れれば
+        // 消えてほしい（フォーカスで止めると、別の場所を押すまで残り続ける）。
+        onFocus={(e) => {
+          if (isKeyboardFocus(e.target)) toastStore.hold(t.id, "focus")
+          else toastStore.release(t.id, "focus")
+        }}
+        onBlur={(e) => {
+          // トースト内の移動（action → 閉じるボタン等）では再開しない
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+          toastStore.release(t.id, "focus")
+        }}
+      >
+        <ReleaseToastHoldsOnUnmount id={t.id} />
+        <div className="flex-1 min-w-0">
+          <p className="typo-label-md">{t.title}</p>
+          {t.description && (
+            <p className="typo-body-sm mt-0.5 opacity-80">{t.description}</p>
+          )}
+        </div>
+        {t.action && (
+          <button
+            type="button"
+            data-slot="toast-action"
+            onClick={() => t.action!.onClick()}
+            className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
+          >
+            {t.action.label}
+          </button>
         )}
-      </div>
-      {t.action && (
         <button
           type="button"
-          data-slot="toast-action"
-          onClick={() => t.action!.onClick()}
-          className="shrink-0 typo-label-sm underline underline-offset-2 hover:no-underline cursor-pointer"
+          data-slot="button"
+          onClick={() => toastStore.dismiss(t.id)}
+          className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
+          aria-label={closeLabel}
         >
-          {t.action.label}
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
         </button>
-      )}
-      <button
-        type="button"
-        data-slot="button"
-        onClick={() => toastStore.dismiss(t.id)}
-        className="shrink-0 text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)] cursor-pointer"
-        aria-label={closeLabel}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </button>
+      </div>
     </div>
   )
 }
@@ -786,7 +797,9 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
         DismissableLayer の branch にして、通知の押下・フォーカス移動を下の層の
         onPointerDownOutside / onFocusOutside の対象外にする（coach-mark-overlay の #829 と同じ仕組み）。
         入れ物自身は none にし、カードの間の隙間（gap-2）で下の画面を塞がない（モーダルの有無で
-        隙間の扱いが変わらないようにもなる）。
+        隙間の扱いが変わらないようにもなる）。カードの箱は、退場中も動かない包み（toast-hit-area、
+        auto）が受け止める。退場中のカードは inert で当たり判定から外れるため、包みが無いと
+        × の二度タップの 2 回目が下の画面に届く（#1012）。
         どちらも Tailwind のクラスではなく inline style で書く。クラスだと使う側の @source の
         走査で拾い漏れたとき CSS が生成されず、押せなくなる（#138。__tests__/pointer-events-mine.test.ts）。
       */}
