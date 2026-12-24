@@ -42,11 +42,15 @@ afterEach(() => {
   outside?.remove()
 })
 
-function mount() {
+async function mount() {
   outside = document.createElement("button")
   outside.textContent = "外のボタン"
   outside.style.cssText = "position:absolute;left:20px;top:20px;width:120px;height:40px"
   document.body.appendChild(outside)
+  // 通知を出す前にマウスを外へ置く。マウスの位置はファイルをまたいで同じページに残るので、前のファイルが
+  // 画面の下（通知の出る位置）に残していると、通知がマウスの下に出てすぐ自動消去が止まり、
+  // 下の待ち時間の中で消え終わらない（#1007 のマージ後の CI で起きた）
+  await userEvent.hover(outside)
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -61,7 +65,7 @@ const toasts = () => document.querySelectorAll('[data-slot="toast"]')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 it("マウスで action を押し、ポインタをトーストの外へ出せば duration で消える", async () => {
-  const { action, onClick } = mount()
+  const { action, onClick } = await mount()
   await userEvent.click(action)
   expect(onClick).toHaveBeenCalledTimes(1)
   // 押した後もボタンにフォーカスは残る（:focus-visible ではない）
@@ -73,7 +77,7 @@ it("マウスで action を押し、ポインタをトーストの外へ出せ�
 })
 
 it("Tab で action にフォーカスしている間は消えない", async () => {
-  const { action } = mount()
+  const { action } = await mount()
   await userEvent.hover(outside!)
   outside!.focus()
   await userEvent.keyboard("{Tab}")

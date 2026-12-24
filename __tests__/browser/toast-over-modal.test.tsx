@@ -36,7 +36,7 @@ import "@/index.css"
 let root: Root | undefined
 let container: HTMLDivElement | undefined
 
-afterEach(() => {
+afterEach(async () => {
   for (const el of document.querySelectorAll<HTMLButtonElement>('[data-slot="toast"] [data-slot="button"]')) {
     act(() => el.click())
   }
@@ -45,7 +45,28 @@ afterEach(() => {
   container?.remove()
   container = undefined
   document.body.style.pointerEvents = ""
+  await parkMouse()
 })
+
+/**
+ * 本物のマウスを、通知の出る位置（画面の下）から左上へ外しておく。
+ *
+ * マウスの位置はファイルをまたいで同じページに残る。次に同じページで流れるファイルの通知が
+ * マウスの下に出ると、「ポインタが乗っている間は自動消去を止める」（#798）がすぐ働き、
+ * toast-pause.test.tsx が待つ時間の中で消え終わらなくなる（#1007 のマージ後の CI で起きた）。
+ */
+async function parkMouse() {
+  const spot = document.createElement("div")
+  spot.dataset.testid = "park-mouse"
+  spot.style.cssText = "position:fixed;left:0;top:0;width:8px;height:8px"
+  document.body.appendChild(spot)
+  try {
+    // 要素から作る locator は DOM の並びに頼るので、後始末の途中でずれないよう testid で引く
+    await page.getByTestId("park-mouse").hover({ force: true })
+  } finally {
+    spot.remove()
+  }
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
