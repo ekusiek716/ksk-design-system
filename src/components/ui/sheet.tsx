@@ -21,6 +21,7 @@ import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
 import { useHaptic } from "@/lib/haptics"
 import { useSheetMotion } from "@/lib/sheet-motion"
 import { useLatestRef } from "@/lib/use-latest-ref"
+import { computeVisualViewportKeyboardState } from "@/lib/use-visual-viewport-keyboard-inset"
 import {
   ModalStackRegistrar,
   ModalityProvider,
@@ -210,6 +211,17 @@ function handleSheetCloseAutoFocus(
 // API is unavailable, or before any input is focused — so callers fall back to
 // their default CSS (max-h-[90dvh], bottom-0). SSR-safe: the effect is a no-op
 // on the server, where window is undefined.
+//
+// Pinch-zoom also shrinks visualViewport.height (Chromium keeps innerHeight), so
+// the raw "innerHeight - height - offsetTop" misread a zoom as a keyboard
+// (#1006: the sheet jumped up and shrank, behavior="hide" footers vanished).
+// The math is shared with useVisualViewportKeyboardInset via
+// computeVisualViewportKeyboardState (lib/use-visual-viewport-keyboard-inset.ts):
+// while zoomed (visualViewport.scale > 1) a keyboard counts only when the
+// zoom-cancelled height "innerHeight - height * scale" is left, which does not
+// change while the zoomed view is panned. The lift / cap themselves keep the
+// formula below, so a keyboard opened while zoomed still lifts the sheet to the
+// bottom of the visible area.
 // ============================================================================
 interface VisualViewportInset {
   keyboardInset: number
@@ -219,13 +231,19 @@ interface VisualViewportInset {
 function computeVisualViewportInset(
   layoutHeight: number,
   visualHeight: number,
-  visualOffsetTop: number
+  visualOffsetTop: number,
+  scale = 1
 ): VisualViewportInset {
-  const inset = Math.max(0, layoutHeight - visualHeight - visualOffsetTop)
-  // Treat a sub-pixel inset as "no keyboard" to avoid jitter from rounding or
-  // browser-chrome (address bar) animations being misread as a keyboard.
-  if (inset < 1) return { keyboardInset: 0, visibleHeight: null }
-  return { keyboardInset: inset, visibleHeight: visualHeight }
+  // A sub-pixel inset counts as "no keyboard" (rounding / address-bar jitter).
+  // While zoomed (`scale` > 1) a zoom alone is not a keyboard (#1006). At scale
+  // 1 (or omitted) this is exactly the previous result.
+  const { keyboardInset, visibleHeight } = computeVisualViewportKeyboardState(
+    layoutHeight,
+    visualHeight,
+    visualOffsetTop,
+    scale
+  )
+  return { keyboardInset, visibleHeight }
 }
 
 /**
@@ -315,7 +333,7 @@ function useVisualViewportInset(): VisualViewportInset {
     if (!vv) return
     const update = () =>
       setInset(
-        computeVisualViewportInset(window.innerHeight, vv.height, vv.offsetTop)
+        computeVisualViewportInset(window.innerHeight, vv.height, vv.offsetTop, vv.scale ?? 1)
       )
     update()
     vv.addEventListener("resize", update)
