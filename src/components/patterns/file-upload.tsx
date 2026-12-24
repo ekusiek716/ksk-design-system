@@ -191,6 +191,10 @@ function FileUpload({
   }
 
   const addFiles = (incoming: File[], checkAccept: boolean) => {
+    // ファイルを含まないドロップ（選択した文字・リンク・URL）は dataTransfer.files が空になる。
+    // 一覧・エラー・検査中の状態・onUpload を何も変えない（単一選択で選んであったファイルが消え、
+    // onUpload([]) が呼ばれていた。issue #1000）
+    if (incoming.length === 0) return
     // 前の検査が残っていれば中断する（選び直した・続けてドロップした）
     checkAbort.current?.abort()
     checkAbort.current = null
