@@ -9,8 +9,18 @@ interface NumberInputProps extends Omit<React.ComponentProps<"input">, "value" |
   min?: number
   max?: number
   step?: number
-  /** 数値フォーマッタ（例: 通貨表示） */
+  /**
+   * フォーカスを外したときの表示を整える（例: 通貨の `¥1,000`）。フォーカス中は数だけを出す。
+   * 数の欄は中身に合わせて広がるので、長い文字列でも切れない（最小幅は sm=32px・md=40px）。
+   * 「か月」「年」「個」のような単位は format に混ぜず `unit` に渡す（数の右に出て、読み上げにも伝わる）。
+   */
   format?: (value: number) => string
+  /**
+   * 数の右（「＋」の左）に出す単位の文字（例: "か月" / "年" / "個"）。欄の値には入らず、
+   * フォーカス中も出たまま。読み上げには、欄の aria-describedby の先頭に単位を入れて伝える
+   * （呼び出し側・FormField の説明文とエラーはその後ろに残る）。省略時は何も出さない（issue #1010）。
+   */
+  unit?: string
   placeholder?: string
   disabled?: boolean
   size?: "sm" | "md"
@@ -21,9 +31,11 @@ interface NumberInputProps extends Omit<React.ComponentProps<"input">, "value" |
   incrementLabel?: string
 }
 
+// minW: 数の欄の最小幅（以前の固定幅と同じ）。中身がこれより長いときだけ欄が広がる（issue #1010）。
+// 欄そのものではなく寸法用の写し（::before）に付ける（下の Value のコメント）
 const SIZE = {
-  sm: { wrap: "h-9 gap-2", btn: "w-8 h-8", icon: 14, text: "typo-label-sm w-8" },
-  md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md w-10" },
+  sm: { wrap: "h-9 gap-2", btn: "w-8 h-8", icon: 14, text: "typo-label-sm", minW: "before:min-w-8" },
+  md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md", minW: "before:min-w-10" },
 } as const
 
 // 文言ではなく文字コードの表なので、コードポイントで持つ（日本語直書きの検査対象外。combobox.tsx と同じ）。
@@ -65,6 +77,7 @@ function NumberInput({
   max = Infinity,
   step = 1,
   format,
+  unit,
   placeholder = "0",
   disabled = false,
   size = "md",
@@ -126,8 +139,14 @@ function NumberInput({
     return typed === null ? value : Math.min(max, Math.max(min, typed))
   }
 
-  const displayValue = focused ? raw : (format ? format(value) : String(value))
+  const blurredValue = format ? format(value) : String(value)
+  const displayValue = focused ? raw : blurredValue
   const s = SIZE[size]
+  const unitId = React.useId()
+  const hasUnit = unit != null && unit !== ""
+  const describedBy = hasUnit
+    ? [unitId, inputProps["aria-describedby"]].filter(Boolean).join(" ")
+    : inputProps["aria-describedby"]
 
   const btnBase = cn(
     "flex items-center justify-center rounded-full border border-[var(--Border-Control,var(--Border-Medium-Emphasis))] shrink-0 ksk-press-strong select-none",
@@ -156,32 +175,66 @@ function NumberInput({
         </svg>
       </button>
 
-      {/* Value */}
-      <input
-        {...inputProps}
-        type="text"
-        inputMode="decimal"
-        value={displayValue}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={(e) => { setEdited(true); setRaw(e.target.value) }}
-        onFocus={(e) => { setEdited(false); setFocused(true); setRaw(String(value)); onFocus?.(e) }}
-        onBlur={(e) => { setFocused(false); commit(e.target.value); onBlur?.(e) }}
-        onKeyDown={(e) => {
-          onKeyDown?.(e)
-          if (e.defaultPrevented) return
-          // IME 変換中は Enter が「確定」、ArrowUp/Down が「変換候補の選択」なので、
-          // blur / 増減に横取りさせない（issue #301 と同一原因。全角数字入力時に起きる）。
-          if (isImeComposing(e)) return
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-          if (e.key === "ArrowUp") { e.preventDefault(); increment(keyboardBase()) }
-          if (e.key === "ArrowDown") { e.preventDefault(); decrement(keyboardBase()) }
-        }}
+      {/* Value（+ 単位）
+          以前は欄の幅が sm=32px・md=40px に固定で、format の「0.5か月」「¥1,000」や打った長い数が切れていた
+          （issue #1010）。同じ格子のセルに見えない寸法用の写し（疑似要素の文字なので DOM のテキストにも
+          読み上げにも出ない）を重ね、欄の幅を「最小幅・フォーカスを外した表示・いま欄にある文字」の
+          いちばん広いものにする。フォーカスを外した表示も写すので、フォーカスで数だけ（「1000」）に
+          変わっても欄は縮まず「＋」が動かない。写しの右の 2px はカーソルの分（WebKit は文字の後ろに
+          カーソルの幅を足して測り、ちょうどの幅だと末尾にカーソルがあるとき文字が 1〜2px 横にずれる）。
+          文字の幅が最小幅より 2px 以上狭い短い数（DS 既定の書体の sm で「123」「12.5」「-12」程度）は
+          最小幅に収まり、寸法は以前と同じ。
+          欄（input）は w-0 + min-w-full で列の幅の計算に加わらず、決まった列の幅いっぱいに広がる。input の
+          既定の幅（size 属性と書体の「最大の文字幅」で決まる）を列へ持ち込むと、書体によっては短い数でも
+          欄が広がる（Linux の chromium で size=1 でも sm 34px・md 45px になった）。最小幅は写しの側に付ける。 */}
+      <span
+        data-slot="number-input-field"
+        data-value-text={blurredValue || placeholder}
+        data-input-text={displayValue || placeholder}
         className={cn(
-          "text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
-          s.text
+          "inline-grid items-center tabular-nums",
+          s.text,
+          s.minW,
+          "before:invisible before:col-start-1 before:row-start-1 before:h-0 before:pr-0.5 before:whitespace-pre before:content-[attr(data-value-text)]",
+          "after:invisible after:col-start-1 after:row-start-1 after:h-0 after:pr-0.5 after:whitespace-pre after:content-[attr(data-input-text)]"
         )}
-      />
+      >
+        <input
+          {...inputProps}
+          aria-describedby={describedBy}
+          type="text"
+          inputMode="decimal"
+          value={displayValue}
+          placeholder={placeholder}
+          disabled={disabled}
+          onChange={(e) => { setEdited(true); setRaw(e.target.value) }}
+          onFocus={(e) => { setEdited(false); setFocused(true); setRaw(String(value)); onFocus?.(e) }}
+          onBlur={(e) => { setFocused(false); commit(e.target.value); onBlur?.(e) }}
+          onKeyDown={(e) => {
+            onKeyDown?.(e)
+            if (e.defaultPrevented) return
+            // IME 変換中は Enter が「確定」、ArrowUp/Down が「変換候補の選択」なので、
+            // blur / 増減に横取りさせない（issue #301 と同一原因。全角数字入力時に起きる）。
+            if (isImeComposing(e)) return
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+            if (e.key === "ArrowUp") { e.preventDefault(); increment(keyboardBase()) }
+            if (e.key === "ArrowDown") { e.preventDefault(); decrement(keyboardBase()) }
+          }}
+          className={cn(
+            "col-start-1 row-start-1 w-0 min-w-full text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
+            s.text
+          )}
+        />
+        {hasUnit && (
+          <span
+            id={unitId}
+            data-slot="number-input-unit"
+            className="col-start-2 row-start-1 pl-0.5 whitespace-nowrap text-[var(--Text-Medium-Emphasis)]"
+          >
+            {unit}
+          </span>
+        )}
+      </span>
 
       {/* Increment */}
       <button
