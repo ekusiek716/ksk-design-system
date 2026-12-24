@@ -19,6 +19,10 @@ function usableViewportScale(scale: number | undefined): number {
  * - `keyboardInset`: 下端に固定した要素を、見えている所の下端（= キーボードの上端）まで持ち上げる量
  *   （CSS px）。`innerHeight - height - offsetTop`。1px 未満は 0（アドレスバーの伸縮などの揺れ）。
  * - `visibleHeight`: 見えている所の高さ（`height`）。持ち上げるときだけ返す（高さの上限に使う）。
+ *   キーボードがあっても持ち上げる量が 0（見えている所の下端がレイアウトの下端と重なっている。
+ *   拡大したまま一番下までパンしたときなど）なら null。この形では下端に付いたシートの下側がそのまま
+ *   見えている所に入り、MobileAppShell の「上端から見えている高さまで縮める」は見えている所とずれる
+ *   （見えている所はレイアウトの下側にある）ので、上限を付けない方が合う。拡大していないときも従来から同じ。
  * - `isKeyboardOpen`: キーボードが出ているか。
  *
  * #1006: `visualViewport.height` はキーボードでもピンチズームでも縮む。Chromium（Android の Chrome）は
@@ -27,12 +31,13 @@ function usableViewportScale(scale: number | undefined): number {
  * フッターが消えていた）。そこで拡大中（`scale` > 1）だけ、有無を倍率を打ち消したキーボードの高さ
  * 「`innerHeight - height * scale`」で決める（倍率 s のときの見えている高さは
  * 「(innerHeight - キーボード) / s」なので、拡大だけなら 0 になる）。この値は `offsetTop` を含まないので、
- * 拡大したままキーボードを出して画面を動かして（パンして）も、有無は変わらない。
+ * 拡大したままキーボードを出して画面を動かして（パンして）も、有無は変わらない。判定の下限は
+ * 見えている所の 1px（= レイアウトの `scale` px）。`height` の端数の揺れが倍率の分だけ大きく効くため。
  * 持ち上げる量と高さの上限は拡大中も同じ式のまま（見えている所の下端・高さに合わせるので、
  * 拡大したままのキーボードでもシートがキーボードの裏に潜らない）。
  *
  * 拡大していない（`scale` が 1 以下・数でない・省略）ときは、従来とまったく同じ値を返す。
- * ResponsiveOverlayFrame は「デスクトップで編集中か」の判定に別の式（`resolveOverlayKeyboardInset`）を使う。
+ * ResponsiveOverlayFrame はこの関数ではなく、自前の `resolveOverlayKeyboardInset` を使う（今回は変えていない）。
  */
 function computeVisualViewportKeyboardState(
   layoutHeight: number,
@@ -44,7 +49,7 @@ function computeVisualViewportKeyboardState(
   const keyboardInset = rawLift < 1 ? 0 : rawLift
   const usableScale = usableViewportScale(scale)
   const isKeyboardOpen =
-    usableScale > 1 ? layoutHeight - visualHeight * usableScale >= 1 : keyboardInset > 0
+    usableScale > 1 ? layoutHeight - visualHeight * usableScale >= usableScale : keyboardInset > 0
   if (!isKeyboardOpen) return CLOSED_STATE
   return { keyboardInset, visibleHeight: keyboardInset > 0 ? visualHeight : null, isKeyboardOpen: true }
 }

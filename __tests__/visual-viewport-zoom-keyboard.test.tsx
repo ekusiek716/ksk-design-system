@@ -41,6 +41,11 @@ describe("拡大中は、倍率を打ち消してキーボードの有無を決�
     }
   })
 
+  it("拡大中の見えている高さの端数の揺れ（見えている所の 1px 未満）は、倍率が大きくてもキーボードにしない", () => {
+    // 5 倍で本来 168.8 のところ 168.6: 倍率を掛けると 1px の差になるが、見えている所では 0.2px
+    expect(computeVisualViewportKeyboardState(844, 168.6, 0, 5)).toEqual(CLOSED)
+  })
+
   it("拡大したままキーボードが出たら、見えている所の下端まで持ち上げ、高さは見えている所に合わせる", () => {
     expect(computeVisualViewportKeyboardState(844, 211, 0, 2)).toEqual({
       keyboardInset: 633,
