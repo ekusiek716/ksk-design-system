@@ -13,9 +13,6 @@
  *   拡大前 innerHeight 844 / height 844 / offsetTop 0 / scale 1
  *   2 倍   innerHeight 844 / height 422 / offsetTop 200 / scale 2
  */
-import * as React from "react"
-import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { Sheet, SheetTitle, computeVisualViewportInset } from "../src/components/ui/sheet"
@@ -24,8 +21,7 @@ import { resolveOverlayKeyboardInset } from "../src/components/patterns/responsi
 import { BottomSheetFrame } from "../src/components/patterns/bottom-sheet-frame"
 import { KeyboardAwareSheetFooter } from "../src/components/patterns/keyboard-aware-sheet-footer"
 import { MobileAppShell } from "../src/components/patterns/mobile-app-shell"
-
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+import { mount } from "./helpers"
 
 describe("キーボードの高さの計算は倍率を打ち消す（純粋関数）", () => {
   it("2 倍に拡大しただけ（キーボードなし）ではキーボードなし", () => {
@@ -94,34 +90,21 @@ describe("拡大しただけでは、下シートもフッターも動かない�
     addEventListener: () => {},
     removeEventListener: () => {},
   }
-  let container: HTMLDivElement | null = null
-  let root: Root | null = null
 
+  // 部品の描画と後始末は helpers の mount に任せ、ここでは visualViewport の差し替えと戻しだけを持つ
   beforeEach(() => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 })
     Object.defineProperty(window, "visualViewport", { configurable: true, value: vv })
   })
 
   afterEach(() => {
-    if (root) act(() => root!.unmount())
-    root = null
-    container?.remove()
-    container = null
-    document.body.innerHTML = ""
     Object.defineProperty(window, "innerHeight", { configurable: true, value: originalInner })
     if (originalVV) Object.defineProperty(window, "visualViewport", originalVV)
     else delete (window as { visualViewport?: unknown }).visualViewport
   })
 
-  function render(ui: React.ReactElement) {
-    container = document.createElement("div")
-    document.body.appendChild(container)
-    root = createRoot(container)
-    act(() => root!.render(ui))
-  }
-
-  function mount() {
-    render(
+  function mountSheet() {
+    return mount(
       <Sheet open>
         <BottomSheetFrame preset="mobile-form">
           <SheetTitle>タスクの詳細</SheetTitle>
@@ -139,7 +122,7 @@ describe("拡大しただけでは、下シートもフッターも動かない�
 
   it("2 倍に拡大しただけでは、シートは持ち上がらず、behavior=\"hide\" のフッターも隠れない", () => {
     Object.assign(vv, { height: 422, offsetTop: 200, scale: 2 })
-    mount()
+    mountSheet()
     expect(content().style.bottom).toBe("")
     expect(content().style.maxHeight).toBe("")
     expect(content().hasAttribute("data-keyboard-lifted")).toBe(false)
@@ -149,7 +132,7 @@ describe("拡大しただけでは、下シートもフッターも動かない�
 
   it("拡大したままキーボードが出たら、キーボードの分だけ持ち上がり、フッターは隠れる", () => {
     Object.assign(vv, { height: 211, offsetTop: 0, scale: 2 })
-    mount()
+    mountSheet()
     expect(content().style.bottom).toBe("422px")
     expect(content().hasAttribute("data-keyboard-lifted")).toBe(true)
     // 高さの上限は拡大していないときと同じ「キーボードの上に見えている高さ」（422px）から決める
@@ -160,13 +143,12 @@ describe("拡大しただけでは、下シートもフッターも動かない�
 
   it("MobileAppShell（viewport=\"fixed\"）は、拡大しただけでは高さを縮めない。拡大したままキーボードが出たら、拡大していないときの見えている高さにする", () => {
     Object.assign(vv, { height: 422, offsetTop: 200, scale: 2 })
-    render(<MobileAppShell viewport="fixed">x</MobileAppShell>)
+    const zoomed = mount(<MobileAppShell viewport="fixed">x</MobileAppShell>)
     const shell = () => document.querySelector<HTMLElement>('[data-slot="mobile-app-shell"]')!
     expect(shell().style.height).toBe("")
-    act(() => root!.unmount())
-    root = null
+    zoomed.unmount()
     Object.assign(vv, { height: 211, offsetTop: 0, scale: 2 })
-    render(<MobileAppShell viewport="fixed">x</MobileAppShell>)
+    mount(<MobileAppShell viewport="fixed">x</MobileAppShell>)
     expect(shell().style.height).toBe("422px")
   })
 })
