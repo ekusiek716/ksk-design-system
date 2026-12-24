@@ -836,17 +836,20 @@
       "name": "NumberInput",
       "formBinding": "controller",
       "path": "src/components/ui/number-input.tsx",
-      "description": "数値入力コンポーネント。+/-ボタン付き。min/max/stepのガード・通貨フォーマット対応。<input type='number'>の代替。",
+      "description": "数値入力コンポーネント。+/-ボタン付き。min/max/stepのガード・通貨フォーマット・単位（unit）対応。数の欄は中身に合わせて広がる（最小幅 sm=32px・md=40px）。<input type='number'>の代替。",
       "features": [
         "increment",
         "decrement",
         "min-max-clamp",
         "format",
+        "unit",
+        "auto-width",
         "keyboard-arrow"
       ],
       "rules": [
         "Use NumberInput not <input type='number'>",
         "Use format prop for currency display",
+        "単位（か月・年・個など）は format に混ぜず unit に渡す。数の右・「＋」の左に出て、欄の aria-describedby の先頭で読み上げに伝わる（issue #1010）",
         "input の id / name / aria-* / data-* / ref を転送。onFocus / onBlur / onKeyDown は内部処理と合成（issue #655）"
       ],
       "accessibility": [

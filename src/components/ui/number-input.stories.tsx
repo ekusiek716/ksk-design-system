@@ -36,4 +36,14 @@ export const CurrencyFormat: Story = {
   ),
 }
 
+/** 単位は format に混ぜず unit に渡す。数の右に出て、欄の値は数だけ。読み上げには aria-describedby で伝わる（issue #1010） */
+export const WithUnit: Story = {
+  render: () => (
+    <div className="flex flex-col gap-3">
+      <Demo size="sm" value={1.5} step={0.5} min={0} max={12} unit="か月" aria-label="敷金" />
+      <Demo size="md" value={3} min={1} unit="個" aria-label="数量" />
+    </div>
+  ),
+}
+
 export const Disabled: Story = { render: () => <Demo value={5} disabled /> }
