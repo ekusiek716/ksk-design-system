@@ -1060,7 +1060,12 @@ interface SheetContentProps
    * selectable text (an element with its own text and no `user-select: none`
    * ancestor; buttons and links are not text targets) or that starts selecting
    * text inside the sheet; and — for side drawers — a drag inside a horizontal
-   * scroller that can still scroll in the close direction. Add `data-no-swipe`
+   * scroller that can still scroll in the close direction. Mouse gestures that
+   * come from parts opened inside the sheet but rendered outside its DOM
+   * (Portal: a Select list, a menu, a Dialog, a nested Sheet) never move the
+   * sheet — neither a press that starts there nor a not-yet-decided drag that
+   * moves over them, so press-drag-release selection in a Select / menu works
+   * (#1013). Add `data-no-swipe`
    * to opt out any other region (e.g. a custom gesture area), or
    * `select-none` to let the mouse grab a text area. The drag handle
    * (`[data-sheet-drag-handle]`) always remains a valid grab target.
@@ -1631,6 +1636,18 @@ function isSwipeExcludedTarget(
 }
 
 /**
+ * #1013: イベントの対象が、DOM 上 `boundary`（シート本体・段付きシートの中のスクロール領域）の外か。
+ * React の合成イベントは Portal の中（シートの中から開いた Select の一覧・メニュー・Dialog・
+ * シートの中に書いたシート）からも React の木をたどって届く。DOM 上シートの外から届いた
+ * マウスの操作はその部品のもの（文字をなぞる・押したまま項目まで動かして選ぶ）で、シートを
+ * 掴む操作ではない。タッチは DOM の要素に付けたリスナで受けるので、ここを通らない。
+ */
+function isOutsideBoundary(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  if (boundary == null) return false
+  return !(target instanceof Node && boundary.contains(target))
+}
+
+/**
  * #787: 閉じる方向へドラッグしたとき、まだスクロールできる横スクロール祖先。
  * 指を右へ動かすと中身は右へ動き、scrollLeft は減る。よって right ドロワー
  * （右へ閉じる）は scrollLeft > 0、left ドロワー（左へ閉じる）は末尾まで
@@ -1914,7 +1931,10 @@ function SwipeToCloseBottomSheet({
       // できる文字の上から始めた操作（文字選択）は子要素のもの。この回は
       // 最初から "scroll" にして、以後の判定も走らせない。タッチの文字選択は
       // 長押しで始まりドラッグと競合しないため、文字の判定はマウスだけ。
+      // #1013: DOM 上シートの外（シートの中から開いた Dialog など Portal の中）から始めた操作も
+      // その部品のもの（Dialog の入力欄で文字をなぞる等）。
       if (
+        isOutsideBoundary(target, sheetRef.current) ||
         isSwipeExcludedTarget(target, sheetRef.current) ||
         (fromMouse && isSelectableTextTarget(target, sheetRef.current))
       ) {
@@ -1934,8 +1954,9 @@ function SwipeToCloseBottomSheet({
 
   // Returns true once the gesture is claimed as a close-drag (caller should
   // `preventDefault()` for touch so the browser stops scrolling).
+  // `outside`: DOM 上シートの外（Portal の中）から届いた動き（#1013。マウスだけ）
   const moveGesture = React.useCallback(
-    (clientX: number, clientY: number, t: number): boolean => {
+    (clientX: number, clientY: number, t: number, outside = false): boolean => {
       if (decisionRef.current === "scroll") return false
       const dy = clientY - startYRef.current
       const dx = clientX - startXRef.current
@@ -1947,11 +1968,16 @@ function SwipeToCloseBottomSheet({
           onHandleRef.current ||
           !scrollerRef.current ||
           scrollerRef.current.scrollTop <= 0
-        let decision = decideSwipeGesture(dy, dx, atTop)
+        // #1013: まだ決まっていない間に DOM 上シートの外（シートの中から開いた Select の一覧・
+        // メニューの上）から届いた動きは、その部品のもの（押したまま項目まで動かして離す選び方）。
+        // 遊び幅に関係なく、この回はシートを動かさない。ドラッグと決まった後はシートがポインタを
+        // 握るので、外へ出ても今までどおり付いてくる。
+        let decision = outside ? "scroll" : decideSwipeGesture(dy, dx, atTop)
         if (decision === null) return false // below slop — keep waiting
         // 動いている途中を掴んだ回は、開く向き（上）へ押しても見えている位置から指に付いてくる。
         // ハンドルか、指の下にスクロールする領域が無いときだけ（本文のスクロールは奪わない）。
         if (
+          !outside &&
           decision === "scroll" &&
           grabbedRef.current &&
           Math.abs(dy) > Math.abs(dx) &&
@@ -2094,7 +2120,7 @@ function SwipeToCloseBottomSheet({
     // buttons===0 を弾かないと startYRef(初期0) 基準の dy でシートがカーソルに
     // 追従してしまう（デスクトップでシートを開くと高さがマウスに付いてくるバグ）。
     if (e.buttons === 0) return
-    if (moveGesture(e.clientX, e.clientY, e.timeStamp)) {
+    if (moveGesture(e.clientX, e.clientY, e.timeStamp, isOutsideBoundary(e.target, e.currentTarget))) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
@@ -2350,7 +2376,9 @@ function SwipeToCloseSideDrawer({
       // #787: 入力欄・Slider・data-no-swipe から始めた操作、マウスで選択できる
       // 文字の上から始めた操作（文字選択）、閉じる方向へまだスクロールできる
       // 横スクロール領域の中から始めた操作は子要素のもの。
+      // #1013: DOM 上ドロワーの外（Portal の中）から始めた操作も同じ（下シートと同じ）。
       if (
+        isOutsideBoundary(target, sheetRef.current) ||
         isSwipeExcludedTarget(target, sheetRef.current) ||
         (fromMouse && isSelectableTextTarget(target, sheetRef.current)) ||
         findHorizontalScrollableAncestor(target, sheetRef.current, side) != null
@@ -2371,8 +2399,9 @@ function SwipeToCloseSideDrawer({
 
   // Returns true once the gesture is claimed as a close-drag (caller should
   // preventDefault() for touch so the browser stops any horizontal panning).
+  // `outside`: DOM 上ドロワーの外（Portal の中）から届いた動き（#1013。マウスだけ）
   const moveGesture = React.useCallback(
-    (clientX: number, clientY: number, t: number): boolean => {
+    (clientX: number, clientY: number, t: number, outside = false): boolean => {
       if (decisionRef.current === "scroll") return false
       const dx = clientX - startXRef.current
       const dy = clientY - startYRef.current
@@ -2380,10 +2409,12 @@ function SwipeToCloseSideDrawer({
       if (decisionRef.current === null) {
         // atStart=true: a horizontal close-drag never competes with the body's
         // vertical scroll, so there is no scroll-position gate to apply.
-        let decision = decideSwipeGesture(primary, cross, true)
+        // #1013: まだ決まっていない間に DOM 上ドロワーの外（Select の一覧・メニューの上）から届いた
+        // 動きは、その部品のもの。遊び幅に関係なく、この回はドロワーを動かさない（下シートと同じ）
+        let decision = outside ? "scroll" : decideSwipeGesture(primary, cross, true)
         if (decision === null) return false // below slop — keep waiting
         // 動いている途中を掴んだ回は、開く向きへ押しても見えている位置から指に付いてくる
-        if (decision === "scroll" && grabbedRef.current && Math.abs(primary) > Math.abs(cross)) {
+        if (!outside && decision === "scroll" && grabbedRef.current && Math.abs(primary) > Math.abs(cross)) {
           decision = "drag"
         }
         // #787: 文字の無い余白から押して文字をなぞり始めた場合の保険。
@@ -2495,7 +2526,7 @@ function SwipeToCloseSideDrawer({
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "touch") return
     if (e.buttons === 0) return
-    if (moveGesture(e.clientX, e.clientY, e.timeStamp)) {
+    if (moveGesture(e.clientX, e.clientY, e.timeStamp, isOutsideBoundary(e.target, e.currentTarget))) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
@@ -2982,17 +3013,23 @@ function SnapBottomSheetContent({
   }
 
   // シートが指を持っていれば true（タッチは preventDefault してブラウザのスクロールを止める）
-  const moveBodyGesture = (clientX: number, clientY: number, t: number): boolean => {
+  // `outside`: DOM 上中のスクロール領域の外（Portal の中）から届いた動き（#1013。マウスだけ）
+  const moveBodyGesture = (clientX: number, clientY: number, t: number, outside = false): boolean => {
     const g = bodyGestureRef.current
     if (!g.active || g.decision === "scroll") return false
     if (g.decision === null) {
-      let decision = decideSnapBodyGesture(clientY - g.startY, clientX - g.startX, {
-        atTop: g.atTop,
-        // 一番上の段に「止まっている」か。親の段が一番上でも、まだそこへ動いている途中なら
-        // 上向きの指で掴める（つまみと同じく途中で掴める）。
-        atMaxSnap: activeRatio >= maxSnap && motion.offset <= 0.5 / viewportHeight(),
-        scrollable: g.scrollable,
-      })
+      // #1013: 本文から押して、まだ決まっていない間に Portal の中（本文から開いた Select の一覧・
+      // メニューの上）から届いた動きは、その部品のもの（押したまま項目まで動かして離す選び方）。
+      // 押した所の判定（onBodyPointerDown）と同じく、この回はシートを動かさない
+      let decision = outside
+        ? "scroll"
+        : decideSnapBodyGesture(clientY - g.startY, clientX - g.startX, {
+            atTop: g.atTop,
+            // 一番上の段に「止まっている」か。親の段が一番上でも、まだそこへ動いている途中なら
+            // 上向きの指で掴める（つまみと同じく途中で掴める）。
+            atMaxSnap: activeRatio >= maxSnap && motion.offset <= 0.5 / viewportHeight(),
+            scrollable: g.scrollable,
+          })
       if (decision === null) return false // 遊び幅の中: まだ決めない
       // #787: 文字の無い余白から押して文字をなぞり始めた場合の保険（マウスだけ）
       if (
@@ -3122,7 +3159,7 @@ function SnapBottomSheetContent({
     if (e.pointerType === "touch") return
     // ボタンを押していない素の移動（hover）では動かさない
     if (e.buttons === 0) return
-    if (moveBodyGesture(e.clientX, e.clientY, e.timeStamp)) {
+    if (moveBodyGesture(e.clientX, e.clientY, e.timeStamp, isOutsideBoundary(e.target, e.currentTarget))) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
