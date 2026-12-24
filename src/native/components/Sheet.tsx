@@ -105,8 +105,8 @@ export interface SheetProps {
    * scrim タップや下方向スワイプで閉じれるか。default true。
    * false の場合、スワイプダウンは最小 snap まで戻る（rubber-band）。
    * 通常版（snapPoints なし）・snap 版のどちらでも scrim タップに効く（#823）。
-   * Android の戻るボタン（Modal の onRequestClose）と、通常版での VoiceOver の
-   * 「戻る」ジェスチャは対象外で、常に onClose を呼ぶ。
+   * Android の戻るボタン（Modal の onRequestClose）と VoiceOver の
+   * 「戻る」ジェスチャ（通常版・snap 版とも。#999）は対象外で、常に onClose を呼ぶ。
    */
   dismissible?: boolean
   /**
@@ -1844,184 +1844,199 @@ function SnapBottomSheet({
       onShow={handleModalShow}
       onRequestClose={onClose}
     >
-      {/* scrim */}
-      <Animated.View
-        pointerEvents={open ? "auto" : "none"}
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          backgroundColor: theme.overlay.dark,
-          opacity: fadeEntry ? fadedOverlayOpacity : overlayOpacity,
-        }}
-      >
-        <Pressable onPress={dismissible ? onClose : () => {}} style={{ flex: 1 }} />
-      </Animated.View>
-
-      {/* iOS overlays the keyboard; Android Modal already uses adjustResize.
-          This is the sole keyboard inset owner: footer must not add it again. */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "height" : undefined}
-        enabled={Platform.OS === "ios"}
-        pointerEvents="box-none"
-        style={{ flex: 1 }}
-      >
-        <View
-          pointerEvents="box-none"
-          style={{ flex: 1 }}
-          onLayout={(event) => {
-            const height = event.nativeEvent.layout.height
-            if (height <= 0) return
-            setViewportHeight(height)
-            if (!keyboardOpen) setFullViewportHeight((previous) => Math.max(previous ?? 0, height))
+      {/*
+        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で受ける（#999。通常版と同じ）。
+        UIKit は「戻る」をフォーカスのある要素から祖先へ順に送るので、scrim とパネル・footer の共通の祖先に置く
+        （scrim は兄弟なので、scrim に付けてもパネル内のボタンからは届かない）。
+        Android の戻る（Modal の onRequestClose）と同じく常に onClose を呼ぶ（dismissible は scrim タップだけに効く）。
+        collapsable={false}: 色も枠も無いレイアウトだけの View はネイティブ側で平らにされ（View が作られず）、
+        受け手がいなくなるおそれがあるので、確実に残す。
+        pointerEvents="box-none": 自分は指を受けない（包む前と同じく、指は scrim・パネル・footer だけが受ける）。
+      */}
+      <View collapsable={false} pointerEvents="box-none" onAccessibilityEscape={onClose} style={{ flex: 1 }}>
+        {/* scrim */}
+        <Animated.View
+          pointerEvents={open ? "auto" : "none"}
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            backgroundColor: theme.overlay.dark,
+            opacity: fadeEntry ? fadedOverlayOpacity : overlayOpacity,
           }}
         >
-          {/* panel：bottom anchor + 高さ固定 + transform で snap 位置。
-              footer は外側にレイヤしてパネル translation の影響を受けない */}
-          <Animated.View
-            {...pan.body.panHandlers}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: visiblePanelHeight,
-              backgroundColor: surfaceColor ?? theme.surface.primary,
-              borderTopLeftRadius: scales.borderRadius["2xl"],
-              borderTopRightRadius: scales.borderRadius["2xl"],
-              opacity: fadeEntry ? fade : 1,
-              transform: [{ translateY: keyboardReducedViewport ? 0 : translateY }],
+          {/*
+            accessible={false}: RN の Pressable は省略時 accessible=true で、iOS では名前も役割も無い要素になり、
+            VoiceOver のスワイプ移動が中身の無い場所で止まる（#999）。目で見て使うときの「背景を押すと閉じる」は変わらない
+          */}
+          <Pressable onPress={dismissible ? onClose : () => {}} accessible={false} style={{ flex: 1 }} />
+        </Animated.View>
+
+        {/* iOS overlays the keyboard; Android Modal already uses adjustResize.
+            This is the sole keyboard inset owner: footer must not add it again. */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "height" : undefined}
+          enabled={Platform.OS === "ios"}
+          pointerEvents="box-none"
+          style={{ flex: 1 }}
+        >
+          <View
+            pointerEvents="box-none"
+            style={{ flex: 1 }}
+            onLayout={(event) => {
+              const height = event.nativeEvent.layout.height
+              if (height <= 0) return
+              setViewportHeight(height)
+              if (!keyboardOpen) setFullViewportHeight((previous) => Math.max(previous ?? 0, height))
             }}
           >
-            {/* 裾: 一番上の段より上へ引いた（端の抵抗）・投げて少し行き過ぎたときに、パネルの下に
-                画面の下端との隙間を見せない。パネルと同じ地で、パネルの下へ伸ばす（Web の Sheet と同じ） */}
-            <View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                top: "100%",
-                height: Math.round(H / 2),
-                backgroundColor: surfaceColor ?? theme.surface.primary,
-              }}
-            />
-            <View
-              {...pan.handle.panHandlers}
-              style={{
-                minHeight: scales.touchTargets.iconButton.min,
-                paddingHorizontal: scales.spacing.scale[4],
-                // 最大 snap が画面いっぱいに近いとき、パネル上端が safe-area に
-                // 食い込む分だけハンドル／タイトルを下げる（届かないときは 0）。
-                paddingTop: scales.spacing.scale[3] + safeAreaTopInset,
-              }}
-            >
-              <View
-                style={{
-                  width: 40,
-                  height: 4,
-                  borderRadius: 2,
-                  backgroundColor: theme.border["medium-emphasis"],
-                  alignSelf: "center",
-                  marginBottom: scales.spacing.scale[2],
-                }}
-              />
-              {title && (
-                <RNText
-                  style={[
-                    resolveTypo("heading.md"),
-                    { color: theme.text["high-emphasis"], marginBottom: scales.spacing.scale[2] },
-                  ]}
-                >
-                  {title}
-                </RNText>
-              )}
-            </View>
-            <Animated.ScrollView
-              ref={scrollRef}
-              onFocus={revealFocusedInput}
-              scrollEnabled={!bodyDragging && !contentScrollLocked}
-              onLayout={(e) => {
-                scrollViewportHRef.current = e.nativeEvent.layout.height
-              }}
-              onContentSizeChange={(_w, h) => {
-                scrollContentHRef.current = h
-                // 確認用（setSheetReleaseDebug の contentOffsetOnOpen）: 中身が一番上でない状態で開く。登録が無ければ 0 で何もしない
-                const debugOffset = sheetDebugContentOffsetOnOpen()
-                if (debugOffset > 0 && !debugOffsetAppliedRef.current && h > 0) {
-                  debugOffsetAppliedRef.current = true
-                  scrollRef.current?.scrollTo({ y: debugOffset, animated: false })
-                }
-              }}
-              style={{ flex: 1 }}
-              contentContainerStyle={{
-                paddingHorizontal: scales.spacing.scale[4],
-                // footer 実測高 + 60px の余白を空け、コンテンツ末尾が footer に
-                // 重ならない・ぶつからないようにする。
-                paddingBottom: footer ? footerH + FOOTER_GAP : scales.spacing.scale[4],
-              }}
-              onScroll={onContentScroll}
-              onScrollBeginDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                // 新しいドラッグが始まった: 前の慣性は止まっている（onMomentumScrollEnd が来ないことがある）
-                momentumRef.current = false
-                pan.bounce.beginDrag(e.nativeEvent.contentOffset.y)
-              }}
-              onScrollEndDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                const velocityY = e.nativeEvent.velocity?.y ?? NaN
-                pan.bounce.endDrag(e.nativeEvent.contentOffset.y, velocityY)
-                // ゆっくり離した（慣性が続かない）ならその場で、速く離したら慣性が終わってから中身のスクロールを止めるか決め直す。
-                // 慣性が始まらなかったときの保険で、少し後にも決め直す
-                if (!(Math.abs(velocityY) >= LOCK_SETTLE_VELOCITY)) refreshScrollLock()
-                else {
-                  clearTimeout(lockSettleTimerRef.current)
-                  lockSettleTimerRef.current = setTimeout(() => {
-                    if (!momentumRef.current) refreshScrollLock()
-                  }, LOCK_SETTLE_FALLBACK_DELAY)
-                }
-              }}
-              onMomentumScrollBegin={() => {
-                momentumRef.current = true
-                clearTimeout(lockSettleTimerRef.current)
-              }}
-              onMomentumScrollEnd={() => {
-                momentumRef.current = false
-                refreshScrollLock()
-              }}
-              scrollEventThrottle={16}
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets={false}
-            >
-              {/* バウンスでシートを動かしている間だけ、中身のバウンスを打ち消す（contentCounterY） */}
-              <Animated.View style={{ transform: [{ translateY: contentCounterY }] }}>{children}</Animated.View>
-            </Animated.ScrollView>
-          </Animated.View>
-
-          {/* footer：パネルの translation 影響を受けない独立レイヤ。
-              keyboard 回避済みの作業領域下端に固定。高さを onLayout で測って ScrollView に伝える */}
-          {footer && (
-            <View
-              pointerEvents="box-none"
-              onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
+            {/* panel：bottom anchor + 高さ固定 + transform で snap 位置。
+                footer は外側にレイヤしてパネル translation の影響を受けない */}
+            <Animated.View
+              {...pan.body.panHandlers}
               style={{
                 position: "absolute",
                 left: 0,
                 right: 0,
                 bottom: 0,
-                paddingHorizontal: scales.spacing.scale[4],
-                paddingTop: scales.spacing.scale[3],
-                paddingBottom: scales.spacing.scale[4],
-                borderTopWidth: 1,
-                borderTopColor: theme.border["low-emphasis"],
+                height: visiblePanelHeight,
                 backgroundColor: surfaceColor ?? theme.surface.primary,
+                borderTopLeftRadius: scales.borderRadius["2xl"],
+                borderTopRightRadius: scales.borderRadius["2xl"],
+                opacity: fadeEntry ? fade : 1,
+                transform: [{ translateY: keyboardReducedViewport ? 0 : translateY }],
               }}
             >
-              {footer}
-            </View>
-          )}
-        </View>
-      </KeyboardAvoidingView>
+              {/* 裾: 一番上の段より上へ引いた（端の抵抗）・投げて少し行き過ぎたときに、パネルの下に
+                  画面の下端との隙間を見せない。パネルと同じ地で、パネルの下へ伸ばす（Web の Sheet と同じ） */}
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: "100%",
+                  height: Math.round(H / 2),
+                  backgroundColor: surfaceColor ?? theme.surface.primary,
+                }}
+              />
+              <View
+                {...pan.handle.panHandlers}
+                style={{
+                  minHeight: scales.touchTargets.iconButton.min,
+                  paddingHorizontal: scales.spacing.scale[4],
+                  // 最大 snap が画面いっぱいに近いとき、パネル上端が safe-area に
+                  // 食い込む分だけハンドル／タイトルを下げる（届かないときは 0）。
+                  paddingTop: scales.spacing.scale[3] + safeAreaTopInset,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: theme.border["medium-emphasis"],
+                    alignSelf: "center",
+                    marginBottom: scales.spacing.scale[2],
+                  }}
+                />
+                {title && (
+                  <RNText
+                    style={[
+                      resolveTypo("heading.md"),
+                      { color: theme.text["high-emphasis"], marginBottom: scales.spacing.scale[2] },
+                    ]}
+                  >
+                    {title}
+                  </RNText>
+                )}
+              </View>
+              <Animated.ScrollView
+                ref={scrollRef}
+                onFocus={revealFocusedInput}
+                scrollEnabled={!bodyDragging && !contentScrollLocked}
+                onLayout={(e) => {
+                  scrollViewportHRef.current = e.nativeEvent.layout.height
+                }}
+                onContentSizeChange={(_w, h) => {
+                  scrollContentHRef.current = h
+                  // 確認用（setSheetReleaseDebug の contentOffsetOnOpen）: 中身が一番上でない状態で開く。登録が無ければ 0 で何もしない
+                  const debugOffset = sheetDebugContentOffsetOnOpen()
+                  if (debugOffset > 0 && !debugOffsetAppliedRef.current && h > 0) {
+                    debugOffsetAppliedRef.current = true
+                    scrollRef.current?.scrollTo({ y: debugOffset, animated: false })
+                  }
+                }}
+                style={{ flex: 1 }}
+                contentContainerStyle={{
+                  paddingHorizontal: scales.spacing.scale[4],
+                  // footer 実測高 + 60px の余白を空け、コンテンツ末尾が footer に
+                  // 重ならない・ぶつからないようにする。
+                  paddingBottom: footer ? footerH + FOOTER_GAP : scales.spacing.scale[4],
+                }}
+                onScroll={onContentScroll}
+                onScrollBeginDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  // 新しいドラッグが始まった: 前の慣性は止まっている（onMomentumScrollEnd が来ないことがある）
+                  momentumRef.current = false
+                  pan.bounce.beginDrag(e.nativeEvent.contentOffset.y)
+                }}
+                onScrollEndDrag={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  const velocityY = e.nativeEvent.velocity?.y ?? NaN
+                  pan.bounce.endDrag(e.nativeEvent.contentOffset.y, velocityY)
+                  // ゆっくり離した（慣性が続かない）ならその場で、速く離したら慣性が終わってから中身のスクロールを止めるか決め直す。
+                  // 慣性が始まらなかったときの保険で、少し後にも決め直す
+                  if (!(Math.abs(velocityY) >= LOCK_SETTLE_VELOCITY)) refreshScrollLock()
+                  else {
+                    clearTimeout(lockSettleTimerRef.current)
+                    lockSettleTimerRef.current = setTimeout(() => {
+                      if (!momentumRef.current) refreshScrollLock()
+                    }, LOCK_SETTLE_FALLBACK_DELAY)
+                  }
+                }}
+                onMomentumScrollBegin={() => {
+                  momentumRef.current = true
+                  clearTimeout(lockSettleTimerRef.current)
+                }}
+                onMomentumScrollEnd={() => {
+                  momentumRef.current = false
+                  refreshScrollLock()
+                }}
+                scrollEventThrottle={16}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets={false}
+              >
+                {/* バウンスでシートを動かしている間だけ、中身のバウンスを打ち消す（contentCounterY） */}
+                <Animated.View style={{ transform: [{ translateY: contentCounterY }] }}>{children}</Animated.View>
+              </Animated.ScrollView>
+            </Animated.View>
+
+            {/* footer：パネルの translation 影響を受けない独立レイヤ。
+                keyboard 回避済みの作業領域下端に固定。高さを onLayout で測って ScrollView に伝える */}
+            {footer && (
+              <View
+                pointerEvents="box-none"
+                onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  paddingHorizontal: scales.spacing.scale[4],
+                  paddingTop: scales.spacing.scale[3],
+                  paddingBottom: scales.spacing.scale[4],
+                  borderTopWidth: 1,
+                  borderTopColor: theme.border["low-emphasis"],
+                  backgroundColor: surfaceColor ?? theme.surface.primary,
+                }}
+              >
+                {footer}
+              </View>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </View>
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}
       <ToastOutlet active={open} />
       {/* 実機確認アプリの -debugSheet（離したときの判断の表示）。登録が無ければ何も描かない */}

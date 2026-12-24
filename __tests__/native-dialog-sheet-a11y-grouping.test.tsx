@@ -15,6 +15,10 @@
  * （onAccessibilityEscape）で残す。戻るは Android の戻る（Modal の onRequestClose）と同じく
  * 常に onClose を呼ぶ（Dialog の dismissOnBackdrop・Sheet の dismissible は背景タップだけに効く）。
  *
+ * Sheet の snap 版（#999）は背景が中身を包まない兄弟なので塊にはならないが、背景の Pressable が
+ * 名前の無い要素として VoiceOver の順番に入る点と、「戻る」の受け手（背景とパネル・footer の共通の祖先の
+ * View）を同じ仕掛けで確かめる。
+ *
  * react-native は react-native-web に差し替え、Modal を素の div に、Pressable を
  * 「RN と同じく accessible の既定を true にした」div に置き換えて、iOS の規則
  * （accessibility element の子孫は読み上げに出ない）で中身に届くかを確かめる。
@@ -87,7 +91,23 @@ vi.mock("react-native", async () => {
       typeof children === "function" ? (children as (s: { pressed: boolean }) => React.ReactNode)({ pressed: false }) : children,
     )
   }
-  return { ...actual, Modal, Pressable }
+  // View の onAccessibilityEscape も記録する（snap 版の Sheet は Pressable ではなく View で受ける。#999）。
+  // react-native-web の View は onAccessibilityEscape を DOM に出さないので、dataSet で目印を付ける
+  const ActualView = actual.View as React.ComponentType<Record<string, unknown>>
+  const View = ReactModule.forwardRef<unknown, Record<string, unknown>>(function View(props, ref) {
+    const { onAccessibilityEscape, dataSet, ...rest } = props as {
+      onAccessibilityEscape?: () => void
+      dataSet?: Record<string, string>
+    }
+    const [id] = ReactModule.useState(() => String(++nextId))
+    if (onAccessibilityEscape) escapeHandlers.set(id, onAccessibilityEscape)
+    return ReactModule.createElement(ActualView, {
+      ...rest,
+      ref,
+      dataSet: onAccessibilityEscape ? { ...dataSet, escapeHandler: id } : dataSet,
+    })
+  })
+  return { ...actual, Modal, Pressable, View }
 })
 
 import { Pressable, Text, TextInput } from "react-native"
@@ -145,7 +165,7 @@ function pressableWithText(text: string): HTMLElement {
 function performEscapeFrom(el: HTMLElement): boolean {
   let p: HTMLElement | null = el
   while (p) {
-    const id = p.getAttribute("data-pressable")
+    const id = p.getAttribute("data-pressable") ?? p.getAttribute("data-escape-handler")
     const handler = id ? escapeHandlers.get(id) : undefined
     if (handler) {
       act(() => handler())
@@ -313,6 +333,67 @@ describe("native Sheet（通常版）の読み上げのまとまり（iOS）", (
       </Sheet>,
     )
     act(() => host.querySelector<HTMLElement>("[data-rn-modal] [data-pressable]")!.click())
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("native Sheet（snap 版）の読み上げ（iOS・#999）", () => {
+  function SnapSheet({ onClose = () => {}, dismissible }: { onClose?: () => void; dismissible?: boolean }) {
+    return (
+      <Sheet
+        open
+        onClose={onClose}
+        dismissible={dismissible}
+        title="カメラの操作"
+        snapPoints={[0.3, 0.62, 0.9]}
+        initialSnap={0.62}
+        footer={<FooterButton label="隠す" />}
+      >
+        <FooterButton label="本文のボタン" />
+      </Sheet>
+    )
+  }
+
+  it("背景の Pressable が名前の無い accessibility element にならない（通常版と同じ）", () => {
+    render(<SnapSheet />)
+    const all = Array.from(host.querySelectorAll<HTMLElement>("[data-rn-modal] [data-pressable]"))
+    expect(all.length).toBeGreaterThan(0)
+    const unnamed = all.filter(
+      (e) => reachableByVoiceOver(e) && !e.getAttribute("aria-label") && (e.textContent ?? "") === "",
+    )
+    expect(unnamed).toHaveLength(0)
+    // 中のボタンには届く（snap 版は scrim が中身を包まないので、もとから届いていた）
+    expect(reachableByVoiceOver(pressableWithText("本文のボタン"))).toBe(true)
+    expect(reachableByVoiceOver(pressableWithText("隠す"))).toBe(true)
+  })
+
+  it.each([true, false])(
+    "VoiceOver の「戻る」ジェスチャで、本文・footer のどちらにフォーカスがあっても閉じられる（dismissible=%s。Android の戻ると同じ）",
+    (dismissible) => {
+      const onClose = vi.fn()
+      render(<SnapSheet onClose={onClose} dismissible={dismissible} />)
+      expect(performEscapeFrom(pressableWithText("本文のボタン"))).toBe(true)
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(performEscapeFrom(pressableWithText("隠す"))).toBe(true)
+      expect(onClose).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("目で見て使うときの挙動は変わらない: 背景を押すと閉じ、dismissible={false} は背景でも閉じない", () => {
+    const onClose = vi.fn()
+    render(<SnapSheet onClose={onClose} />)
+    const backdrop = () => {
+      const el = Array.from(host.querySelectorAll<HTMLElement>("[data-rn-modal] [data-pressable]")).find(
+        (e) => (e.textContent ?? "") === "" && !e.getAttribute("aria-label"),
+      )
+      if (!el) throw new Error("backdrop not found")
+      return el
+    }
+    act(() => backdrop().click())
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    render(<SnapSheet onClose={onClose} dismissible={false} />)
+    act(() => backdrop().click())
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
