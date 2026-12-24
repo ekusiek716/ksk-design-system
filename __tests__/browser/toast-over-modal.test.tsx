@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { act } from "react"
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { page, userEvent } from "vitest/browser"
+import { cdp, page, userEvent } from "vitest/browser"
 import { Toaster, toast } from "@/components/ui/toast"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
@@ -102,10 +102,27 @@ function hitsItself(el: HTMLElement) {
   return !!hit && el.contains(hit)
 }
 
+/**
+ * 画面のその座標を本物のマウスで押して離す。要素ではなく座標を押すので、1 回目で通知が閉じる動きに
+ * 入った後の 2 回目が、その座標の何に届くかを見られる（利用者の二度タップ・ダブルクリックと同じ）。
+ * 座標は、下に敷いた画面いっぱいのボタン（UnderButton）の中の位置として Playwright に渡す。
+ * `force: true` で「その点でボタンが押せるか」の待ちを飛ばし、上に何があってもその点を押す。
+ */
+async function clickAt(clientX: number, clientY: number) {
+  const under = document.querySelector<HTMLElement>('[data-testid="under"]')!
+  const r = under.getBoundingClientRect()
+  await userEvent.click(under, { position: { x: clientX - r.left, y: clientY - r.top }, force: true })
+}
+
+const center = (el: Element) => {
+  const r = el.getBoundingClientRect()
+  return [r.left + r.width / 2, r.top + r.height / 2] as const
+}
+
 /** 下に敷く、画面いっぱいのボタン。通知を素通りした指がここへ届くと押される */
 function UnderButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} style={{ display: "block", width: "100%", height: 2000 }}>
+    <button type="button" data-testid="under" onClick={onClick} style={{ display: "block", width: "100%", height: 2000 }}>
       購入する
     </button>
   )
@@ -216,4 +233,72 @@ it("通知の入れ物の隙間は下の画面を塞がない（カードだけ�
   expect(cards).toHaveLength(2)
   expect(getComputedStyle(viewport).pointerEvents).toBe("none")
   for (const card of cards) expect(getComputedStyle(card).pointerEvents).toBe("auto")
+})
+
+/**
+ * issue #1012: 閉じる途中（退場中）のカードは inert で当たり判定から外れる。入れ物が none なので、
+ * 受け止める箱が無いと、× の二度タップの 2 回目が通知を素通りして下の画面に届いていた
+ * （#1007 で入れ物を none にしてから。それより前は入れ物の div が受け止めていた）。
+ */
+it("通知の × を続けて 2 回押しても、2 回目は閉じる途中の通知の所で止まり、下の画面に届かない。閉じ終わった後は届く（issue #1012）", async () => {
+  const onUnder = vi.fn()
+  await mount(<UnderButton onClick={onUnder} />)
+  const { card, close } = await showToast()
+  const [x, y] = center(close)
+  await clickAt(x, y)
+  expect(card.dataset.state).toBe("closed")
+  await wait(120)
+  await clickAt(x, y)
+  expect(onUnder).not.toHaveBeenCalled()
+  // 閉じ終わった後に受け止める箱が残らない（下の画面を塞がない）
+  await wait(1200)
+  expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(0)
+  await clickAt(x, y)
+  expect(onUnder).toHaveBeenCalledTimes(1)
+})
+
+it("Sheet（bottom）を開いている間に通知の × を続けて 2 回押しても、下のシートのボタンは押されず Sheet も閉じない（issue #1012）", async () => {
+  const onUnder = vi.fn()
+  const onOpenChange = vi.fn()
+  await mount(
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent side="bottom">
+        <SheetTitle>プレミアム</SheetTitle>
+        <UnderButton onClick={onUnder} />
+      </SheetContent>
+    </Sheet>,
+  )
+  const { card, close } = await showToast()
+  const [x, y] = center(close)
+  // 通知の本文の所（× 以外）。閉じる動きでカードは下へずれるので、見えていた位置を先に取る
+  const [bx, by] = center(card.querySelector("p")!)
+  await clickAt(x, y)
+  expect(card.dataset.state).toBe("closed")
+  await wait(120)
+  await clickAt(x, y)
+  await clickAt(bx, by)
+  expect(onUnder).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
+it("動きを減らす設定（位置を動かさずに薄くして消す）でも、閉じる途中の通知を押した指は下の画面に届かない（issue #1012）", async () => {
+  const onUnder = vi.fn()
+  await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
+  // フェード（既定 150ms）を延ばし、保険のタイマー（400ms）で外れるまでを閉じる途中にする。
+  // 150ms のままだと、負荷の高い環境で 2 回目の押下の前に閉じ終わり、確かめたいことを確かめられない
+  document.documentElement.style.setProperty("--Motion-Duration-Crossfade", "2000ms")
+  try {
+    await mount(<UnderButton onClick={onUnder} />)
+    const { card, close } = await showToast()
+    const [x, y] = center(close)
+    await clickAt(x, y)
+    expect(card.dataset.state).toBe("closed")
+    expect(card.isConnected).toBe(true)
+    await clickAt(x, y)
+    expect(onUnder).not.toHaveBeenCalled()
+  } finally {
+    document.documentElement.style.removeProperty("--Motion-Duration-Crossfade")
+    // 既定（OS の設定どおり）へ戻す。no-preference で固定すると、後に同じページで流れるファイルの動きの長さが変わる
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] })
+  }
 })
