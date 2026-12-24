@@ -178,3 +178,53 @@ describe("FileUpload の単一選択の検査対象", () => {
     expect(onUpload).toHaveBeenCalledWith([png])
   })
 })
+
+// ファイルを含まないドロップ（選択した文字・リンク・アドレスバーの URL）は dataTransfer.files が空になる（issue #1000）
+describe("FileUpload のファイルを含まないドロップ", () => {
+  it("単一選択: 選んだファイルがある状態で、ファイル無しのドロップをしても一覧は消えず onUpload も呼ばない", () => {
+    const onUpload = vi.fn()
+    const zone = mount({ onUpload })
+    drop(zone, [makeFile("a.png", "image/png")])
+    expect(listed()).toEqual(["a.png"])
+    onUpload.mockClear()
+    drop(zone, [])
+    expect(listed()).toEqual(["a.png"])
+    expect(onUpload).not.toHaveBeenCalled()
+  })
+
+  it("単一選択 + imageDimensions でも、ファイル無しのドロップで onUpload を呼ばない", () => {
+    const onUpload = vi.fn()
+    const zone = mount({ onUpload, imageDimensions: { minWidth: 1 } })
+    drop(zone, [])
+    expect(onUpload).not.toHaveBeenCalled()
+    expect(listed()).toEqual([])
+  })
+
+  it("複数選択: ファイル無しのドロップで、同じ一覧の onUpload を呼び直さない", () => {
+    const onUpload = vi.fn()
+    const zone = mount({ onUpload, multiple: true })
+    drop(zone, [makeFile("a.png", "image/png")])
+    onUpload.mockClear()
+    drop(zone, [])
+    expect(listed()).toEqual(["a.png"])
+    expect(onUpload).not.toHaveBeenCalled()
+  })
+
+  it("出ているエラーを、ファイル無しのドロップで消さない", () => {
+    const zone = mount({ accept: "image/*" })
+    drop(zone, [makeFile("contract.pdf", "application/pdf")])
+    expect(alertText()).toBe("この種類のファイルは選べません")
+    drop(zone, [])
+    expect(alertText()).toBe("この種類のファイルは選べません")
+  })
+
+  it("ダイアログから 0 件が届いても、選んであったファイルを消さない", () => {
+    const onUpload = vi.fn()
+    mount({ onUpload })
+    pick([makeFile("a.png", "image/png")])
+    onUpload.mockClear()
+    pick([])
+    expect(listed()).toEqual(["a.png"])
+    expect(onUpload).not.toHaveBeenCalled()
+  })
+})
