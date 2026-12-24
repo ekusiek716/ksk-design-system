@@ -31,10 +31,11 @@ interface NumberInputProps extends Omit<React.ComponentProps<"input">, "value" |
   incrementLabel?: string
 }
 
-// minW: 数の欄の最小幅（以前の固定幅と同じ）。中身がこれより長いときだけ欄が広がる（issue #1010）
+// minW: 数の欄の最小幅（以前の固定幅と同じ）。中身がこれより長いときだけ欄が広がる（issue #1010）。
+// 欄そのものではなく寸法用の写し（::before）に付ける（下の Value のコメント）
 const SIZE = {
-  sm: { wrap: "h-9 gap-2", btn: "w-8 h-8", icon: 14, text: "typo-label-sm", minW: "min-w-8" },
-  md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md", minW: "min-w-10" },
+  sm: { wrap: "h-9 gap-2", btn: "w-8 h-8", icon: 14, text: "typo-label-sm", minW: "before:min-w-8" },
+  md: { wrap: "h-12 gap-3", btn: "w-10 h-10", icon: 16, text: "typo-body-md", minW: "before:min-w-10" },
 } as const
 
 // 文言ではなく文字コードの表なので、コードポイントで持つ（日本語直書きの検査対象外。combobox.tsx と同じ）。
@@ -182,7 +183,10 @@ function NumberInput({
           変わっても欄は縮まず「＋」が動かない。写しの右の 2px はカーソルの分（WebKit は文字の後ろに
           カーソルの幅を足して測り、ちょうどの幅だと末尾にカーソルがあるとき文字が 1〜2px 横にずれる）。
           文字の幅が最小幅より 2px 以上狭い短い数（DS 既定の書体の sm で「123」「12.5」「-12」程度）は
-          最小幅に収まり、寸法は以前と同じ。 */}
+          最小幅に収まり、寸法は以前と同じ。
+          欄（input）は w-0 + min-w-full で列の幅の計算に加わらず、決まった列の幅いっぱいに広がる。input の
+          既定の幅（size 属性と書体の「最大の文字幅」で決まる）を列へ持ち込むと、書体によっては短い数でも
+          欄が広がる（Linux の chromium で size=1 でも sm 34px・md 45px になった）。最小幅は写しの側に付ける。 */}
       <span
         data-slot="number-input-field"
         data-value-text={blurredValue || placeholder}
@@ -190,6 +194,7 @@ function NumberInput({
         className={cn(
           "inline-grid items-center tabular-nums",
           s.text,
+          s.minW,
           "before:invisible before:col-start-1 before:row-start-1 before:h-0 before:pr-0.5 before:whitespace-pre before:content-[attr(data-value-text)]",
           "after:invisible after:col-start-1 after:row-start-1 after:h-0 after:pr-0.5 after:whitespace-pre after:content-[attr(data-input-text)]"
         )}
@@ -197,8 +202,6 @@ function NumberInput({
         <input
           {...inputProps}
           aria-describedby={describedBy}
-          // 格子の列の幅を写しと最小幅で決めるため、欄そのものの既定の幅（size=20 相当）を列へ持ち込まない
-          size={1}
           type="text"
           inputMode="decimal"
           value={displayValue}
@@ -218,9 +221,8 @@ function NumberInput({
             if (e.key === "ArrowDown") { e.preventDefault(); decrement(keyboardBase()) }
           }}
           className={cn(
-            "col-start-1 row-start-1 w-full text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
-            s.text,
-            s.minW
+            "col-start-1 row-start-1 w-0 min-w-full text-center bg-transparent focus-visible:outline-hidden text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] tabular-nums",
+            s.text
           )}
         />
         {hasUnit && (

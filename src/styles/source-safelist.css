@@ -178,6 +178,8 @@
 @source inline("before:h-0");
 @source inline("before:invisible");
 @source inline("before:left-1/2");
+@source inline("before:min-w-10");
+@source inline("before:min-w-8");
 @source inline("before:pr-0.5");
 @source inline("before:row-start-1");
 @source inline("before:size-11");
@@ -960,7 +962,6 @@
 @source inline("min-w-5");
 @source inline("min-w-6");
 @source inline("min-w-7");
-@source inline("min-w-8");
 @source inline("min-w-9");
 @source inline("min-w-[1.25rem]");
 @source inline("min-w-[120px]");
@@ -1440,6 +1441,7 @@
 @source inline("underline-offset-4");
 @source inline("uppercase");
 @source inline("visible");
+@source inline("w-0");
 @source inline("w-1.5");
 @source inline("w-10");
 @source inline("w-11");
