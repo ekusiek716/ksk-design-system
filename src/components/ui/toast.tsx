@@ -1,6 +1,7 @@
 import * as React from "react"
 import { usePortalContainer, type PortalContainer } from "./portal-container"
 import { createPortal } from "react-dom"
+import { DismissableLayer } from "radix-ui/internal"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { useKskLabels } from "./ksk-labels"
@@ -34,7 +35,14 @@ type ToastVariant = VariantProps<typeof toastVariants>["variant"]
 interface ToastAction {
   /** ボタンに表示するラベル */
   label: string
-  /** クリック時のコールバック。toast は自動で dismiss されない（必要なら自前で toast.dismiss(id) を呼ぶ）。 */
+  /**
+   * クリック時のコールバック。toast は自動で dismiss されない（必要なら自前で toast.dismiss(id) を呼ぶ）。
+   *
+   * Dialog / Sheet / AlertDialog を開いている間もポインタ（マウス・タップ）では押せ、押しても
+   * 下のモーダルは閉じない（issue #1005）。ただしキーボードではモーダルのフォーカスの閉じ込めのため
+   * Tab で届かない。モーダルの上で出す通知では、action にしかない操作を作らない（同じ操作を
+   * モーダルの中にも置く）。
+   */
   onClick: () => void
 }
 
@@ -678,6 +686,9 @@ function ToastCard({
       data-state={leaving ? "closed" : "open"}
       // 退場中は押せない・読めない（読み上げは ToastAnnouncer が store から外している）
       inert={leaving || undefined}
+      // #1005: 入れ物（none）の中でカードだけを押せるようにする。modal な Dialog / Sheet が body を
+      // none にしている間も押せる。クラスでなく inline style（ToastViewport のコメント参照）
+      style={{ pointerEvents: "auto" }}
       className={cn(toastVariants({ variant: t.variant }))}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -764,7 +775,22 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
   if (!hydrated || typeof document === "undefined") return null
   return createPortal(
     <>
-      <div
+      {/*
+        #1005: Sheet / Dialog / AlertDialog（Radix の modal な Dialog）は開いている間 body の
+        pointer-events を none にし、自分の層にだけ auto を付ける。Toast はその外（body 直下）に
+        Portal されるので、
+        (1) カードが none を受け継ぎ、押した指が通知を素通りして下のシートのボタンや背景に届いていた
+            （購入の二度押し・入力中のダイアログが閉じる）
+        (2) カードを押せるようにしても、下の層から見て「外側を押した」扱いになり閉じてしまう
+        そこで、カードの pointer-events を auto に戻し（ToastCard の style）、入れ物を Radix の
+        DismissableLayer の branch にして、通知の押下・フォーカス移動を下の層の
+        onPointerDownOutside / onFocusOutside の対象外にする（coach-mark-overlay の #829 と同じ仕組み）。
+        入れ物自身は none にし、カードの間の隙間（gap-2）で下の画面を塞がない（モーダルの有無で
+        隙間の扱いが変わらないようにもなる）。
+        どちらも Tailwind のクラスではなく inline style で書く。クラスだと使う側の @source の
+        走査で拾い漏れたとき CSS が生成されず、押せなくなる（#138。__tests__/pointer-events-mine.test.ts）。
+      */}
+      <DismissableLayer.Branch
         data-slot="toast-viewport"
         role="region"
         aria-label={regionLabel ?? toastLabels.region ?? defaultLabels.toastRegion}
@@ -777,6 +803,7 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
         // 左右の余白・最大幅も product theme の公開変数（issue #691）。既定 1rem / 24rem は従来の
         // left-4 right-4 / sm:max-w-sm と同値。
         data-position={resolvedPosition}
+        style={{ pointerEvents: "none" }}
         className={cn(
           "fixed bottom-[var(--Toast-Viewport-Offset-Bottom)] right-[var(--Toast-Viewport-Offset-X)] left-[var(--Toast-Viewport-Offset-X)] z-[var(--Z-Toast)] flex flex-col items-stretch gap-2",
           resolvedPosition === "bottom-center"
@@ -793,7 +820,7 @@ function ToastViewport({ regionLabel, closeLabel, container, position, holdConte
             closeLabel={closeLabel ?? toastLabels.close ?? defaultLabels.close}
           />
         ))}
-      </div>
+      </DismissableLayer.Branch>
       <ToastAnnouncer toasts={shown} />
     </>,
     portalContainer ?? document.body

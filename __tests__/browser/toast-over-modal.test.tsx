@@ -1,0 +1,198 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { act } from "react"
+import * as React from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { page, userEvent } from "vitest/browser"
+import { Toaster, toast } from "@/components/ui/toast"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import "@/index.css"
+
+/**
+ * Sheet・Dialog・AlertDialog を開いている間に出した Toast を押せる（issue #1005）。
+ *
+ * Radix の modal な Dialog は開いている間 `body` を `pointer-events: none` にし、自分の層にだけ
+ * `auto` を付ける。Toast は body 直下へ Portal するので、指定が無いと `none` を受け継ぎ、
+ * 押した指が通知を素通りして下のシートのボタンや背景（= 外側を押した扱いでモーダルが閉じる）に届いていた。
+ * jsdom は pointer-events で当たり判定をしないので、chromium の実マウスで確かめる。
+ *
+ * `force: true` で押すのは、Playwright の「その点で要素が押せるか」の待ちを飛ばし、
+ * 利用者の指と同じく「その座標を押したら何に届くか」を見るため。
+ */
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root | undefined
+let container: HTMLDivElement | undefined
+
+afterEach(() => {
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-slot="toast"] [data-slot="button"]')) {
+    act(() => el.click())
+  }
+  if (root) act(() => root!.unmount())
+  root = undefined
+  container?.remove()
+  container = undefined
+  document.body.style.pointerEvents = ""
+})
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function mount(node: React.ReactElement, { toaster = true }: { toaster?: boolean } = {}) {
+  await page.viewport(390, 800)
+  container = document.createElement("div")
+  document.body.appendChild(container)
+  root = createRoot(container)
+  await act(async () => {
+    root!.render(toaster ? <Toaster>{node}</Toaster> : node)
+  })
+  // モーダルの入場が終わるのを待つ
+  await wait(400)
+}
+
+async function showToast() {
+  const onAction = vi.fn()
+  act(() => {
+    toast.caution("購入できませんでした", { duration: 60_000, action: { label: "再試行", onClick: onAction } })
+  })
+  // 通知の入場（下から上がる動き）が終わってから座標を取る
+  await wait(600)
+  const card = document.querySelector<HTMLElement>('[data-slot="toast"]')!
+  const action = card.querySelector<HTMLButtonElement>('[data-slot="toast-action"]')!
+  const close = card.querySelector<HTMLButtonElement>('[data-slot="button"]')!
+  return { card, action, close, onAction }
+}
+
+/** 要素の中心の当たり判定が、その要素自身（か子孫）になる */
+function hitsItself(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+  return !!hit && el.contains(hit)
+}
+
+/** 下に敷く、画面いっぱいのボタン。通知を素通りした指がここへ届くと押される */
+function UnderButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} style={{ display: "block", width: "100%", height: 2000 }}>
+      購入する
+    </button>
+  )
+}
+
+it("Sheet（bottom）を開いている間の通知の action を押すと action が動き、下のシートのボタンは押されない", async () => {
+  const onUnder = vi.fn()
+  const onOpenChange = vi.fn()
+  await mount(
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent side="bottom">
+        <SheetTitle>プレミアム</SheetTitle>
+        <UnderButton onClick={onUnder} />
+      </SheetContent>
+    </Sheet>,
+  )
+  expect(document.body.style.pointerEvents).toBe("none")
+  const { action, onAction } = await showToast()
+  await userEvent.click(action, { force: true })
+  expect(onUnder).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(onAction).toHaveBeenCalledTimes(1)
+  expect(hitsItself(action)).toBe(true)
+})
+
+it("Dialog を開いている間の通知の × を押すと通知が閉じ、Dialog は閉じない（背景を押した扱いにならない）", async () => {
+  const onOpenChange = vi.fn()
+  await mount(
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle>名前を変える</DialogTitle>
+        <input aria-label="名前" />
+      </DialogContent>
+    </Dialog>,
+  )
+  const { close } = await showToast()
+  await userEvent.click(close, { force: true })
+  await wait(600)
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(0)
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+})
+
+it("AlertDialog を開いている間の通知の action を押せる", async () => {
+  await mount(
+    <AlertDialog open>
+      <AlertDialogContent>
+        <AlertDialogTitle>削除しますか？</AlertDialogTitle>
+      </AlertDialogContent>
+    </AlertDialog>,
+  )
+  const { action, onAction } = await showToast()
+  await userEvent.click(action, { force: true })
+  expect(onAction).toHaveBeenCalledTimes(1)
+  expect(hitsItself(action)).toBe(true)
+})
+
+it("DropdownMenu（既定の modal）を開いている間の通知の × を押せ、メニューは閉じない", async () => {
+  const onOpenChange = vi.fn()
+  await mount(
+    <DropdownMenu open onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger>メニュー</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem>編集</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  )
+  expect(document.body.style.pointerEvents).toBe("none")
+  const { close } = await showToast()
+  await userEvent.click(close, { force: true })
+  await wait(600)
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(0)
+})
+
+it("Toaster を置かない toast() だけの通知（別の React の木に描く）でも、Sheet の上で押せて Sheet は閉じない", async () => {
+  const onUnder = vi.fn()
+  const onOpenChange = vi.fn()
+  await mount(
+    <Sheet open onOpenChange={onOpenChange}>
+      <SheetContent side="bottom">
+        <SheetTitle>プレミアム</SheetTitle>
+        <UnderButton onClick={onUnder} />
+      </SheetContent>
+    </Sheet>,
+    { toaster: false },
+  )
+  const { action, close, onAction } = await showToast()
+  expect(document.querySelector("[data-ksk-toast-auto-root]")).not.toBeNull()
+  await userEvent.click(action, { force: true })
+  await userEvent.click(close, { force: true })
+  await wait(600)
+  expect(onUnder).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(onAction).toHaveBeenCalledTimes(1)
+  expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(0)
+})
+
+it("通知の入れ物の隙間は下の画面を塞がない（カードだけが押せる）", async () => {
+  await mount(<div />)
+  act(() => {
+    toast("1 件目", { duration: 60_000 })
+    toast("2 件目", { duration: 60_000 })
+  })
+  await wait(600)
+  const viewport = document.querySelector<HTMLElement>('[data-slot="toast-viewport"]')!
+  const cards = [...viewport.querySelectorAll<HTMLElement>('[data-slot="toast"]')]
+  expect(cards).toHaveLength(2)
+  expect(getComputedStyle(viewport).pointerEvents).toBe("none")
+  for (const card of cards) expect(getComputedStyle(card).pointerEvents).toBe("auto")
+})
