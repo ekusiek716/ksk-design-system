@@ -97,6 +97,8 @@ export interface SheetProps {
    * シート下端に固定で表示する要素（例：「つづける」ボタン）。
    * children の ScrollView と分離されるためコンテンツのスクロールに
    * 追従しない。snap mode（bottom + snapPoints）でのみ有効。
+   * 段の間の移動では画面の下端に固定し、一番下の段より下（入場・閉じる途中）では
+   * パネルと一緒に動く（#1001）。
    * ソフトキーボード表示中はその上に固定し、本文を一時拡張する。
    * キーボード回避は Sheet が所有するため footer に追加 inset は不要。
    */
@@ -1835,6 +1837,21 @@ function SnapBottomSheet({
   // 視差効果を減らす設定の入場フェード中は、背景の暗さもパネルと一緒にフェードさせる
   const fadedOverlayOpacity = useMemo(() => Animated.multiply(overlayOpacity, fade), [overlayOpacity, fade])
   const fadeEntry = reduceMotion && !entryFaded
+  // footer の縦のずれ：段の間（一番下の段〜一番上の段、その上の端の抵抗）では 0（作業領域の下端に固定）。
+  // パネルが一番下の段より下にあるとき（入場・閉じる・閉じられないシートの端の抵抗）だけ、パネルと 1:1 で下がる。
+  // 以前は閉じる途中もパネルだけが下がり、footer が不透明のまま画面の下に残っていた（#1001）。
+  // パネルと同じ translateY から写すので、native driver のまま同じフレームで動く
+  const minSnapTranslateY = snapToTranslateY(minSnap, { maxSnap, H })
+  const footerTranslateY = useMemo(
+    () =>
+      translateY.interpolate({
+        inputRange: [minSnapTranslateY, minSnapTranslateY + 1],
+        outputRange: [0, 1],
+        extrapolateLeft: "clamp",
+        extrapolateRight: "extend",
+      }),
+    [translateY, minSnapTranslateY],
+  )
 
   return (
     <Modal
@@ -2012,10 +2029,11 @@ function SnapBottomSheet({
               </Animated.ScrollView>
             </Animated.View>
 
-            {/* footer：パネルの translation 影響を受けない独立レイヤ。
-                keyboard 回避済みの作業領域下端に固定。高さを onLayout で測って ScrollView に伝える */}
+            {/* footer：段の間の移動ではパネルの translation 影響を受けない独立レイヤ。
+                keyboard 回避済みの作業領域下端に固定。高さを onLayout で測って ScrollView に伝える。
+                一番下の段より下（入場・閉じる）ではパネルと一緒に下がり、入場フェードもパネルと同じ（#1001） */}
             {footer && (
-              <View
+              <Animated.View
                 pointerEvents="box-none"
                 onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
                 style={{
@@ -2029,10 +2047,12 @@ function SnapBottomSheet({
                   borderTopWidth: 1,
                   borderTopColor: theme.border["low-emphasis"],
                   backgroundColor: surfaceColor ?? theme.surface.primary,
+                  opacity: fadeEntry ? fade : 1,
+                  transform: [{ translateY: keyboardReducedViewport ? 0 : footerTranslateY }],
                 }}
               >
                 {footer}
-              </View>
+              </Animated.View>
             )}
           </View>
         </KeyboardAvoidingView>

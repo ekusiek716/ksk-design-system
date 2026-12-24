@@ -46,6 +46,7 @@ import {
   PanResponder,
   type PanResponderCallbacks,
   type PanResponderGestureState,
+  Text,
 } from "react-native"
 import { Sheet } from "../src/native/components/Sheet"
 import { HapticsProvider, type HapticKind } from "../src/native/components/Haptics"
@@ -431,5 +432,144 @@ describe("native Sheet（snap）: 動いている途中で視差効果を減ら�
     expect(y()).toBeGreaterThan(FULL_TY + 5)
     act(() => changed?.(true))
     expect(y()).toBeCloseTo(FULL_TY, 1)
+  })
+})
+
+/**
+ * footer は段の間の移動では動かさず（作業領域の下端に固定）、パネルが一番下の段より下にあるとき
+ * （入場・閉じる・閉じられないシートの端の抵抗）だけパネルと 1:1 で下がる（issue #1001）。
+ * 以前は閉じる途中もパネルだけが下がり、footer が不透明のまま画面の下に残っていた。
+ */
+describe("native Sheet（snap）: footer", () => {
+  const FOOTER = "操作を隠す"
+
+  function sheetWithFooter(isOpen: boolean, dismissible?: boolean) {
+    return (
+      <ThemeProvider>
+        <HapticsProvider onHaptic={(kind) => haptics.push(kind)}>
+          <Sheet
+            open={isOpen}
+            onClose={onClose}
+            title={TITLE}
+            snapPoints={[0.5, 0.9]}
+            dismissible={dismissible}
+            footer={<Text>{FOOTER}</Text>}
+          >
+            {null}
+          </Sheet>
+        </HapticsProvider>
+      </ThemeProvider>
+    )
+  }
+
+  async function openWithFooter(options: { dismissible?: boolean } = {}) {
+    await act(async () => {
+      view.render(sheetWithFooter(false, options.dismissible))
+    })
+    await act(async () => {
+      view.render(sheetWithFooter(true, options.dismissible))
+    })
+  }
+
+  /** footer の文字の祖先で、inline style に prop を持つ最も近い要素（無ければ null） */
+  function footerAncestorWith(prop: "transform" | "opacity"): HTMLElement | null {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    let node: Node | null
+    while ((node = walker.nextNode())) if (node.nodeValue?.includes(FOOTER)) break
+    if (!node) throw new Error("footer の文字が見つからない")
+    let el = node.parentElement
+    while (el && !el.style[prop]) el = el.parentElement
+    return el
+  }
+
+  /** footer の縦のずれ（祖先に transform が無ければ 0＝動いていない） */
+  function footerY(): number {
+    const el = footerAncestorWith("transform")
+    if (!el) return 0
+    const match = /translateY\((-?[\d.e-]+)px\)/.exec(el.style.transform)
+    return match ? Number(match[1]) : 0
+  }
+
+  /** footer の不透明度（祖先に opacity が無ければ 1） */
+  function footerOpacity(): number {
+    const el = footerAncestorWith("opacity")
+    return el ? Number(el.style.opacity) : 1
+  }
+
+  it("一番下の段より下へ引くと、footer がパネルと一緒に下がる。離して閉じる途中も一緒に出ていく", async () => {
+    await openWithFooter()
+    advance(1000)
+    expect(y()).toBeCloseTo(HALF_TY, 0)
+    expect(footerY()).toBeCloseTo(0, 0)
+
+    drag(handle(), [[0, 0], [200, 60]], null)
+    expect(y()).toBeCloseTo(HALF_TY + 60, 0)
+    expect(footerY()).toBeCloseTo(60, 0)
+
+    // 下へ速く弾いて閉じる
+    act(() => handle().onPanResponderMove?.(ev(208), g(80)))
+    act(() => handle().onPanResponderMove?.(ev(216), g(100)))
+    act(() => handle().onPanResponderRelease?.(ev(217), g(100)))
+    advance(80)
+    const panelBelowMin = y() - HALF_TY
+    expect(panelBelowMin).toBeGreaterThan(100)
+    expect(footerY()).toBeCloseTo(panelBelowMin, 0)
+  })
+
+  it("段の間の移動（一番下の段から一番上の段へ）と、一番上の段より上の端の抵抗では、footer は動かない", async () => {
+    await openWithFooter()
+    advance(1000)
+    // footer は連動の transform を持ったうえで 0（transform が無くて 0 に見えるのではない）
+    expect(footerAncestorWith("transform")).not.toBeNull()
+    drag(handle(), [[0, 0], [8, -10], [16, -20], [24, -30], [32, -40]], 33)
+    for (let i = 0; i < 10; i++) {
+      advance(30)
+      expect(footerY()).toBeCloseTo(0, 5)
+    }
+    advance(1000)
+    expect(y()).toBeCloseTo(FULL_TY, 0)
+    drag(handle(), [[0, 0], [200, -80]], null)
+    expect(y()).toBeLessThan(-10)
+    expect(footerY()).toBeCloseTo(0, 5)
+  })
+
+  it("入場では、footer がパネルと一緒に下から上がり、一番下の段に着いたら止まる", async () => {
+    await openWithFooter()
+    advance(60)
+    const below = y() - HALF_TY
+    expect(below).toBeGreaterThan(5)
+    expect(footerY()).toBeCloseTo(below, 0)
+    advance(1000)
+    expect(footerY()).toBeCloseTo(0, 5)
+  })
+
+  it("閉じられないシートで一番下の段より下へ粘ったとき、footer も一緒に少し下がって戻る", async () => {
+    await openWithFooter({ dismissible: false })
+    advance(1000)
+    drag(handle(), [[0, 0], [8, 40], [16, 80], [24, 120]], null)
+    const below = y() - HALF_TY
+    expect(below).toBeGreaterThan(20)
+    expect(footerY()).toBeCloseTo(below, 0)
+    act(() => handle().onPanResponderRelease?.(ev(25), g(120)))
+    advance(1000)
+    expect(footerY()).toBeCloseTo(0, 5)
+  })
+
+  describe("視差効果を減らす設定", () => {
+    beforeEach(() => {
+      vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true)
+    })
+
+    it("入場のフェードで、footer もパネルと一緒に薄い所から出る", async () => {
+      await openWithFooter()
+      advance(50)
+      const midway = footerOpacity()
+      expect(midway).toBeGreaterThan(0)
+      expect(midway).toBeLessThan(1)
+      expect(midway).toBeCloseTo(Number(panel("opacity").style.opacity), 5)
+      expect(footerY()).toBeCloseTo(0, 5)
+      advance(scales.motion.duration.crossfade + 100)
+      expect(footerOpacity()).toBe(1)
+    })
   })
 })
