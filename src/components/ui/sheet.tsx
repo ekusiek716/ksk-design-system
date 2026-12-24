@@ -213,12 +213,15 @@ function handleSheetCloseAutoFocus(
 // on the server, where window is undefined.
 //
 // Pinch-zoom also shrinks visualViewport.height (Chromium keeps innerHeight), so
-// the raw "innerHeight - height - offsetTop" misreads a zoom as a keyboard
+// the raw "innerHeight - height - offsetTop" misread a zoom as a keyboard
 // (#1006: the sheet jumped up and shrank, behavior="hide" footers vanished).
-// The math is shared with useVisualViewportKeyboardInset / ResponsiveOverlayFrame
-// via computeVisualViewportKeyboardState, which cancels the zoom with
-// visualViewport.scale (resolveViewportKeyboardInset in
-// lib/use-visual-viewport-keyboard-inset.ts).
+// The math is shared with useVisualViewportKeyboardInset via
+// computeVisualViewportKeyboardState (lib/use-visual-viewport-keyboard-inset.ts):
+// while zoomed (visualViewport.scale > 1) a keyboard counts only when the
+// zoom-cancelled height "innerHeight - height * scale" is left, which does not
+// change while the zoomed view is panned. The lift / cap themselves keep the
+// formula below, so a keyboard opened while zoomed still lifts the sheet to the
+// bottom of the visible area.
 // ============================================================================
 interface VisualViewportInset {
   keyboardInset: number
@@ -231,9 +234,9 @@ function computeVisualViewportInset(
   visualOffsetTop: number,
   scale = 1
 ): VisualViewportInset {
-  // A sub-pixel inset counts as "no keyboard" (rounding / address-bar jitter),
-  // and the zoom is cancelled with `scale` (#1006). At scale 1 this is the
-  // previous "innerHeight - height - offsetTop" / visibleHeight = height.
+  // A sub-pixel inset counts as "no keyboard" (rounding / address-bar jitter).
+  // While zoomed (`scale` > 1) a zoom alone is not a keyboard (#1006). At scale
+  // 1 (or omitted) this is exactly the previous result.
   const { keyboardInset, visibleHeight } = computeVisualViewportKeyboardState(
     layoutHeight,
     visualHeight,

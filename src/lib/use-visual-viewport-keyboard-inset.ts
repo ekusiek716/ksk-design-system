@@ -14,40 +14,25 @@ function usableViewportScale(scale: number | undefined): number {
 }
 
 /**
- * ズームを打ち消したソフトキーボード高さ（レイアウト px / issue #487・#1006）。
+ * visualViewport の値から、ソフトキーボードの状態を求める（Sheet の `computeVisualViewportInset` と共有）。
  *
- * `visualViewport.height` はソフトキーボードでもピンチズームでも縮む。Chromium（Android の Chrome）は
- * 拡大しても `innerHeight` を変えないので、`innerHeight - height - offsetTop` だけを見ると、拡大で
- * 見えなくなった分をキーボードと取り違える（#1006: 2 倍の拡大で 222px のキーボードと判定し、下シートが
- * 跳ね上がり、behavior="hide" のフッターが消えていた）。倍率 s でズーム中の可視高さは
- * 「(レイアウト高 - キーボード高) / s」なので、CSS px で返ってくる `height` / `offsetTop` を s 倍して
- * レイアウト px へ戻せば、キーボード分だけを取り出せる:
+ * - `keyboardInset`: 下端に固定した要素を、見えている所の下端（= キーボードの上端）まで持ち上げる量
+ *   （CSS px）。`innerHeight - height - offsetTop`。1px 未満は 0（アドレスバーの伸縮などの揺れ）。
+ * - `visibleHeight`: 見えている所の高さ（`height`）。持ち上げるときだけ返す（高さの上限に使う）。
+ * - `isKeyboardOpen`: キーボードが出ているか。
  *
- *   kb = layoutHeight - (visualHeight + visualOffsetTop) * scale
+ * #1006: `visualViewport.height` はキーボードでもピンチズームでも縮む。Chromium（Android の Chrome）は
+ * 拡大しても `innerHeight` を変えないので、持ち上げる量だけで有無を決めると、拡大で見えなくなった分を
+ * キーボードと取り違えていた（2 倍の拡大で 222px と判定し、下シートが跳ね上がり、behavior="hide" の
+ * フッターが消えていた）。そこで拡大中（`scale` > 1）だけ、有無を倍率を打ち消したキーボードの高さ
+ * 「`innerHeight - height * scale`」で決める（倍率 s のときの見えている高さは
+ * 「(innerHeight - キーボード) / s」なので、拡大だけなら 0 になる）。この値は `offsetTop` を含まないので、
+ * 拡大したままキーボードを出して画面を動かして（パンして）も、有無は変わらない。
+ * 持ち上げる量と高さの上限は拡大中も同じ式のまま（見えている所の下端・高さに合わせるので、
+ * 拡大したままのキーボードでもシートがキーボードの裏に潜らない）。
  *
- * ズームだけなら kb ≈ 0（負は 0）、等倍なら従来式と一致し、「ズームしたまま入力欄にフォーカスして
- * キーボードが出た」場合もキーボード分だけが残る。scale で分岐するゲートだと後者を丸ごと落として
- * しまう（#487 の Codex レビュー指摘）。
- *
- * 端数は 1px 未満を 0 とみなす（倍率のゆらぎ・アドレスバーの伸縮で微小値が出続けるため）。
- * Sheet（`computeVisualViewportInset`）・ResponsiveOverlayFrame（`resolveOverlayKeyboardInset`）・
- * 下の hook の 3 か所がこの式を共有する。
- */
-function resolveViewportKeyboardInset(
-  layoutHeight: number,
-  visualHeight: number,
-  visualOffsetTop: number,
-  scale = 1
-): number {
-  const inset = layoutHeight - (visualHeight + visualOffsetTop) * usableViewportScale(scale)
-  return inset < 1 ? 0 : inset
-}
-
-/**
- * @param scale `visualViewport.scale`（省略時 1）。キーボードの高さはズームを打ち消して求め
- *   （{@link resolveViewportKeyboardInset}）、`visibleHeight` は「キーボードの上に見えている高さ」を
- *   拡大していないときの px に戻した値（`visualHeight * scale`）にする。等倍なら従来どおり `visualHeight`。
- *   拡大中の CSS px の値をそのまま上限に使うと、拡大した倍率の分だけシートが縮むため（#1006）。
+ * 拡大していない（`scale` が 1 以下・数でない・省略）ときは、従来とまったく同じ値を返す。
+ * ResponsiveOverlayFrame は「デスクトップで編集中か」の判定に別の式（`resolveOverlayKeyboardInset`）を使う。
  */
 function computeVisualViewportKeyboardState(
   layoutHeight: number,
@@ -55,11 +40,13 @@ function computeVisualViewportKeyboardState(
   visualOffsetTop: number,
   scale = 1
 ): VisualViewportKeyboardState {
-  const keyboardInset = resolveViewportKeyboardInset(layoutHeight, visualHeight, visualOffsetTop, scale)
-  if (keyboardInset <= 0) {
-    return { keyboardInset: 0, visibleHeight: null, isKeyboardOpen: false }
-  }
-  return { keyboardInset, visibleHeight: visualHeight * usableViewportScale(scale), isKeyboardOpen: true }
+  const rawLift = layoutHeight - visualHeight - visualOffsetTop
+  const keyboardInset = rawLift < 1 ? 0 : rawLift
+  const usableScale = usableViewportScale(scale)
+  const isKeyboardOpen =
+    usableScale > 1 ? layoutHeight - visualHeight * usableScale >= 1 : keyboardInset > 0
+  if (!isKeyboardOpen) return CLOSED_STATE
+  return { keyboardInset, visibleHeight: keyboardInset > 0 ? visualHeight : null, isKeyboardOpen: true }
 }
 
 /**
@@ -127,4 +114,4 @@ function useVisualViewportKeyboardInset(enabled = true): VisualViewportKeyboardS
   return enabled ? state : CLOSED_STATE
 }
 
-export { computeVisualViewportKeyboardState, resolveViewportKeyboardInset, useVisualViewportKeyboardInset }
+export { computeVisualViewportKeyboardState, useVisualViewportKeyboardInset }

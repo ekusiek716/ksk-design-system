@@ -4,79 +4,88 @@
  * ピンチで拡大しただけで「キーボードが出た」と誤判定しない（issue #1006）。
  *
  * `visualViewport.height` はソフトキーボードでもピンチズームでも縮む。Chromium（Android の Chrome）は
- * 拡大しても `innerHeight` を変えないので、`innerHeight - height - offsetTop` だけを見ると、
+ * 拡大しても `innerHeight` を変えないので、`innerHeight - height - offsetTop` だけで有無を決めると、
  * 拡大で見えなくなった分をキーボードと取り違える（下シートが跳ね上がって縮み、
  * KeyboardAwareSheetFooter behavior="hide" のフッターが消える）。
- * ResponsiveOverlayFrame（#487）と同じく倍率で打ち消す。
+ * 拡大中（scale > 1）だけ、有無を倍率を打ち消した高さ（`innerHeight - height * scale`）で決める。
+ * 持ち上げる量・高さの上限の式と、拡大していないときの値は変えない。
  *
  * 数値は issue #1006 の Chromium 153 の実測（390×844 のモバイル表示で 2 倍に拡大）:
  *   拡大前 innerHeight 844 / height 844 / offsetTop 0 / scale 1
  *   2 倍   innerHeight 844 / height 422 / offsetTop 200 / scale 2
+ * 拡大したままのキーボードは、2 倍・キーボード 422px（見えている高さ (844 - 422) / 2 = 211）で表す。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { Sheet, SheetTitle, computeVisualViewportInset } from "../src/components/ui/sheet"
 import { computeVisualViewportKeyboardState } from "../src/lib/use-visual-viewport-keyboard-inset"
-import { resolveOverlayKeyboardInset } from "../src/components/patterns/responsive-overlay-frame"
 import { BottomSheetFrame } from "../src/components/patterns/bottom-sheet-frame"
 import { KeyboardAwareSheetFooter } from "../src/components/patterns/keyboard-aware-sheet-footer"
 import { MobileAppShell } from "../src/components/patterns/mobile-app-shell"
 import { mount } from "./helpers"
 
-describe("キーボードの高さの計算は倍率を打ち消す（純粋関数）", () => {
-  it("2 倍に拡大しただけ（キーボードなし）ではキーボードなし", () => {
-    expect(computeVisualViewportKeyboardState(844, 422, 200, 2)).toEqual({
-      keyboardInset: 0,
-      visibleHeight: null,
-      isKeyboardOpen: false,
-    })
-    expect(computeVisualViewportInset(844, 422, 200, 2)).toEqual({ keyboardInset: 0, visibleHeight: null })
+const CLOSED = { keyboardInset: 0, visibleHeight: null, isKeyboardOpen: false }
+
+/** #1006 より前の式（拡大していないときは、これと 1px も変わらないことを固定する） */
+function previousState(layoutHeight: number, visualHeight: number, visualOffsetTop: number) {
+  const keyboardInset = Math.max(0, layoutHeight - visualHeight - visualOffsetTop)
+  if (keyboardInset < 1) return CLOSED
+  return { keyboardInset, visibleHeight: visualHeight, isKeyboardOpen: true }
+}
+
+describe("拡大中は、倍率を打ち消してキーボードの有無を決める（純粋関数）", () => {
+  it("2 倍に拡大しただけ（キーボードなし）では、どこへ動かしてもキーボードなし", () => {
+    for (const offsetTop of [0, 200, 422]) {
+      expect(computeVisualViewportKeyboardState(844, 422, offsetTop, 2)).toEqual(CLOSED)
+      expect(computeVisualViewportInset(844, 422, offsetTop, 2)).toEqual({ keyboardInset: 0, visibleHeight: null })
+    }
   })
 
-  it("拡大したまま一番下まで動かしても（offsetTop が最大）キーボードなし", () => {
-    expect(computeVisualViewportKeyboardState(844, 422, 422, 2).keyboardInset).toBe(0)
-    expect(computeVisualViewportInset(844, 422, 422, 2).keyboardInset).toBe(0)
-  })
-
-  it("拡大したままキーボードが出たら、キーボードの分だけが残る。見えている高さは拡大していないときの値に戻す", () => {
-    // 2 倍・キーボード 422px（レイアウトの px）: 見えている高さは (844 - 422) / 2 = 211
+  it("拡大したままキーボードが出たら、見えている所の下端まで持ち上げ、高さは見えている所に合わせる", () => {
     expect(computeVisualViewportKeyboardState(844, 211, 0, 2)).toEqual({
-      keyboardInset: 422,
-      visibleHeight: 422,
+      keyboardInset: 633,
+      visibleHeight: 211,
       isKeyboardOpen: true,
     })
-    expect(computeVisualViewportInset(844, 211, 0, 2)).toEqual({ keyboardInset: 422, visibleHeight: 422 })
+    expect(computeVisualViewportInset(844, 211, 0, 2)).toEqual({ keyboardInset: 633, visibleHeight: 211 })
   })
 
-  it("拡大していない（scale 1・省略）ときは従来と同じ値", () => {
-    for (const args of [
+  it("拡大したままキーボードを出して画面を動かしても（パン）、キーボードありのまま", () => {
+    // 途中まで動かした: 持ち上げる量は見えている所の下端に合わせて減る
+    expect(computeVisualViewportKeyboardState(844, 211, 211, 2)).toEqual({
+      keyboardInset: 422,
+      visibleHeight: 211,
+      isKeyboardOpen: true,
+    })
+    // 一番下まで動かした: 見えている所の下端がレイアウトの下端と重なるので持ち上げないが、キーボードはある
+    expect(computeVisualViewportKeyboardState(844, 211, 633, 2)).toEqual({
+      keyboardInset: 0,
+      visibleHeight: null,
+      isKeyboardOpen: true,
+    })
+    expect(computeVisualViewportInset(844, 211, 633, 2)).toEqual({ keyboardInset: 0, visibleHeight: null })
+  })
+
+  it("拡大していない（scale が 1 以下・数でない・省略）ときは、#1006 より前と同じ値", () => {
+    const cases = [
       [800, 800, 0],
       [800, 500, 0],
       [800, 500, 40],
+      [800, 500, 300], // キーボードありで、見えている所が一番下まで動いている
       [800, 799.4, 0],
       [800, 820, 0],
-    ] as const) {
-      expect(computeVisualViewportInset(...args, 1)).toEqual(computeVisualViewportInset(...args))
-      expect(computeVisualViewportKeyboardState(...args, 1)).toEqual(computeVisualViewportKeyboardState(...args))
+      [844, 422, 200], // 拡大の値を scale なしで渡したら、従来どおりの結果
+    ] as const
+    for (const [l, h, t] of cases) {
+      const previous = previousState(l, h, t)
+      for (const scale of [undefined, 1, 0.5, 0, Number.NaN]) {
+        expect(computeVisualViewportKeyboardState(l, h, t, scale)).toEqual(previous)
+        expect(computeVisualViewportInset(l, h, t, scale)).toEqual({
+          keyboardInset: previous.keyboardInset,
+          visibleHeight: previous.visibleHeight,
+        })
+      }
     }
-    expect(computeVisualViewportInset(800, 500, 40)).toEqual({ keyboardInset: 260, visibleHeight: 500 })
-  })
-
-  it("ResponsiveOverlayFrame（#487）と同じキーボードの高さを返す", () => {
-    for (const [l, h, t, s] of [
-      [844, 422, 200, 2],
-      [844, 211, 0, 2],
-      [800, 500, 40, 1],
-      [768, 468, 0, 1],
-    ] as const) {
-      expect(computeVisualViewportInset(l, h, t, s).keyboardInset).toBe(resolveOverlayKeyboardInset(l, h, t, s))
-      expect(computeVisualViewportKeyboardState(l, h, t, s).keyboardInset).toBe(resolveOverlayKeyboardInset(l, h, t, s))
-    }
-  })
-
-  it("倍率が数でない・0 以下なら 1 として扱う", () => {
-    expect(computeVisualViewportInset(800, 500, 0, Number.NaN)).toEqual({ keyboardInset: 300, visibleHeight: 500 })
-    expect(computeVisualViewportKeyboardState(800, 500, 0, 0).keyboardInset).toBe(300)
   })
 })
 
@@ -130,25 +139,33 @@ describe("拡大しただけでは、下シートもフッターも動かない�
     expect(footer().className).not.toContain("opacity-0")
   })
 
-  it("拡大したままキーボードが出たら、キーボードの分だけ持ち上がり、フッターは隠れる", () => {
+  it("拡大したままキーボードが出たら、見えている所の下端まで持ち上がり、フッターは隠れる", () => {
     Object.assign(vv, { height: 211, offsetTop: 0, scale: 2 })
     mountSheet()
-    expect(content().style.bottom).toBe("422px")
+    expect(content().style.bottom).toBe("633px")
     expect(content().hasAttribute("data-keyboard-lifted")).toBe(true)
-    // 高さの上限は拡大していないときと同じ「キーボードの上に見えている高さ」（422px）から決める
-    expect(content().style.maxHeight).toContain("422px")
+    expect(content().style.maxHeight).toContain("211px")
     expect(footer().hasAttribute("data-keyboard-open")).toBe(true)
     expect(footer().className).toContain("opacity-0")
   })
 
-  it("MobileAppShell（viewport=\"fixed\"）は、拡大しただけでは高さを縮めない。拡大したままキーボードが出たら、拡大していないときの見えている高さにする", () => {
+  it("拡大したままキーボードを出して一番下まで動かしても、フッターは隠れたまま（シートは持ち上げない）", () => {
+    Object.assign(vv, { height: 211, offsetTop: 633, scale: 2 })
+    mountSheet()
+    expect(content().style.bottom).toBe("")
+    expect(footer().hasAttribute("data-keyboard-open")).toBe(true)
+    expect(footer().className).toContain("opacity-0")
+  })
+
+  it("MobileAppShell（viewport=\"fixed\"）は、拡大しただけでは高さを縮めない", () => {
     Object.assign(vv, { height: 422, offsetTop: 200, scale: 2 })
     const zoomed = mount(<MobileAppShell viewport="fixed">x</MobileAppShell>)
     const shell = () => document.querySelector<HTMLElement>('[data-slot="mobile-app-shell"]')!
     expect(shell().style.height).toBe("")
     zoomed.unmount()
+    // 拡大したままキーボードが出たら、従来どおり見えている高さまで縮める
     Object.assign(vv, { height: 211, offsetTop: 0, scale: 2 })
     mount(<MobileAppShell viewport="fixed">x</MobileAppShell>)
-    expect(shell().style.height).toBe("422px")
+    expect(shell().style.height).toBe("211px")
   })
 })

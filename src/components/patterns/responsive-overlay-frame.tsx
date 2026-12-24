@@ -5,7 +5,6 @@ import { DialogContent } from "../ui/dialog"
 import { SheetContent } from "../ui/sheet"
 import { TitleSurfaceScaleProvider } from "../../lib/title-level"
 import { useComposedRef } from "../../lib/compose-ref"
-import { resolveViewportKeyboardInset } from "../../lib/use-visual-viewport-keyboard-inset"
 import { useResponsiveOverlayIsDesktop } from "../ui/responsive-dialog"
 import type { SheetContentProps } from "../ui/sheet"
 import { BottomSheetFrame, type BottomSheetFramePreset } from "./bottom-sheet-frame"
@@ -121,11 +120,10 @@ const desktopPlainClasses = "sm:max-w-lg max-h-[min(90dvh,46rem)] overflow-y-aut
  * ソフトキーボードが実際に出ている状態かを、編集可能な要素へのフォーカスで
  * 追加判定する（issue #487 の Codex レビュー指摘）。
  *
- * `visualViewport.height` はピンチズームでも縮むため、倍率を見ない式だと
- * ズームで消えた分を `keyboardInset` として拾ってしまう（Sheet・
- * `useVisualViewportKeyboardInset()` も #1006 で同じ倍率の打ち消しに揃えた）。
- * iPad 横向きはまさにピンチズームを使う端末なので、デスクトップ分岐では
- * フォーカスも条件に足す。
+ * `visualViewport.height` はピンチズームでも縮むため、
+ * `useVisualViewportKeyboardInset()` だけを見るとズームで消えた分を
+ * `keyboardInset` として拾ってしまう。iPad 横向きはまさにピンチズームを
+ * 使う端末なので、デスクトップ分岐ではフォーカスも条件に足す。
  * ソフトキーボードは編集可能な要素にフォーカスが無ければ出ないため、
  * 「キーボードが出ている」の必要条件として過不足がない。
  *
@@ -270,9 +268,6 @@ export function useEffectiveMaxHeight(
 
 /**
  * ズームを打ち消したソフトキーボード高さ（レイアウト px / issue #487）。
- * 式の正本は `src/lib/use-visual-viewport-keyboard-inset.ts` の `resolveViewportKeyboardInset`
- * （#1006 で Sheet・`useVisualViewportKeyboardInset()` と共有した）。ここは既存の export と
- * テストのために残した入口で、中身はそちらへ委ねる。以下は式の説明。
  *
  * `visualViewport.height` はソフトキーボードでもピンチズームでも縮むため、
  * `innerHeight - height` だけを見ると 2 つを取り違える。倍率 s でズーム中の
@@ -294,8 +289,9 @@ function resolveOverlayKeyboardInset(
   visualOffsetTop: number,
   scale: number
 ): number {
-  // 式の正本は lib の resolveViewportKeyboardInset（Sheet・useVisualViewportKeyboardInset と共有。#1006）
-  return resolveViewportKeyboardInset(layoutHeight, visualHeight, visualOffsetTop, scale)
+  const usableScale = Number.isFinite(scale) && scale > 0 ? scale : 1
+  const inset = layoutHeight - (visualHeight + visualOffsetTop) * usableScale
+  return inset < 1 ? 0 : inset
 }
 
 /** `resolveOverlayKeyboardInset` を visualViewport の更新に追従させる。 */
