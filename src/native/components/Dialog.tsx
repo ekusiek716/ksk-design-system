@@ -1,8 +1,13 @@
 import React from "react"
-import { Modal, View, Pressable, Text as RNText } from "react-native"
+import { Modal, View, Pressable, ScrollView, Text as RNText, useWindowDimensions } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { useSafeAreaInsets } from "../theme/SafeAreaInsetsProvider"
 import { resolveFullscreenDialogPadding, resolveInsetEdge } from "../safe-area"
+import {
+  resolveCenterDialogVerticalInset,
+  shouldScrollDialogBody,
+  shouldStackDialogFooter,
+} from "../dialog-layout"
 import { resolveTypo } from "../typography"
 import { ToastOutlet } from "./Toast"
 
@@ -32,11 +37,31 @@ export interface DialogProps {
    * safe-area（ノッチ・ステータスバー・ホームインジケータ）の回避を
    * 有効にするか。既定 true。実測 inset は `SafeAreaInsetsProvider` から供給する
    * （未供給なら回避量 0＝従来どおりの見た目）。
-   * 効果があるのは `position="top"` / `"fullscreen"` だけ。
+   * 効果があるのは `position="top"` / `"fullscreen"` と、文字が大きくて画面の高さいっぱいになった
+   * `"center"`（上下に同じ量を空けるので、中央の位置は変わらない。issue #1024）。
    */
   safeArea?: boolean
 }
 
+/**
+ * ### 文字の大きさ・画面の高さ（issue #1024）
+ * center / top のパネルは画面の高さ（上下の余白・safe-area を除く）を上限にし、超える分は
+ * 見出し・説明・children をスクロールさせる。footer はスクロールの外に置き、常に見える。
+ * 中身が収まっている間はスクロールを止めておくので、標準の文字の見た目・操作は従来どおり。
+ * footer は、OS の文字の倍率がアクセシビリティの大きさ（RN の fontScale が 1.4 超。iOS の
+ * アクセシビリティの文字・Android 14 の 1.5 以上）では縦に積み、全幅にする（後ろの子が上。
+ * Web の DialogFooter の flex-col-reverse と同じ順）。標準の文字の範囲では横に並べたまま、
+ * 1 行に入りきらないときだけ折り返す。
+ * fullscreen は従来どおり（中身をスクロールで包まない。children の `flex: 1` を活かすため。
+ * 長い中身は children 側で ScrollView に入れる）。
+ *
+ * center / top の children は縦の ScrollView の中になる。
+ * - children に FlatList / SectionList を直接置くと、開発ビルドで RN の「VirtualizedLists should never be
+ *   nested inside plain ScrollViews」の警告が出る（標準の文字でも）。中のリストは高さ（maxHeight）を決めた
+ *   ScrollView か `.map` で描く。長い一覧は Dialog でなく Sheet を使う
+ * - children の中に縦の ScrollView を置くとき、Android は文字が大きくて外側もスクロールする間、中の
+ *   ScrollView に `nestedScrollEnabled` が要る（標準の文字では外側のスクロールを止めているので要らない）
+ */
 export function Dialog({
   open,
   onClose,
@@ -50,12 +75,37 @@ export function Dialog({
 }: DialogProps) {
   const { theme, scales, mode } = useTheme()
   const insets = useSafeAreaInsets()
+  const { fontScale } = useWindowDimensions()
   const isFullscreen = position === "fullscreen"
   const fullscreenPadding = resolveFullscreenDialogPadding(
     scales.spacing.scale[5],
     insets,
     safeArea,
   )
+  const stackFooter = shouldStackDialogFooter(fontScale)
+  // 中身が枠に収まらないときだけスクロールを有効にする（収まっている間は従来どおり、中のジェスチャと取り合わない）
+  const [bodyViewport, setBodyViewport] = React.useState(0)
+  const [bodyContent, setBodyContent] = React.useState(0)
+  const bodyScrollable = shouldScrollDialogBody(bodyViewport, bodyContent)
+  const gap = scales.spacing.scale[3]
+  const outerPadding = scales.spacing.scale[4]
+
+  const body = (
+    <>
+      {title && (
+        <RNText style={[resolveTypo("heading.lg"), { color: theme.text["high-emphasis"] }]}>
+          {title}
+        </RNText>
+      )}
+      {description && (
+        <RNText style={[resolveTypo("body.md"), { color: theme.text["medium-emphasis"] }]}>
+          {description}
+        </RNText>
+      )}
+      {children}
+    </>
+  )
+  const hasBody = Boolean(title) || Boolean(description) || React.Children.toArray(children).length > 0
 
   return (
     <Modal visible={open} transparent={!isFullscreen} animationType="fade" onRequestClose={onClose}>
@@ -80,14 +130,19 @@ export function Dialog({
           ...(isFullscreen
             ? { padding: 0 }
             : {
-                padding: scales.spacing.scale[4],
-                // "top" は画面上端寄せなので、ステータスバー分を余白に足す
+                padding: outerPadding,
+                // "top" は画面上端寄せなので、ステータスバー分を余白に足す。下はホームインジケータ分
+                // （パネルが画面の下まで伸びたときだけ効く。issue #1024）
                 ...(position === "top"
                   ? {
-                      paddingTop:
-                        scales.spacing.scale[4] + resolveInsetEdge(insets, "top", safeArea),
+                      paddingTop: outerPadding + resolveInsetEdge(insets, "top", safeArea),
+                      paddingBottom: outerPadding + resolveInsetEdge(insets, "bottom", safeArea),
                     }
-                  : null),
+                  : {
+                      // center は上下に同じ量を足して中央の位置を変えない（issue #1024）
+                      paddingVertical:
+                        outerPadding + resolveCenterDialogVerticalInset(insets, safeArea),
+                    }),
               }),
         }}
       >
@@ -98,29 +153,47 @@ export function Dialog({
             width: "100%",
             // Dark primary matches the scrim over a primary screen; lift floating panels (#529).
             backgroundColor: !isFullscreen && mode === "dark" ? theme.surface.secondary : theme.surface.primary,
-            gap: scales.spacing.scale[3],
+            gap,
             ...(isFullscreen
               ? { flex: 1, borderRadius: 0, ...fullscreenPadding }
               : {
                   maxWidth: 480,
                   borderRadius: scales.borderRadius["2xl"],
                   padding: scales.spacing.scale[5],
+                  // 画面の高さ（外側の余白の内側）を超えるときは縮み、中のスクロールに任せる（issue #1024）
+                  flexShrink: 1,
                 }),
           }}
         >
-          {title && (
-            <RNText style={[resolveTypo("heading.lg"), { color: theme.text["high-emphasis"] }]}>
-              {title}
-            </RNText>
-          )}
-          {description && (
-            <RNText style={[resolveTypo("body.md"), { color: theme.text["medium-emphasis"] }]}>
-              {description}
-            </RNText>
-          )}
-          {children}
+          {isFullscreen
+            ? body
+            : hasBody && (
+                <ScrollView
+                  // 中身の高さで並べ（flexGrow: 0）、画面に入りきらないときだけ縮む。footer は外に置く
+                  style={{ flexGrow: 0, flexShrink: 1 }}
+                  contentContainerStyle={{ gap }}
+                  scrollEnabled={bodyScrollable}
+                  showsVerticalScrollIndicator={bodyScrollable}
+                  alwaysBounceVertical={false}
+                  // キーボードが出ている間のタップを、包む前と同じく中身へそのまま届ける（"handled" だと、見出し・
+                  // 説明など押せない所を押したときに ScrollView がキーボードを閉じる）
+                  keyboardShouldPersistTaps="always"
+                  onLayout={(e) => setBodyViewport(e.nativeEvent.layout.height)}
+                  onContentSizeChange={(_w, h) => setBodyContent(h)}
+                >
+                  {body}
+                </ScrollView>
+              )}
           {footer && (
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: scales.spacing.scale[2] }}>
+            <View
+              style={
+                stackFooter
+                  ? // アクセシビリティの大きさの文字: 縦に積んで全幅（後ろの子が上。Web の flex-col-reverse と同じ）
+                    { flexDirection: "column-reverse", alignItems: "stretch", gap: scales.spacing.scale[2] }
+                  : // 標準の文字の範囲: 従来どおり右寄せの横並び。入りきらないときだけ折り返す（左へはみ出さない）
+                    { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: scales.spacing.scale[2] }
+              }
+            >
               {footer}
             </View>
           )}

@@ -17,6 +17,8 @@ vi.mock("react-native", () => ({
     <div data-gap={style?.gap}>{children}</div>
   ),
   Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  // native Dialog は見出し・説明・children を ScrollView に入れる（issue #1024）
+  ScrollView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 vi.mock("../src/native/components/Sheet", () => ({
   Sheet: ({
