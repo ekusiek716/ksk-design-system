@@ -2525,6 +2525,7 @@
       "rules": [
         "isCoachCompleted/markCoachCompleted で完了状態を永続化",
         "対象要素が見つからない step は画面中央フォールバック",
+        "steps[].selector に当たる要素が複数あるときは、見えている最初の要素を照らす（display: none・大きさ 0・visibility: hidden は飛ばす。PC 用とスマホ用を CSS で出し分ける画面向け。幅が変わったら照らし直す）。見えている要素が無いときは最初に当たった要素を使う（issue #1040）",
         "ボタン文言・aria-label の i18n は labels prop で渡す（未指定は既定文言のまま・後方互換）",
         "autoFocus / restoreFocusOnClose / closeOnEsc は Dialog / Sheet と同じ prop 名・既定 true。Escape は onSkip（未指定なら onComplete）を呼ぶ",
         "aria-modal=\"true\" を名乗るため、Tab/Shift+Tab を面の中に閉じ込める。トラップは Radix の FocusScope（trapped + loop）に載せる＝下に開いている Dialog / Sheet のスコープを pause できる。自前の document リスナーだとフォーカスの取り合いになり、下のモーダルへ引き戻される（issue #504）",

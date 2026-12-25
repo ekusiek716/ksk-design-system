@@ -7,7 +7,13 @@ import { PortalContainerProvider } from "../ui/portal-container"
 import { useKskLabels } from "../ui/ksk-labels"
 
 export interface CoachStep {
-  /** querySelector で要素を特定。要素が無ければ画面中央にフォールバック表示。 */
+  /**
+   * 照らす要素を CSS セレクタで指定する。当たる要素が複数あるときは、**見えている最初の要素**
+   * を照らす（display: none・大きさ 0・visibility: hidden の要素は飛ばす。PC 用とスマホ用の
+   * 同じボタンを CSS で出し分ける画面のため。issue #1040）。幅が変わって出し分けが入れ替われば
+   * 照らし直す。見えている要素が無いときは最初に当たった要素を使い、何も当たらなければ
+   * 画面中央にフォールバック表示する。
+   */
   selector: string
   title: string
   desc: string
@@ -68,6 +74,32 @@ export interface CoachMarkOverlayProps {
   closeOnEsc?: boolean
 }
 
+/** 大きさを持ち、visibility: hidden でもない（実際に見えている）要素か */
+function isRenderedTarget(el: Element): boolean {
+  const r = el.getBoundingClientRect()
+  if (r.width <= 0 || r.height <= 0) return false
+  // visibility: hidden（Tailwind の invisible）は大きさを持つが見えない。
+  // checkVisibility が無い環境（古いブラウザ・jsdom）では大きさだけで判断する
+  if (typeof el.checkVisibility === "function") {
+    return el.checkVisibility({ visibilityProperty: true })
+  }
+  return true
+}
+
+/**
+ * selector に当たる要素のうち、見えている最初の要素を返す（issue #1040）。
+ * PC 用・スマホ用の同じボタンを CSS で出し分ける画面では、DOM で先にある隠れた方
+ * （display: none で大きさ 0・左上）を選ぶと、画面の左上の角を照らしてしまうため。
+ * 見えている要素が 1 つも無いときは、これまでどおり最初に当たった要素（無ければ null）を返す。
+ */
+function findCoachTarget(selector: string): Element | null {
+  const matches = document.querySelectorAll(selector)
+  for (let i = 0; i < matches.length; i++) {
+    if (isRenderedTarget(matches[i])) return matches[i]
+  }
+  return matches[0] ?? null
+}
+
 const COACH_KEY_DEFAULT = "ksk-coach-done"
 const COACH_VERSION_DEFAULT = "v1"
 
@@ -78,7 +110,7 @@ const COACH_VERSION_DEFAULT = "v1"
  * spotlight + tooltip 表示するツアー orchestrator。
  *
  * 仕組み:
- * 1. 各 step の DOM 要素を querySelector で取得 → BoundingRect の位置に
+ * 1. 各 step の DOM 要素を selector で取得（見えている最初の要素）→ BoundingRect の位置に
  *    invisible target を fixed 配置し `<CoachMark>` をアタッチ
  * 2. spotlight 効果は `outline + box-shadow: 0 0 0 9999px rgba(0,0,0,0.55)`
  *    で対象だけを切り抜き表示
@@ -213,15 +245,16 @@ export function CoachMarkOverlay({
     if (!open) return
     const step = steps[idx]
     if (!step) return
+    // 測り直しのたびに選び直す（幅が変わって PC 用・スマホ用が入れ替わる場合のため）
     const update = () => {
-      const el = document.querySelector(step.selector)
+      const el = findCoachTarget(step.selector)
       setRect(el ? el.getBoundingClientRect() : null)
     }
     // 対象要素が画面外にあると spotlight が見えず進行不能になるため、
     // step 切替時に画面中央へスクロールしてから測定する。
     // behavior: "smooth" は scroll listener との競合で発火しないケースが
     // あったため、確実に位置決めできる "instant" を使用。
-    const el = document.querySelector(step.selector)
+    const el = findCoachTarget(step.selector)
     if (el) {
       el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior })
     }
