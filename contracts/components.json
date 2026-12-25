@@ -2249,13 +2249,22 @@
       "path": "src/components/patterns/category-nav.tsx",
       "description": "40px 円アイコン横スクロールカテゴリフィルター。選択状態（isSelected）対応。href / onClick どちらも可。",
       "accessibility": [
-        "href のある場合は <a>、ない場合は <button>"
+        "href のある場合は <a>、ない場合は <button>",
+        "選択中を色だけでなく読み上げにも伝える（issue #1042）: リンクの項目は isSelected のとき aria-current=\"page\"。ボタンの項目（href なし）は、ボタンの項目のどれか 1 つにでも isSelected を渡した列（選ぶための列）ではすべてのボタンの項目に aria-pressed（渡していない項目は false）。どのボタンの項目にも渡さない列には付けない。リンクの項目の isSelected は aria-current だけに使う",
+        "列の aria-label / aria-labelledby を渡すと列が role=\"group\" になりその名前で読まれる（省略時は role なし）。項目ごとの ariaLabel で件数など画面に無い情報を読み上げに足せる（表示している name を先頭に含める）",
+        "名前は 56px の幅で折り返し、行数では切らない（長い名前は項目が縦に伸びる。issue #1042）"
       ],
       "rules": [
         "フィルター用途に使用（セクションタイトルなし）",
-        "選択状態は isSelected で制御",
+        "選択状態は isSelected で制御。ボタンの項目では、選んでいない項目に false を渡しても省いても同じ（ボタンの項目に 1 つでも isSelected があれば、省いたボタンの項目は aria-pressed=false）",
+        "ボタンで選ぶ列に、選択と関係ない操作（「もっと見る」等）のボタンを混ぜない（押されていないトグルとして読まれる）。列の外に置く",
         "CategoryScroll との違い: コンパクト・フィルター用途"
-      ]
+      ],
+      "props": {
+        "items": "CategoryNavItem[] — 項目の配列。各項目は name・imageUrl・href / onClick のほか、isSelected（選択中。リンクは aria-current=\"page\"、ボタンは aria-pressed。ボタンの項目のどれかに渡すと、ボタンの項目すべてに aria-pressed が付き、省いた項目は false。リンクの項目の isSelected は aria-current だけに使う）と ariaLabel（項目の読み上げ名。例: \"かご、17 点\"。省略時は name。表示している name を先頭に含める）を持てる",
+        "aria-label": "string — 列の読み上げ名。渡すと列が role=\"group\" になる",
+        "aria-labelledby": "string — 列の名前になる見出しの id。渡すと列が role=\"group\" になる"
+      }
     },
     {
       "name": "CategoryScroll",
