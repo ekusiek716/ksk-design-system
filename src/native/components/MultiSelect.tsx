@@ -20,8 +20,11 @@ export interface MultiSelectProps {
   searchPlaceholder?: string
   disabled?: boolean
   /**
-   * trigger の accessibilityLabel（issue #426）。
-   * 未指定時は未選択なら placeholder、選択済みなら表示中のサマリーテキストが読み上げられる。
+   * 開くボタンの読み上げ名＝この欄の名前（issue #426）。
+   * native の FormField のラベルは中の欄と結び付かないので、FormField に入れても名前は付かない。欄の名前はここへ渡す。
+   * 渡すと、今の値（表示中のまとめ。未選択なら placeholder、1 件ならその項目、2 件以上なら「n件選択中」）は
+   * accessibilityValue で別に伝わる（issue #1045。Combobox・Select の #1033 と同じ）。
+   * 未指定なら従来どおり、表示中のまとめだけが読まれる。
    */
   accessibilityLabel?: string
 }
@@ -63,7 +66,9 @@ export function MultiSelect({
         }}
         disabled={disabled}
         accessibilityRole="button"
+        // 欄の名前を渡されたら名前で読ませ、表示中のまとめは値として伝える（#1045。渡さなければまとめで読ませる）
         accessibilityLabel={accessibilityLabel ?? summary}
+        accessibilityValue={accessibilityLabel !== undefined ? { text: summary } : undefined}
         style={{
           flexDirection: "row",
           alignItems: "center",

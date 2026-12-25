@@ -39,6 +39,7 @@ vi.mock("../src/native/components/Sheet", () => ({
 import { Combobox } from "../src/native/components/Combobox"
 import { DropdownFilter } from "../src/native/components/DropdownFilter"
 import { Select } from "../src/native/components/Select"
+import { TimePicker } from "../src/native/components/TimePicker"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 
 let container: HTMLElement
@@ -183,5 +184,19 @@ describe("native DropdownFilter", () => {
     expect(radio("すべて").getAttribute("aria-checked")).toBe("false")
     expect(radio("東京 12").getAttribute("aria-checked")).toBe("true")
     expect(radio("大阪").getAttribute("aria-checked")).toBe("false")
+  })
+})
+
+describe("native TimePicker（#1045）", () => {
+  it("開くボタンはボタンで、名前は表示中の時刻（「🕐」は含めない）。未選択なら placeholder", () => {
+    render(<TimePicker value={{ hour: 9, minute: 5 }} />)
+    expect(trigger().getAttribute("aria-label")).toBe("09:05")
+    render(<TimePicker placeholder="開始時刻を選ぶ" />)
+    expect(trigger().getAttribute("aria-label")).toBe("開始時刻を選ぶ")
+  })
+
+  it("無効の開くボタンは aria-disabled", () => {
+    render(<TimePicker disabled />)
+    expect(trigger().getAttribute("aria-disabled")).toBe("true")
   })
 })

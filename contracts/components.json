@@ -208,7 +208,8 @@
         "Use DatePicker not <input type='date'>",
         "Use DateRangePicker for date range selection",
         "min / max で選択可能日を制限し、FormField の htmlFor と id を一致させられる",
-        "カレンダーで選択中の日をもう一度押しても選択は外れない（onChange を呼ばずに閉じる）。値を消させたい画面は clearable でクリアボタンを出す（issue #803）"
+        "カレンダーで選択中の日をもう一度押しても選択は外れない（onChange を呼ばずに閉じる）。値を消させたい画面は clearable でクリアボタンを出す（issue #803）",
+        "native の DatePicker は accessibilityLabel（欄の名前・任意。issue #426）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ日付（formatter の表示。未選択なら placeholder）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおり選んだ日付か placeholder だけが読まれる"
       ],
       "props": {
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(undefined)。disabled 中は出さない（issue #803）",
@@ -1372,7 +1373,8 @@
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
       ],
       "rules": [
-        "3 件以上選択する用途に。少数なら CheckboxGroup を優先"
+        "3 件以上選択する用途に。少数なら CheckboxGroup を優先",
+        "native の MultiSelect は accessibilityLabel（欄の名前・任意。issue #426）を受ける。渡すと開くボタンの名前は欄の名前になり、表示中のまとめ（未選択なら placeholder、1 件ならその項目、2 件以上なら「n件選択中」）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおりまとめだけが読まれる"
       ],
       "props": {
         "clearLabel": "string (既定 \"選択をクリア\"、KskLabelsProvider の multiSelectClear) — クリアボタンの aria-label（issue #428）",
@@ -1430,7 +1432,8 @@
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
       ],
       "rules": [
-        "timezone 非対応。タイムゾーンが要件なら別実装"
+        "timezone 非対応。タイムゾーンが要件なら別実装",
+        "native の TimePicker の開くボタンは、ボタンとして表示中の時刻（未選択なら placeholder）で読まれる（「🕐」は読ませない。issue #1045）。欄の名前を渡す口はまだ無い"
       ]
     },
     {
