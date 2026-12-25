@@ -89,11 +89,14 @@ describe("singleLineHeightOf / verticalPaddingOf", () => {
 describe("native Chip の角丸（wrap）", () => {
   const heights = { sm: 28, md: 32, lg: 36 } as const
 
-  it("wrap なしは今のまま: 高さ固定・角丸 full（見た目・寸法とも変えない）", () => {
+  it("wrap なし: 今の高さを下限にする（#1039）。縦の余白・縮みは足さず、角丸 full のまま", () => {
     for (const size of ["sm", "md", "lg"] as const) {
       const [body] = pressables(<Chip size={size}>ラベル</Chip>)
-      expect(body.height).toBe(heights[size])
-      expect(body.minHeight).toBeUndefined()
+      // 高さ固定だと文字を大きくしたとき文字が面からはみ出す。下限にして、文字が今の高さを超えたときだけ伸ばす
+      expect(body.height).toBeUndefined()
+      expect(body.minHeight).toBe(heights[size])
+      expect(body.paddingVertical).toBeUndefined()
+      expect(body.flexShrink).toBeUndefined()
       expect(body.borderRadius).toBe(FULL)
     }
   })

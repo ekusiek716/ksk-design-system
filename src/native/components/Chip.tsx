@@ -36,11 +36,14 @@ export interface ChipProps extends Omit<PressableProps, "children" | "style"> {
   /**
    * 長い文言を折り返して親の幅に収める（opt-in・既定 false。Web の `wrap` と同じ名前・意味）。
    *
-   * 既定の Chip は高さ固定（28 / 32 / 36）で 1 行なので、OS の文字サイズ設定を上げたり
-   * 幅の狭い画面に置いたりすると、長いラベルが枠からはみ出す。**文字を大きくする設定に対応する画面**の、
-   * ラベルが長くなりうる Chip に付ける。true のとき、ラベルが折り返し、高さは内容に合わせて伸び
-   * （最低の高さは size ごとの今の高さ）、親の幅を超えない。`removable` の × も同じ高さに伸びる。
-   * 1 行に収まるときは見た目も寸法も `wrap` 無しと同じ。付けないと従来どおり。
+   * 既定の Chip は 1 行で、幅の狭い画面に置いたり OS の文字サイズ設定を上げたりすると、長いラベルが
+   * 横に枠からはみ出す。**文字を大きくする設定に対応する画面**の、ラベルが長くなりうる Chip に付ける。
+   * true のとき、ラベルが折り返し、高さは内容に合わせて伸び（最低の高さは size ごとの今の高さ）、
+   * 親の幅を超えない。`removable` の × も同じ高さに伸びる。1 行に収まるときは見た目も寸法も
+   * `wrap` 無しと同じ。付けないと従来どおり 1 行。
+   *
+   * 縦のはみ出しは `wrap` が無くても起きない: 既定の Chip も高さは「今の高さ（28 / 32 / 36）が下限」で、
+   * 文字を大きくして 1 行の文字が今の高さを超えたときだけ面が伸びる（issue #1039。標準の文字の大きさでは寸法は同じ）。
    */
   wrap?: boolean
   disabled?: boolean
@@ -143,10 +146,13 @@ export function Chip({
         {...webAriaFromState(role, webState)}
         style={({ pressed }) => [
           {
-            // wrap: 高さ固定をやめ、今の高さを下限にして内容に合わせて伸ばす（縮めて親の幅に収める）
+            // wrap: 今の高さを下限にして内容に合わせて伸ばす（縮めて親の幅に収める）。
+            // wrap なし: 今の高さを下限にする（issue #1039）。高さ固定だと、文字を大きくしたとき文字だけが
+            // 大きくなって面から上下にはみ出し、折り返して並べた下の行のチップに隠れていた。文字が今の高さに
+            // 収まる間は高さも見た目も従来と同じで、超えたときだけ文字の高さまで伸びる（縦の余白は足さない）
             ...(wrap
               ? { minHeight: heightMap[size], paddingVertical: 4, flexShrink: 1 }
-              : { height: heightMap[size] }),
+              : { minHeight: heightMap[size] }),
             paddingHorizontal: padHMap[size],
             flexDirection: "row",
             alignItems: "center",
@@ -195,8 +201,9 @@ export function Chip({
           accessibilityState={{ disabled }}
           {...webAriaFromState("button", { disabled })}
           style={({ pressed }) => ({
-            // wrap: 本体が伸びたら × も同じ高さに伸ばす
-            ...(wrap ? { minHeight: heightMap[size], alignSelf: "stretch" as const } : { height: heightMap[size] }),
+            // 本体が伸びたら × も同じ高さに伸ばす（wrap なしも、文字を大きくしたとき本体が伸びる。issue #1039）
+            minHeight: heightMap[size],
+            alignSelf: "stretch" as const,
             paddingHorizontal: 10,
             alignItems: "center",
             justifyContent: "center",
