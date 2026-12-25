@@ -214,6 +214,11 @@
             "kind": "unit",
             "file": "__tests__/focus-issues-oct15.test.tsx",
             "test": "%s: reopening from row B returns focus to row B"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
+            "test": "#1029 中の入力欄に autoFocus があっても、閉じると開いたボタンへ戻る"
           }
         ]
       },
@@ -256,6 +261,11 @@
             "kind": "unit",
             "file": "__tests__/focus-issues-oct15.test.tsx",
             "test": "focuses Cancel and restores the opener without an AlertDialogTrigger"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
+            "test": "AlertDialog の中の入力欄に autoFocus があっても戻る"
           }
         ]
       },
@@ -293,6 +303,11 @@
             "kind": "unit",
             "file": "__tests__/focus-issues-oct15.test.tsx",
             "test": "sheet: removing only SheetContent while open returns focus to the opener"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
+            "test": "#1029 中の入力欄に autoFocus があっても、閉じると開いたボタンへ戻る"
           },
           {
             "kind": "interaction",

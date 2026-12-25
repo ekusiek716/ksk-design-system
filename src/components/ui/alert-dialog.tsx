@@ -1,4 +1,10 @@
-import { captureOpener, restoreOpenerFocus, takeOpener } from "@/lib/focus-restore"
+import {
+  captureOpener,
+  restoreOpenerFocus,
+  takeOpener,
+  useOpenerSnapshot,
+  type OpenerSnapshot,
+} from "@/lib/focus-restore"
 import { guardEscapeDuringIme } from "@/lib/ime"
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
@@ -40,6 +46,12 @@ const useIsomorphicLayoutEffect =
  * ```
  */
 
+/**
+ * #1029: Root が開いた瞬間に控えたフォーカス（lib/focus-restore の useOpenerSnapshot）。
+ * 中の入力欄の autoFocus で Content の記録が走らなかったときの戻り先に使う。
+ */
+const AlertDialogOpenerSnapshotContext = React.createContext<OpenerSnapshot>(null)
+
 function AlertDialog({
   open,
   defaultOpen,
@@ -47,6 +59,7 @@ function AlertDialog({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   const notifiedOpenRef = React.useRef(false)
+  const openerAtOpen = useOpenerSnapshot(open)
 
   useIsomorphicLayoutEffect(() => {
     const externallyOpen = open === true || (open === undefined && defaultOpen === true)
@@ -67,13 +80,15 @@ function AlertDialog({
   }
 
   return (
-    <AlertDialogPrimitive.Root
-      data-slot="alert-dialog"
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={handleOpenChange}
-      {...props}
-    />
+    <AlertDialogOpenerSnapshotContext.Provider value={openerAtOpen}>
+      <AlertDialogPrimitive.Root
+        data-slot="alert-dialog"
+        open={open}
+        defaultOpen={defaultOpen}
+        onOpenChange={handleOpenChange}
+        {...props}
+      />
+    </AlertDialogOpenerSnapshotContext.Provider>
   )
 }
 
@@ -158,6 +173,7 @@ function AlertDialogContent({
   // 基底は --Z-Alert-* のまま＝アラートは常に通常モーダルより上、という現行の
   // 設計意図を保ったうえで、アラート同士の重なりだけを開いた順に解決する。
   const openerRef = React.useRef<HTMLElement | null>(null)
+  const openerAtOpen = React.useContext(AlertDialogOpenerSnapshotContext)
   const [stackLevel, setStackLevel] = React.useState(0)
   const resolvedContentZ = zIndex ?? alertContentZ(stackLevel)
   return (
@@ -173,7 +189,8 @@ function AlertDialogContent({
         }}
         onCloseAutoFocus={(event) => {
           // #657 の復帰処理。#789 で Dialog / Sheet と共通の lib/focus-restore へ寄せた。
-          const opener = takeOpener(openerRef)
+          // #1029: 中の入力欄の autoFocus で記録が無いときは、Root が開いた瞬間に控えた要素へ戻す。
+          const opener = takeOpener(openerRef, openerAtOpen)
           onCloseAutoFocus?.(event)
           if (event.defaultPrevented) return
           if (!restoreFocusOnClose) {
