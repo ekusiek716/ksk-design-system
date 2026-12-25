@@ -20,6 +20,7 @@ import { getActiveElement } from "./active-element"
  *   （下の menuTriggerFallback）。
  * - 閉じた時点でフォーカスがほかの開いているモーダルの中にあり、opener がその外なら戻さない
  *   （閉じると同時に別のダイアログを開いた場合。#1044。下の restoreOpenerFocus）。
+ *   閉じる動きの途中の層は「開いているモーダル」に数えない（#1054。下の OPEN_MODAL_SELECTOR）。
  */
 
 type OpenerRef = { current: HTMLElement | null } | null | undefined
@@ -168,8 +169,16 @@ export function canRestoreFocusTo(opener: HTMLElement | null): opener is HTMLEle
  * 開いているモーダルな層。DS の Dialog / Sheet / AlertDialog は modal のときだけ aria-modal="true" を
  * 出す（#505）。DS の 3 種に限らず、CoachMarkOverlay や使う側が作った aria-modal="true" の
  * role=dialog / alertdialog も同じく「フォーカスを閉じ込めている層」として扱う。
+ *
+ * #1054: 閉じる動きの途中の層は数えない。Radix の Content は閉じる動きの間も DOM に残り
+ * aria-modal も付いたままだが、`data-state="closed"` になる（forceMount で自前で外す Sheet も同じ）。
+ * Dialog の上の AlertDialog で両方を一度に閉じると、下の Dialog（150ms）が上（200ms）より先に
+ * 外れ、その戻し処理の時点ではフォーカスが閉じる途中の AlertDialog の中にある。これを開いている
+ * モーダルと数えると戻しを止めてしまい、上が外れた後にフォーカスが body に落ちる。
+ * data-state を持たない層（使う側が作ったもの）は従来どおり数える。
  */
-const OPEN_MODAL_SELECTOR = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
+const OPEN_MODAL_SELECTOR =
+  '[role="dialog"][aria-modal="true"]:not([data-state="closed"]), [role="alertdialog"][aria-modal="true"]:not([data-state="closed"])'
 
 /** shadow root の境目を越えて親をたどる（getActiveElement は open な shadow root の中まで降りるため） */
 function composedParent(node: Node): Node | null {
@@ -182,6 +191,7 @@ function composedParent(node: Node): Node | null {
  * #1044: 今のフォーカスが、ほかの開いているモーダルの中にあれば、そのモーダルを返す。
  * onCloseAutoFocus は Radix の FocusScope が外れた後（退場の動きが終わって Presence が Content を
  * 外した後の setTimeout の中）に呼ばれるので、閉じた側の Content はもう DOM に無く、見つかるのは別の層だけ。
+ * 別の層でも、閉じる動きの途中のものは返さない（#1054）。
  */
 function openModalContainingFocus(): HTMLElement | null {
   const active = getActiveElement()
