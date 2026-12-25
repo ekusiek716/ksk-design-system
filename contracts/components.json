@@ -1187,7 +1187,8 @@
         "Radix Slider 準拠",
         "キーボード操作対応（矢印キー）",
         "範囲スライダーの Home / End はフォーカス中のつまみを動かせる範囲の端（隣のつまみ、無ければ min / max）へ動かす",
-        "溝は var(--Surface-Slider-Track, var(--Surface-Tertiary))。通常 light/dark から3:1以上（Gray-500）。非操作面はTertiaryを維持する（issue #636）"
+        "溝は var(--Surface-Slider-Track, var(--Surface-Tertiary))。通常 light/dark から3:1以上（Gray-500）。非操作面はTertiaryを維持する（issue #636）",
+        "native の Slider は、役割 adjustable（react-native-web では role=slider）・値（min / max / now。範囲の外の value は端に寄せる）・増減の操作（increment / decrement。step ずつ・min / max で止まる・disabled では何もしない）・無効の状態を部品が既定で持つ（issue #1038）。何の値かの名前は accessibilityLabel（見出しを指すなら accessibilityLabelledBy）で渡す（native の FormField はラベルを部品に結ばないので、省略時は名前なし）。単位付きで読ませるときは accessibilityValue の text"
       ],
       "rules": [
         "defaultValue は配列",
