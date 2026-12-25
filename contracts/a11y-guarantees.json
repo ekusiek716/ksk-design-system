@@ -224,6 +224,11 @@
             "kind": "browser",
             "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
             "test": "#1044 閉じると同時に別のダイアログを開いても、閉じた側がフォーカスを外へ持ち出さない"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
+            "test": "#1054 Dialog の上に重ねた確認で両方を一度に閉じると、最初に開いたボタンへ戻る"
           }
         ]
       },
@@ -276,6 +281,11 @@
             "kind": "browser",
             "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
             "test": "AlertDialog → Dialog（両方に autoFocus）"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/overlay-autofocus-focus-restore.test.tsx",
+            "test": "#1054 Dialog の上に重ねた確認で両方を一度に閉じると、最初に開いたボタンへ戻る"
           }
         ]
       },

@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input"
+import { ConfirmDialog } from "@/components/patterns/confirm-dialog"
 import { KebabMenu } from "@/components/patterns/admin/kebab-menu"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import { ResponsiveOverlayFrame } from "@/components/patterns/responsive-overlay-frame"
@@ -779,4 +780,105 @@ describe("#1044 の直しで #1030 の動きを変えない", () => {
       }
     })
   }
+})
+
+/**
+ * #1054: Dialog の上に重ねた確認（AlertDialog / ConfirmDialog / Sheet）で、下の Dialog ごと一度に閉じる。
+ *
+ * 下の Dialog の閉じる動き（tw-animate の既定 150ms）は上の AlertDialog（--Motion-Duration-Base 200ms）
+ * より先に終わる。下の Dialog の戻し処理の時点では、上の層はまだ閉じる動きの途中で DOM にあり、
+ * フォーカスもその中にある。#1051 はこれを「ほかの開いているモーダル」と数えて戻しを止めていたため、
+ * 上の層が外れた後にフォーカスが body に落ちていた。閉じる途中の層（data-state="closed"）は数えない。
+ */
+type StackedInner = "alert-dialog" | "confirm-dialog" | "sheet"
+
+function EditWithConfirm({ inner, outerAutoFocus = false }: { inner: StackedInner; outerAutoFocus?: boolean }) {
+  const [edit, setEdit] = React.useState(false)
+  const [confirm, setConfirm] = React.useState(false)
+  const discardBoth = () => {
+    setConfirm(false)
+    setEdit(false)
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setEdit(true)}>
+        メモを編集
+      </button>
+      <Dialog open={edit} onOpenChange={setEdit}>
+        <DialogContent>
+          <DialogTitle>メモ</DialogTitle>
+          <Input aria-label="メモの本文" autoFocus={outerAutoFocus} />
+          <button type="button" onClick={() => setConfirm(true)}>
+            破棄
+          </button>
+        </DialogContent>
+      </Dialog>
+      {inner === "alert-dialog" && (
+        <AlertDialog open={confirm} onOpenChange={setConfirm}>
+          <AlertDialogContent>
+            <AlertDialogTitle>変更を破棄しますか？</AlertDialogTitle>
+            <AlertDialogCancel>やめる</AlertDialogCancel>
+            <button type="button" onClick={discardBoth}>
+              破棄する
+            </button>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {inner === "confirm-dialog" && (
+        <ConfirmDialog
+          open={confirm}
+          onOpenChange={setConfirm}
+          title="変更を破棄しますか？"
+          confirmLabel="破棄する"
+          onConfirm={() => setEdit(false)}
+        />
+      )}
+      {inner === "sheet" && (
+        <Sheet open={confirm} onOpenChange={setConfirm}>
+          <SheetContent side="bottom">
+            <SheetTitle>変更を破棄しますか？</SheetTitle>
+            <button type="button" onClick={discardBoth}>
+              破棄する
+            </button>
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+describe("#1054 Dialog の上に重ねた確認で両方を一度に閉じると、最初に開いたボタンへ戻る", () => {
+  const cases: { inner: StackedInner; outerAutoFocus?: boolean; label: string }[] = [
+    { inner: "alert-dialog", label: "AlertDialog" },
+    { inner: "alert-dialog", outerAutoFocus: true, label: "AlertDialog（下の Dialog の入力欄に autoFocus）" },
+    { inner: "confirm-dialog", label: "ConfirmDialog" },
+    { inner: "sheet", label: "下からの Sheet（閉じる動きを自前で持つ forceMount の変種）" },
+  ]
+  for (const { inner, outerAutoFocus, label } of cases) {
+    it(label, async () => {
+      await mount(<EditWithConfirm inner={inner} outerAutoFocus={outerAutoFocus} />)
+      await wait(50)
+      const opener = await button("メモを編集")
+      await openWithKeyboard("メモを編集")
+      await openWithKeyboard("破棄")
+      const confirmButton = await button("破棄する")
+      confirmButton.focus()
+      expect(document.activeElement).toBe(confirmButton)
+      await userEvent.keyboard("{Enter}")
+      await waitUntilOverlays(0)
+      expect(document.querySelectorAll("[role='dialog'],[role='alertdialog']")).toHaveLength(0)
+      expect(document.activeElement).toBe(opener)
+    })
+  }
+
+  it("上の確認だけを閉じると、下の Dialog の「破棄」へ戻る（今の動きを変えない）", async () => {
+    await mount(<EditWithConfirm inner="confirm-dialog" />)
+    await wait(50)
+    await openWithKeyboard("メモを編集")
+    const innerOpener = await button("破棄")
+    await openWithKeyboard("破棄")
+    await userEvent.keyboard("{Escape}")
+    await waitUntilOverlays(1)
+    expect(document.activeElement).toBe(innerOpener)
+  })
 })
