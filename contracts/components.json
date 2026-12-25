@@ -854,7 +854,8 @@
         "input の id / name / aria-* / data-* / ref を転送。onFocus / onBlur / onKeyDown は内部処理と合成（issue #655）"
       ],
       "accessibility": [
-        "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
+        "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）",
+        "native の NumberInput の − / ＋ は、役割 button・名前（decrementLabel / incrementLabel。既定「減らす」「増やす」で Web と同じ語）・押せない状態（最小・最大に達した・disabled）を部品が既定で持つ（issue #1021）。数の欄の名前は accessibilityLabel で渡す（native の FormField はラベルを欄に結ばないので、何の数かを読ませるには渡す。省略時は付けない）。QuantitySelector も同じ"
       ]
     },
     {
