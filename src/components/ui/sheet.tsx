@@ -1,4 +1,10 @@
-import { captureOpener, restoreOpenerFocus, takeOpener } from "@/lib/focus-restore"
+import {
+  captureOpener,
+  restoreOpenerFocus,
+  takeOpener,
+  useOpenerSnapshot,
+  type OpenerSnapshot,
+} from "@/lib/focus-restore"
 import { guardEscapeDuringIme } from "@/lib/ime"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -128,6 +134,11 @@ interface SheetRootContextValue {
    * 開閉の単位である Sheet 側に置いて、作り直しをまたいで引き継ぐ。
    */
   restoreFocusRef: React.RefObject<HTMLElement | null>
+  /**
+   * #1029: open が偽から真になった描画の時点のフォーカス。中の入力欄の autoFocus で
+   * restoreFocusRef への記録が走らなかったときの戻り先に使う。
+   */
+  openerAtOpen: OpenerSnapshot
   /** いま開いているか。下シート・snap・swipeToClose は閉じる動きの間だけ Content を残すのに使う */
   open: boolean
   /** 開いた時刻（performance.now）。開いたまま Content が作り直されたときに入場を再生しないため */
@@ -182,7 +193,8 @@ function handleSheetCloseAutoFocus(
     if (!event.defaultPrevented) event.preventDefault()
     return
   }
-  const opener = takeOpener(restoreFocusRef)
+  // #1029: 中の入力欄の autoFocus で記録が無いときは、Sheet が開いた瞬間に控えた要素へ戻す。
+  const opener = takeOpener(restoreFocusRef, sheetRoot?.openerAtOpen)
   onCloseAutoFocus?.(event)
   if (event.defaultPrevented) return
   if (!restoreFocusOnClose) {
@@ -625,6 +637,7 @@ function Sheet({
   const openRef = React.useRef(actualOpen)
   const contentCountRef = React.useRef(0)
   const restoreFocusRef = React.useRef<HTMLElement | null>(null)
+  const openerAtOpen = useOpenerSnapshot(actualOpen)
   const openedAtRef = React.useRef<number | null>(null)
   React.useEffect(() => {
     openRef.current = actualOpen
@@ -641,10 +654,11 @@ function Sheet({
       openRef,
       contentCountRef,
       restoreFocusRef,
+      openerAtOpen,
       open: actualOpen,
       openedAtRef,
     }),
-    [handleOpenChange, actualOpen]
+    [handleOpenChange, actualOpen, openerAtOpen]
   )
 
   return (
