@@ -282,9 +282,28 @@ export function ActionTile({
         ) : null}
       </View>
       {hasBottomRow && (
-        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: scales.spacing.scale[2] }}>
+        // 説明と meta が 1 行に並ばないときは meta を次の行（右端）へ送る（issue #1019）。以前は
+        // 折り返さず、文字を大きくすると meta が行の幅を取り、説明が縦に細く潰れた（倍率 1.647 で
+        // 1 文字ずつ）。説明は中身の幅（flexBasis: auto）で並べるので、1 行に並ぶときの見た目・
+        // 高さは従来と同じ。Web（#293）の「説明の最小幅 60%」は採らない: 短い説明と長めの meta が
+        // 標準の文字で 1 行に収まっていても meta が次の行へ落ちる（用語トレーニングの 3 枚で起きる）
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            columnGap: scales.spacing.scale[2],
+            rowGap: scales.spacing.scale[1],
+          }}
+        >
           {typeof description === "string" ? (
-            <RNText style={[resolveTypo("body.sm"), { color: theme.text["medium-emphasis"], flex: 1 }]}>
+            <RNText
+              style={[
+                resolveTypo("body.sm"),
+                { color: theme.text["medium-emphasis"], flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
+              ]}
+            >
               {description}
             </RNText>
           ) : (
