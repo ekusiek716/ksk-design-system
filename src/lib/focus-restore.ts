@@ -18,6 +18,8 @@ import { getActiveElement } from "./active-element"
  * - 戻すときは `preventScroll: true`。画面外の行へ一覧がスクロールで飛ばないようにする。
  * - メニューの項目から開いたときは、項目が消えていればメニューのトリガーへ戻す
  *   （下の menuTriggerFallback）。
+ * - 閉じた時点でフォーカスがほかの開いているモーダルの中にあり、opener がその外なら戻さない
+ *   （閉じると同時に別のダイアログを開いた場合。#1044。下の restoreOpenerFocus）。
  */
 
 type OpenerRef = { current: HTMLElement | null } | null | undefined
@@ -163,10 +165,58 @@ export function canRestoreFocusTo(opener: HTMLElement | null): opener is HTMLEle
 }
 
 /**
+ * 開いているモーダルな層。DS の Dialog / Sheet / AlertDialog は modal のときだけ aria-modal="true" を
+ * 出す（#505）。DS の 3 種に限らず、CoachMarkOverlay や使う側が作った aria-modal="true" の
+ * role=dialog / alertdialog も同じく「フォーカスを閉じ込めている層」として扱う。
+ */
+const OPEN_MODAL_SELECTOR = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
+
+/** shadow root の境目を越えて親をたどる（getActiveElement は open な shadow root の中まで降りるため） */
+function composedParent(node: Node): Node | null {
+  if (node.parentNode) return node.parentNode
+  const root = node.getRootNode()
+  return root instanceof ShadowRoot ? root.host : null
+}
+
+/**
+ * #1044: 今のフォーカスが、ほかの開いているモーダルの中にあれば、そのモーダルを返す。
+ * onCloseAutoFocus は Radix の FocusScope が外れた後（退場の動きが終わって Presence が Content を
+ * 外した後の setTimeout の中）に呼ばれるので、閉じた側の Content はもう DOM に無く、見つかるのは別の層だけ。
+ */
+function openModalContainingFocus(): HTMLElement | null {
+  const active = getActiveElement()
+  if (!active?.isConnected) return null
+  for (let node: Node | null = active; node; node = composedParent(node)) {
+    if (node instanceof Element && node.matches(OPEN_MODAL_SELECTOR)) return node as HTMLElement
+  }
+  return null
+}
+
+function containsComposed(ancestor: Node, node: Node): boolean {
+  for (let current: Node | null = node; current; current = composedParent(current)) {
+    if (current === ancestor) return true
+  }
+  return false
+}
+
+/**
  * onCloseAutoFocus の中で呼ぶ。opener へ戻せるときだけ既定の復帰を止めて
  * `focus({ preventScroll: true })` する。戻せないときは何もしない（Radix 既定に任せる）。
+ * ただし、フォーカスがほかの開いているモーダルの中にあるときは下のとおり既定の復帰も止める。
+ *
+ * #1044: 閉じると同時に別のモーダルを開いた（「次へ」で Dialog A → Dialog B 等）ときは、
+ * フォーカスはもう B の中にある。ここで opener（B の外）へ戻すと、B が開いたまま打った文字が
+ * B に入らず Tab も背面を巡る（B の入力欄の autoFocus は Radix の閉じ込めの監視より先に走るので
+ * 引き戻されない）。そのため、フォーカスがほかの開いているモーダルの中にあり、opener がその
+ * モーダルの外なら、戻さずに既定の復帰（Radix が開く前のフォーカスや Trigger へ戻す）も止める。
+ * opener が同じモーダルの中（重ねて開いた層を閉じた等）なら従来どおり戻す。
  */
 export function restoreOpenerFocus(event: Event, opener: HTMLElement | null): void {
+  const focusedModal = openModalContainingFocus()
+  if (focusedModal && !(canRestoreFocusTo(opener) && containsComposed(focusedModal, opener))) {
+    event.preventDefault()
+    return
+  }
   if (!canRestoreFocusTo(opener)) return
   event.preventDefault()
   opener.focus({ preventScroll: true })

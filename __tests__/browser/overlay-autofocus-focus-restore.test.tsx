@@ -508,3 +508,275 @@ describe("#1029 今の動きを変えない場合", () => {
     expect(document.activeElement).not.toBe(opener)
   })
 })
+
+/**
+ * #1044: 1 つ目を閉じると同時に 2 つ目を開く作り（「次へ」で別のダイアログへ切り替える等）では、
+ * 1 つ目の退場の動きが終わったときの「開いたボタンへ戻す」処理が、開いたままの 2 つ目の外へ
+ * フォーカスを持ち出していた。2 つ目の入力欄に autoFocus があると、Radix の閉じ込めの監視
+ * （effect で付く）より先にフォーカスが入るので、閉じ込めが引き戻さない。
+ */
+type ChainFirst = "dialog" | "sheet" | "alert-dialog"
+type ChainSecond = "dialog" | "alert-dialog"
+
+function Chain({
+  first = "dialog",
+  second = "dialog",
+  firstAutoFocus,
+  secondAutoFocus,
+}: {
+  first?: ChainFirst
+  second?: ChainSecond
+  firstAutoFocus: boolean
+  secondAutoFocus: boolean
+}) {
+  const [firstOpen, setFirstOpen] = React.useState(false)
+  const [secondOpen, setSecondOpen] = React.useState(false)
+  const firstBody = (
+    <>
+      <Input aria-label="手順 1 の入力" autoFocus={firstAutoFocus} />
+      <button
+        type="button"
+        onClick={() => {
+          setFirstOpen(false)
+          setSecondOpen(true)
+        }}
+      >
+        次へ
+      </button>
+    </>
+  )
+  const secondBody = (
+    <>
+      <Input aria-label="手順 2 の入力" autoFocus={secondAutoFocus} />
+      <button type="button" onClick={() => setSecondOpen(false)}>
+        完了
+      </button>
+    </>
+  )
+  return (
+    <>
+      <button type="button" onClick={() => setFirstOpen(true)}>
+        手順を始める
+      </button>
+      {first === "dialog" && (
+        <Dialog open={firstOpen} onOpenChange={setFirstOpen}>
+          <DialogContent>
+            <DialogTitle>手順 1</DialogTitle>
+            {firstBody}
+          </DialogContent>
+        </Dialog>
+      )}
+      {first === "alert-dialog" && (
+        <AlertDialog open={firstOpen} onOpenChange={setFirstOpen}>
+          <AlertDialogContent>
+            <AlertDialogTitle>手順 1</AlertDialogTitle>
+            {firstBody}
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {first === "sheet" && (
+        <Sheet open={firstOpen} onOpenChange={setFirstOpen}>
+          <SheetContent side="bottom">
+            <SheetTitle>手順 1</SheetTitle>
+            {firstBody}
+          </SheetContent>
+        </Sheet>
+      )}
+      {second === "dialog" ? (
+        <Dialog open={secondOpen} onOpenChange={setSecondOpen}>
+          <DialogContent>
+            <DialogTitle>手順 2</DialogTitle>
+            {secondBody}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <AlertDialog open={secondOpen} onOpenChange={setSecondOpen}>
+          <AlertDialogContent>
+            <AlertDialogTitle>手順 2</AlertDialogTitle>
+            {secondBody}
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </>
+  )
+}
+
+/** 1 つ目を開いて「次へ」を押し、1 つ目の退場の動きが終わるまで待つ */
+async function runChain() {
+  await wait(50)
+  await openWithKeyboard("手順を始める")
+  ;(await button("次へ")).focus()
+  await userEvent.keyboard("{Enter}")
+  await waitUntilOverlays(1)
+  // Radix は退場後の setTimeout の中で閉じたときの戻し処理を呼ぶ
+  await wait(100)
+}
+
+function secondLayer(): HTMLElement {
+  const layers = Array.from(document.querySelectorAll<HTMLElement>("[role='dialog'],[role='alertdialog']"))
+  expect(layers).toHaveLength(1)
+  return layers[0]
+}
+
+describe("#1044 閉じると同時に別のダイアログを開いても、閉じた側がフォーカスを外へ持ち出さない", () => {
+  for (const firstAutoFocus of [true, false]) {
+    for (const secondAutoFocus of [true, false]) {
+      it(`Dialog → Dialog（1 つ目の autoFocus ${firstAutoFocus ? "あり" : "なし"}・2 つ目 ${secondAutoFocus ? "あり" : "なし"}）`, async () => {
+        await mount(<Chain firstAutoFocus={firstAutoFocus} secondAutoFocus={secondAutoFocus} />)
+        await runChain()
+        const layer = secondLayer()
+        expect(layer.textContent).toContain("手順 2")
+        expect(layer.contains(document.activeElement)).toBe(true)
+        if (secondAutoFocus) {
+          expect(document.activeElement?.getAttribute("aria-label")).toBe("手順 2 の入力")
+          // 打った文字が 2 つ目の入力欄に入る
+          await userEvent.keyboard("abc")
+          expect((document.activeElement as HTMLInputElement).value).toBe("abc")
+        }
+      })
+    }
+  }
+
+  it("Sheet → Dialog（両方に autoFocus）", async () => {
+    await mount(<Chain first="sheet" firstAutoFocus secondAutoFocus />)
+    await runChain()
+    const layer = secondLayer()
+    expect(layer.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("手順 2 の入力")
+  })
+
+  it("AlertDialog → Dialog（両方に autoFocus）", async () => {
+    await mount(<Chain first="alert-dialog" firstAutoFocus secondAutoFocus />)
+    await runChain()
+    const layer = secondLayer()
+    expect(layer.getAttribute("role")).toBe("dialog")
+    expect(layer.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("手順 2 の入力")
+  })
+
+  it("Dialog → AlertDialog（両方に autoFocus）", async () => {
+    await mount(<Chain second="alert-dialog" firstAutoFocus secondAutoFocus />)
+    await runChain()
+    const layer = secondLayer()
+    expect(layer.getAttribute("role")).toBe("alertdialog")
+    expect(layer.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("手順 2 の入力")
+  })
+
+  it("開いたまま DialogContent の key を替えても（両方に autoFocus）、新しい中身からフォーカスが出ない", async () => {
+    function Steps() {
+      const [open, setOpen] = React.useState(false)
+      const [step, setStep] = React.useState(1)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            手順を始める
+          </button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent key={step}>
+              <DialogTitle>{`手順 ${step}`}</DialogTitle>
+              <Input aria-label={`手順 ${step} の入力`} autoFocus />
+              <button type="button" onClick={() => setStep((s) => s + 1)}>
+                次へ
+              </button>
+            </DialogContent>
+          </Dialog>
+        </>
+      )
+    }
+    await mount(<Steps />)
+    await wait(50)
+    await openWithKeyboard("手順を始める")
+    ;(await button("次へ")).focus()
+    await userEvent.keyboard("{Enter}")
+    await waitUntilOverlays(1)
+    await wait(100)
+    const layer = secondLayer()
+    expect(layer.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("手順 2 の入力")
+  })
+})
+
+describe("#1044 の直しで #1030 の動きを変えない", () => {
+  it("中の入力欄に autoFocus がある Dialog を閉じると、開いたボタンへ戻る", async () => {
+    await mount(<App kind="dialog" autoFocus />)
+    await wait(50)
+    const opener = await button("タスクを追加")
+    await openWithKeyboard("タスクを追加")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("タスク名")
+    await closeBy("escape")
+    await waitUntilOverlays(0)
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it("同時に開いた 2 つ目（autoFocus あり）を閉じると、すべて閉じ、フォーカスが消えた要素に残らない", async () => {
+    await mount(<Chain firstAutoFocus secondAutoFocus />)
+    await runChain()
+    ;(await button("完了")).focus()
+    await userEvent.keyboard("{Enter}")
+    await waitUntilOverlays(0)
+    expect(document.querySelectorAll("[role='dialog'],[role='alertdialog']")).toHaveLength(0)
+    // 2 つ目の戻り先（1 つ目の「次へ」）はもう DOM に無いので、戻し方は #1044 の前と同じ
+    //（Radix の既定に任せる）。どこへ落ちても、消えた要素にフォーカスが残っていないことだけを見る
+    expect(document.activeElement?.isConnected).toBe(true)
+  })
+
+  it("Dialog の上に重ねて開いた Dialog（中に autoFocus）を閉じると上の開いたボタンへ、下を閉じると最初のボタンへ戻る", async () => {
+    function Stacked() {
+      const [outer, setOuter] = React.useState(false)
+      const [inner, setInner] = React.useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => setOuter(true)}>
+            タスクを開く
+          </button>
+          <Dialog open={outer} onOpenChange={setOuter}>
+            <DialogContent>
+              <DialogTitle>タスク</DialogTitle>
+              <Input aria-label="タスクのメモ" autoFocus />
+              <button type="button" onClick={() => setInner(true)}>
+                サブタスクを追加
+              </button>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={inner} onOpenChange={setInner}>
+            <DialogContent>
+              <DialogTitle>新しいサブタスク</DialogTitle>
+              <TaskForm autoFocus close={() => setInner(false)} />
+            </DialogContent>
+          </Dialog>
+        </>
+      )
+    }
+    await mount(<Stacked />)
+    await wait(50)
+    const outerOpener = await button("タスクを開く")
+    await openWithKeyboard("タスクを開く")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("タスクのメモ")
+    const innerOpener = await button("サブタスクを追加")
+    await openWithKeyboard("サブタスクを追加")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("タスク名")
+    await closeBy("escape")
+    await waitUntilOverlays(1)
+    expect(document.activeElement).toBe(innerOpener)
+    await userEvent.keyboard("{Escape}")
+    await waitUntilOverlays(0)
+    expect(document.activeElement).toBe(outerOpener)
+  })
+
+  for (const kind of ["dialog", "sheet"] as const) {
+    it(`${kind}: 開いてすぐ閉じる（入場の動きの途中で閉じる）を 3 回続けても、毎回開いたボタンへ戻る`, async () => {
+      await mount(<App kind={kind} autoFocus />)
+      await wait(50)
+      const opener = await button("タスクを追加")
+      for (let i = 0; i < 3; i++) {
+        opener.focus()
+        await userEvent.keyboard("{Enter}")
+        await wait(30)
+        await userEvent.keyboard("{Escape}")
+        await waitUntilOverlays(0)
+        expect(document.activeElement).toBe(opener)
+      }
+    })
+  }
+})
