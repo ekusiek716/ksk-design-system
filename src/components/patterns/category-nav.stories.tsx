@@ -39,8 +39,39 @@ export const WithSelection: Story = {
     return (
       <div className="bg-[var(--Surface-Primary)]">
         <CategoryNav
+          aria-label="カテゴリで絞り込む"
           items={sampleItems.map((item, i) => ({
             ...item,
+            isSelected: i === selected,
+            onClick: () => setSelected(i),
+          }))}
+        />
+      </div>
+    )
+  },
+}
+
+/**
+ * 長い名前は 56px の幅で折り返し、行数では切らない（issue #1042）。
+ * 件数など画面に無い情報は、項目ごとの `ariaLabel` で読み上げにだけ足す（表示している名前を先頭に含める）。
+ */
+export const LongNamesAndCounts: Story = {
+  render: () => {
+    const [selected, setSelected] = useState(1)
+    const items = [
+      { name: "すべて", count: 42 },
+      { name: "カラーボックス・収納棚", count: 17 },
+      { name: "かご", count: 9 },
+      { name: "Accessories", count: 5 },
+    ]
+    return (
+      <div className="bg-[var(--Surface-Primary)]">
+        <CategoryNav
+          aria-label="カテゴリで絞り込む"
+          items={items.map((item, i) => ({
+            name: item.name,
+            imageUrl: PLACEHOLDER,
+            ariaLabel: `${item.name}、${item.count} 点`,
             isSelected: i === selected,
             onClick: () => setSelected(i),
           }))}
