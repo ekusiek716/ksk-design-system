@@ -7,7 +7,9 @@ import { page } from "vitest/browser"
 /**
  * native の Dialog・AlertDialog・ConfirmDialog は、文字を大きくして中身が画面より高くなっても、
  * footer のボタンが画面の中に残り、見出し・説明はスクロールで読めること（issue #1024）。
- * 標準の文字の範囲（倍率 1〜1.353）では、見た目（位置・大きさ）が直す前と同じであること。
+ * 標準の文字の範囲（倍率 1〜1.353）では、見た目（位置・大きさ）が直す前と同じであること
+ * （直す前の部品をそのまま写した fixtures/native-dialog-before-1024.tsx を同じブラウザで描き、並べて比べる。
+ * 書体で寸法が変わるので、数値は固定しない。macOS と CI の Linux で文字の幅が違う）。
  *
  * 文字の倍率（RN の fontScale）は、`resolveTypo` が返す fontSize と lineHeight だけを倍率倍にして
  * 再現する（iOS・Android の RN は Text の文字と行の高さだけを倍率倍にし、余白・枠・gap は変えない）。
@@ -53,6 +55,7 @@ import { Dialog } from "@/native/components/Dialog"
 import { Button } from "@/native/components/Button"
 import { ThemeProvider } from "@/native/theme/ThemeProvider"
 import { SafeAreaInsetsProvider } from "@/native/theme/SafeAreaInsetsProvider"
+import { AlertDialogBefore1024, DialogBefore1024 } from "./fixtures/native-dialog-before-1024"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root | undefined
@@ -133,68 +136,72 @@ const submitDialog = (
 )
 
 // ---------------------------------------------------------------------------
-// 標準の文字の範囲: 直す前（main@db919f6）と同じ寸法
+// 標準の文字の範囲: 直す前（main@db919f6 の写し）と同じ寸法
 // ---------------------------------------------------------------------------
 
-type Rect = { top: number; bottom: number; left: number; right: number }
-/** main@db919f6（直す前）の同じテストの実測。横並び・右寄せ・パネルは中央 */
-const BEFORE_FIX: { w: number; h: number; k: number; panel: Rect; title: Rect; desc: Rect; cancel: Rect; confirm: Rect }[] = [
-  {
-    w: 375, h: 667, k: 1,
-    panel: { top: 224, bottom: 443, left: 16, right: 359 },
-    title: { top: 244, bottom: 271, left: 36, right: 339 },
-    desc: { top: 283, bottom: 367, left: 36, right: 339 },
-    cancel: { top: 379, bottom: 423, left: 121.6, right: 231 },
-    confirm: { top: 379, bottom: 423, left: 239, right: 339 },
-  },
-  {
-    w: 393, h: 852, k: 1,
-    panel: { top: 316.5, bottom: 535.5, left: 16, right: 377 },
-    title: { top: 336.5, bottom: 363.5, left: 36, right: 357 },
-    desc: { top: 375.5, bottom: 459.5, left: 36, right: 357 },
-    cancel: { top: 471.5, bottom: 515.5, left: 139.6, right: 249 },
-    confirm: { top: 471.5, bottom: 515.5, left: 257, right: 357 },
-  },
-  {
-    w: 375, h: 667, k: 1.353,
-    panel: { top: 185.5, bottom: 481.5, left: 16, right: 359 },
-    title: { top: 205.5, bottom: 242, left: 36, right: 339 },
-    desc: { top: 254, bottom: 405.5, left: 36, right: 339 },
-    cancel: { top: 417.5, bottom: 461.5, left: 84.5, right: 216.8 },
-    confirm: { top: 417.5, bottom: 461.5, left: 224.8, right: 339 },
-  },
-]
+const submitDialogBefore = (
+  <AlertDialogBefore1024 open onClose={() => {}} title={TITLE} description={DESC} confirmLabel={CONFIRM} cancelLabel={CANCEL} />
+)
 
-function expectSameRect(actual: DOMRect, expected: Rect) {
+type Rect = { top: number; bottom: number; left: number; right: number }
+const rectOf = (el: HTMLElement): Rect => {
+  const b = box(el)
+  return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }
+}
+
+function expectSameRect(actual: DOMRect | Rect, expected: Rect) {
   expect(Math.abs(actual.top - expected.top)).toBeLessThanOrEqual(0.6)
   expect(Math.abs(actual.bottom - expected.bottom)).toBeLessThanOrEqual(0.6)
   expect(Math.abs(actual.left - expected.left)).toBeLessThanOrEqual(0.6)
   expect(Math.abs(actual.right - expected.right)).toBeLessThanOrEqual(0.6)
 }
 
-describe("標準の文字の範囲では、見た目が直す前と同じ（#1024）", () => {
-  for (const b of BEFORE_FIX) {
-    it(`${b.w}×${b.h}・倍率 ${b.k}: パネル・見出し・説明・ボタンの位置と大きさが同じ`, async () => {
-      await mount(submitDialog, b.w, b.h, b.k)
-      expectSameRect(box(panelOf(TITLE)), b.panel)
-      expectSameRect(box(textEl(TITLE)), b.title)
-      expectSameRect(box(textEl(DESC)), b.desc)
-      expectSameRect(box(buttonOf(CANCEL)), b.cancel)
-      expectSameRect(box(buttonOf(CONFIRM)), b.confirm)
-      // 中身は収まっているのでスクロールは止めたまま
-      expect(getComputedStyle(scrollerOf(TITLE)).overflowY).toBe("hidden")
-    })
+/** 提出の確認の各部の位置と大きさ */
+function submitRects() {
+  return {
+    panel: rectOf(panelOf(TITLE)),
+    title: rectOf(textEl(TITLE)),
+    desc: rectOf(textEl(DESC)),
+    cancel: rectOf(buttonOf(CANCEL)),
+    confirm: rectOf(buttonOf(CONFIRM)),
   }
+}
+
+const STANDARD: [number, number, number][] = [
+  [375, 667, 1],
+  [393, 852, 1],
+  [320, 568, 1],
+  [375, 667, 1.118],
+  [375, 667, 1.235],
+  [375, 667, 1.353],
+  [393, 852, 1.353],
+]
+
+describe("標準の文字の範囲では、見た目が直す前と同じ（#1024）", () => {
+  it.each(STANDARD)("%s×%s・倍率 %s: パネル・見出し・説明・ボタンの位置と大きさが直す前と同じ", async (w, h, k) => {
+    await mount(submitDialogBefore, w, h, k)
+    const before = submitRects()
+    // 直す前は横並び・右寄せ（同じ行）。この前提が崩れたら比べる意味が無い
+    expect(Math.abs(before.cancel.top - before.confirm.top)).toBeLessThanOrEqual(0.5)
+
+    await mount(submitDialog, w, h, k)
+    const after = submitRects()
+    for (const key of ["panel", "title", "desc", "cancel", "confirm"] as const) expectSameRect(after[key], before[key])
+    // 中身は収まっているのでスクロールは止めたまま
+    expect(getComputedStyle(scrollerOf(TITLE)).overflowY).toBe("hidden")
+  })
 
   it("safe-area を供給しても、center のパネルの位置は変わらない（上下に同じ量を空ける）", async () => {
+    await mount(submitDialogBefore, 393, 852, 1)
+    const before = submitRects()
     await mount(
       <SafeAreaInsetsProvider insets={{ top: 59, bottom: 34 }}>{submitDialog}</SafeAreaInsetsProvider>,
       393,
       852,
       1,
     )
-    expectSameRect(box(panelOf(TITLE)), BEFORE_FIX[1].panel)
-    expectSameRect(box(buttonOf(CONFIRM)), BEFORE_FIX[1].confirm)
+    expectSameRect(rectOf(panelOf(TITLE)), before.panel)
+    expectSameRect(rectOf(buttonOf(CONFIRM)), before.confirm)
   })
 })
 
@@ -317,74 +324,69 @@ describe("大きな文字でも、模試の「提出しますか？」のボタ�
   })
 })
 
-const listDialog = (
-  <Dialog
-    open
-    onClose={() => {}}
-    title="問題一覧"
-    description="タップで移動。青＝回答済み"
-    footer={
-      <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Button variant="secondary" onPress={() => {}} accessibilityLabel="縮小">
-          ー
-        </Button>
-        <Button variant="secondary" onPress={() => {}} accessibilityLabel="拡大">
-          ＋
-        </Button>
-        <View style={{ flex: 1 }}>
-          <Button variant="primary" onPress={() => {}}>
-            閉じる
+function listDialogOf(Impl: typeof Dialog | typeof DialogBefore1024) {
+  return (
+    <Impl
+      open
+      onClose={() => {}}
+      title="問題一覧"
+      description="タップで移動。青＝回答済み"
+      footer={
+        <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Button variant="secondary" onPress={() => {}} accessibilityLabel="縮小">
+            ー
           </Button>
+          <Button variant="secondary" onPress={() => {}} accessibilityLabel="拡大">
+            ＋
+          </Button>
+          <View style={{ flex: 1 }}>
+            <Button variant="primary" onPress={() => {}}>
+              閉じる
+            </Button>
+          </View>
         </View>
-      </View>
-    }
-  >
-    <ScrollView testID="inner-list" style={{ maxHeight: 360 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {Array.from({ length: 60 }, (_, i) => (
-          <View key={i} style={{ width: 44, height: 44 }} />
-        ))}
-      </View>
-    </ScrollView>
-  </Dialog>
-)
+      }
+    >
+      <ScrollView testID="inner-list" style={{ maxHeight: 360 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {Array.from({ length: 60 }, (_, i) => (
+            <View key={i} style={{ width: 44, height: 44 }} />
+          ))}
+        </View>
+      </ScrollView>
+    </Impl>
+  )
+}
+const listDialog = listDialogOf(Dialog)
 
-/** main@db919f6（直す前）の同じテストの実測 */
-const LIST_BEFORE_FIX: { w: number; h: number; panel: Rect; inner: Rect; minus: Rect; plus: Rect; close: Rect }[] = [
-  {
-    w: 375, h: 667,
-    panel: { top: 66, bottom: 601, left: 16, right: 359 },
-    inner: { top: 165, bottom: 525, left: 36, right: 339 },
-    minus: { top: 537, bottom: 581, left: 36, right: 91.5 },
-    plus: { top: 537, bottom: 581, left: 99.5, right: 155 },
-    close: { top: 537, bottom: 581, left: 163, right: 339 },
-  },
-  {
-    w: 393, h: 852,
-    panel: { top: 158.5, bottom: 693.5, left: 16, right: 377 },
-    inner: { top: 257.5, bottom: 617.5, left: 36, right: 357 },
-    minus: { top: 629.5, bottom: 673.5, left: 36, right: 91.5 },
-    plus: { top: 629.5, bottom: 673.5, left: 99.5, right: 155 },
-    close: { top: 629.5, bottom: 673.5, left: 163, right: 357 },
-  },
-]
+function listRects() {
+  const inner = document.querySelector<HTMLElement>('[data-testid="inner-list"]')
+  if (!inner) throw new Error("inner list not found")
+  return {
+    panel: rectOf(panelOf("問題一覧")),
+    inner: rectOf(inner),
+    minus: rectOf(buttonOf("ー")),
+    plus: rectOf(buttonOf("＋")),
+    close: rectOf(buttonOf("閉じる")),
+  }
+}
 
 describe("children に ScrollView・footer に flex: 1 の行を渡す Dialog（資格アプリの「問題一覧」「図の拡大表示」の形）も、標準の文字では直す前と同じ（#1024）", () => {
-  for (const b of LIST_BEFORE_FIX) {
-    it(`${b.w}×${b.h}・倍率 1: 位置と大きさが同じ・スクロールするのは中の一覧だけ`, async () => {
-      await mount(listDialog, b.w, b.h, 1)
-      const inner = document.querySelector<HTMLElement>('[data-testid="inner-list"]')!
-      expectSameRect(box(panelOf("問題一覧")), b.panel)
-      expectSameRect(box(inner), b.inner)
-      expectSameRect(box(buttonOf("ー")), b.minus)
-      expectSameRect(box(buttonOf("＋")), b.plus)
-      expectSameRect(box(buttonOf("閉じる")), b.close)
-      // 外側（Dialog の中身の枠）はスクロールを止め、中の一覧が従来どおりスクロールする
-      expect(getComputedStyle(scrollerOf("問題一覧")).overflowY).toBe("hidden")
-      expect(inner.scrollHeight).toBeGreaterThan(inner.clientHeight)
-      expect(getComputedStyle(inner).overflowY).toBe("auto")
-    })
-  }
+  it.each([
+    [375, 667],
+    [393, 852],
+  ])("%s×%s・倍率 1: 位置と大きさが直す前と同じ・スクロールするのは中の一覧だけ", async (w, h) => {
+    await mount(listDialogOf(DialogBefore1024), w, h, 1)
+    const before = listRects()
+    await mount(listDialog, w, h, 1)
+    const after = listRects()
+    for (const key of ["panel", "inner", "minus", "plus", "close"] as const) expectSameRect(after[key], before[key])
+    const inner = document.querySelector<HTMLElement>('[data-testid="inner-list"]')!
+    // 外側（Dialog の中身の枠）はスクロールを止め、中の一覧が従来どおりスクロールする
+    expect(getComputedStyle(scrollerOf("問題一覧")).overflowY).toBe("hidden")
+    expect(inner.scrollHeight).toBeGreaterThan(inner.clientHeight)
+    expect(getComputedStyle(inner).overflowY).toBe("auto")
+  })
 
   it("大きな文字（375×667・倍率 3.118）では、footer の行が画面の中に残り、外側がスクロールする", async () => {
     await mount(listDialog, 375, 667, 3.118)
