@@ -30,6 +30,8 @@ vi.mock("react-native", () => ({
     hosts.scrolls.push(props)
     return props.children
   },
+  // Modal の中身を包むキーボードの回避（issue #1032）。並べ方の検査には関係しない
+  KeyboardAvoidingView: ({ children }: { children: React.ReactNode }) => children,
   useWindowDimensions: () => ({ width: 375, height: 667, scale: 2, fontScale: hosts.fontScale }),
   Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
   StyleSheet: { flatten: (s: unknown) => s, create: (s: unknown) => s },

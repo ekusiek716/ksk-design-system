@@ -19,6 +19,9 @@ vi.mock("react-native", () => ({
   Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   // native Dialog は見出し・説明・children を ScrollView に入れる（issue #1024）
   ScrollView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  // native Dialog は Modal の中身を KeyboardAvoidingView で包む（issue #1032）
+  KeyboardAvoidingView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Platform: { OS: "ios" },
 }))
 vi.mock("../src/native/components/Sheet", () => ({
   Sheet: ({

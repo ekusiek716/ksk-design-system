@@ -1,5 +1,14 @@
 import React from "react"
-import { Modal, View, Pressable, ScrollView, Text as RNText, useWindowDimensions } from "react-native"
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  View,
+  Pressable,
+  ScrollView,
+  Text as RNText,
+  useWindowDimensions,
+} from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { useSafeAreaInsets } from "../theme/SafeAreaInsetsProvider"
 import { resolveFullscreenDialogPadding, resolveInsetEdge } from "../safe-area"
@@ -61,6 +70,15 @@ export interface DialogProps {
  *   ScrollView か `.map` で描く。長い一覧は Dialog でなく Sheet を使う
  * - children の中に縦の ScrollView を置くとき、Android は文字が大きくて外側もスクロールする間、中の
  *   ScrollView に `nestedScrollEnabled` が要る（標準の文字では外側のスクロールを止めているので要らない）
+ *
+ * ### キーボード（issue #1032）
+ * iOS は、中の入力欄でキーボードが出ると、Modal の中身全体をキーボードの上の高さに縮める（KeyboardAvoidingView の
+ * padding）。center はキーボードを除いた高さの中で中央、top は上寄せのまま。パネルが収まらないときは上の
+ * 「文字の大きさ・画面の高さ」と同じく見出し・説明・children がスクロールし、footer はキーボードの上に残る。
+ * fullscreen はパネルごと縮む（children の `flex: 1` の領域が縮む）。キーボードが出ていない間の位置・見た目は従来どおり。
+ * キーボードの分は Dialog が一手に持つので、children や Dialog の外を KeyboardAvoidingView で包んだり、
+ * 下の余白を足したりしない（二重に避ける）。
+ * Android は Sheet（#791）と同じく Modal の adjustResize に任せ、Dialog は何もしない。
  */
 export function Dialog({
   open,
@@ -110,95 +128,108 @@ export function Dialog({
   return (
     <Modal visible={open} transparent={!isFullscreen} animationType="fade" onRequestClose={onClose}>
       {/*
-        包みの Pressable 2 つ（背景をタップで閉じる・中のタップを止める）は accessible={false}。
-        RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
-        中の子を VoiceOver から見せない（Dialog 全体が 1 つの要素になり、フッターのボタンや
-        入力欄に届かない。Popover #890 と同じ）。
-        読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
-        Android の戻る（Modal の onRequestClose）と同じく常に onClose を呼ぶ
-        （dismissOnBackdrop は背景タップだけに効く）。
+        キーボードを避ける唯一の持ち主（issue #1032）。iOS の RN の Modal はキーボードを上に重ねるだけなので、
+        Modal の中身全体を包み、キーボードの高さぶん下を空ける（この包みは Modal の左上に置くので、包みの位置と
+        キーボードの位置は同じ座標で比べられ、keyboardVerticalOffset は要らない）。
+        Android は Sheet（#791）と同じく Modal の adjustResize に任せる（enabled=false で、ただの View と同じ）。
+        背景の色（暗い幕・fullscreen の面）は包みの側に持たせる。キーボードの裏（空けた分）まで色が続き、
+        半透明のキーボード越しに暗くない画面が透けない。キーボードが出ていない間は空ける量が 0 で、従来と同じ見た目。
       */}
-      <Pressable
-        onPress={() => dismissOnBackdrop && !isFullscreen && onClose()}
-        accessible={false}
-        onAccessibilityEscape={onClose}
-        style={{
-          flex: 1,
-          backgroundColor: isFullscreen ? theme.surface.primary : theme.overlay.dark,
-          alignItems: "center",
-          justifyContent: position === "top" ? "flex-start" : "center",
-          ...(isFullscreen
-            ? { padding: 0 }
-            : {
-                padding: outerPadding,
-                // "top" は画面上端寄せなので、ステータスバー分を余白に足す。下はホームインジケータ分
-                // （パネルが画面の下まで伸びたときだけ効く。issue #1024）
-                ...(position === "top"
-                  ? {
-                      paddingTop: outerPadding + resolveInsetEdge(insets, "top", safeArea),
-                      paddingBottom: outerPadding + resolveInsetEdge(insets, "bottom", safeArea),
-                    }
-                  : {
-                      // center は上下に同じ量を足して中央の位置を変えない（issue #1024）
-                      paddingVertical:
-                        outerPadding + resolveCenterDialogVerticalInset(insets, safeArea),
-                    }),
-              }),
-        }}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        enabled={Platform.OS === "ios"}
+        style={{ flex: 1, backgroundColor: isFullscreen ? theme.surface.primary : theme.overlay.dark }}
       >
+        {/*
+          包みの Pressable 2 つ（背景をタップで閉じる・中のタップを止める）は accessible={false}。
+          RN の Pressable は省略時 accessible=true で、iOS はそれを isAccessibilityElement にし、
+          中の子を VoiceOver から見せない（Dialog 全体が 1 つの要素になり、フッターのボタンや
+          入力欄に届かない。Popover #890 と同じ）。
+          読み上げ中に閉じる操作は VoiceOver の「戻る」ジェスチャ（onAccessibilityEscape）で残す。
+          Android の戻る（Modal の onRequestClose）と同じく常に onClose を呼ぶ
+          （dismissOnBackdrop は背景タップだけに効く）。
+        */}
         <Pressable
-          onPress={() => {}}
+          onPress={() => dismissOnBackdrop && !isFullscreen && onClose()}
           accessible={false}
+          onAccessibilityEscape={onClose}
           style={{
-            width: "100%",
-            // Dark primary matches the scrim over a primary screen; lift floating panels (#529).
-            backgroundColor: !isFullscreen && mode === "dark" ? theme.surface.secondary : theme.surface.primary,
-            gap,
+            flex: 1,
+            alignItems: "center",
+            justifyContent: position === "top" ? "flex-start" : "center",
             ...(isFullscreen
-              ? { flex: 1, borderRadius: 0, ...fullscreenPadding }
+              ? { padding: 0 }
               : {
-                  maxWidth: 480,
-                  borderRadius: scales.borderRadius["2xl"],
-                  padding: scales.spacing.scale[5],
-                  // 画面の高さ（外側の余白の内側）を超えるときは縮み、中のスクロールに任せる（issue #1024）
-                  flexShrink: 1,
+                  padding: outerPadding,
+                  // "top" は画面上端寄せなので、ステータスバー分を余白に足す。下はホームインジケータ分
+                  // （パネルが画面の下まで伸びたときだけ効く。issue #1024）
+                  ...(position === "top"
+                    ? {
+                        paddingTop: outerPadding + resolveInsetEdge(insets, "top", safeArea),
+                        paddingBottom: outerPadding + resolveInsetEdge(insets, "bottom", safeArea),
+                      }
+                    : {
+                        // center は上下に同じ量を足して中央の位置を変えない（issue #1024）
+                        paddingVertical:
+                          outerPadding + resolveCenterDialogVerticalInset(insets, safeArea),
+                      }),
                 }),
           }}
         >
-          {isFullscreen
-            ? body
-            : hasBody && (
-                <ScrollView
-                  // 中身の高さで並べ（flexGrow: 0）、画面に入りきらないときだけ縮む。footer は外に置く
-                  style={{ flexGrow: 0, flexShrink: 1 }}
-                  contentContainerStyle={{ gap }}
-                  scrollEnabled={bodyScrollable}
-                  showsVerticalScrollIndicator={bodyScrollable}
-                  alwaysBounceVertical={false}
-                  // キーボードが出ている間のタップを、包む前と同じく中身へそのまま届ける（"handled" だと、見出し・
-                  // 説明など押せない所を押したときに ScrollView がキーボードを閉じる）
-                  keyboardShouldPersistTaps="always"
-                  onLayout={(e) => setBodyViewport(e.nativeEvent.layout.height)}
-                  onContentSizeChange={(_w, h) => setBodyContent(h)}
-                >
-                  {body}
-                </ScrollView>
-              )}
-          {footer && (
-            <View
-              style={
-                stackFooter
-                  ? // アクセシビリティの大きさの文字: 縦に積んで全幅（後ろの子が上。Web の flex-col-reverse と同じ）
-                    { flexDirection: "column-reverse", alignItems: "stretch", gap: scales.spacing.scale[2] }
-                  : // 標準の文字の範囲: 従来どおり右寄せの横並び。入りきらないときだけ折り返す（左へはみ出さない）
-                    { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: scales.spacing.scale[2] }
-              }
-            >
-              {footer}
-            </View>
-          )}
+          <Pressable
+            onPress={() => {}}
+            accessible={false}
+            style={{
+              width: "100%",
+              // Dark primary matches the scrim over a primary screen; lift floating panels (#529).
+              backgroundColor: !isFullscreen && mode === "dark" ? theme.surface.secondary : theme.surface.primary,
+              gap,
+              ...(isFullscreen
+                ? { flex: 1, borderRadius: 0, ...fullscreenPadding }
+                : {
+                    maxWidth: 480,
+                    borderRadius: scales.borderRadius["2xl"],
+                    padding: scales.spacing.scale[5],
+                    // 画面の高さ（外側の余白の内側）を超えるときは縮み、中のスクロールに任せる（issue #1024）
+                    flexShrink: 1,
+                  }),
+            }}
+          >
+            {isFullscreen
+              ? body
+              : hasBody && (
+                  <ScrollView
+                    // 中身の高さで並べ（flexGrow: 0）、画面に入りきらないときだけ縮む。footer は外に置く
+                    style={{ flexGrow: 0, flexShrink: 1 }}
+                    contentContainerStyle={{ gap }}
+                    scrollEnabled={bodyScrollable}
+                    showsVerticalScrollIndicator={bodyScrollable}
+                    alwaysBounceVertical={false}
+                    // キーボードが出ている間のタップを、包む前と同じく中身へそのまま届ける（"handled" だと、見出し・
+                    // 説明など押せない所を押したときに ScrollView がキーボードを閉じる）
+                    keyboardShouldPersistTaps="always"
+                    onLayout={(e) => setBodyViewport(e.nativeEvent.layout.height)}
+                    onContentSizeChange={(_w, h) => setBodyContent(h)}
+                  >
+                    {body}
+                  </ScrollView>
+                )}
+            {footer && (
+              <View
+                style={
+                  stackFooter
+                    ? // アクセシビリティの大きさの文字: 縦に積んで全幅（後ろの子が上。Web の flex-col-reverse と同じ）
+                      { flexDirection: "column-reverse", alignItems: "stretch", gap: scales.spacing.scale[2] }
+                    : // 標準の文字の範囲: 従来どおり右寄せの横並び。入りきらないときだけ折り返す（左へはみ出さない）
+                      { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: scales.spacing.scale[2] }
+                }
+              >
+                {footer}
+              </View>
+            )}
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </KeyboardAvoidingView>
       {/* 開いている間の通知をこの Modal の最前面に描く（issue #820） */}
       <ToastOutlet active={open} />
     </Modal>
