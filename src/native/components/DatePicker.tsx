@@ -15,8 +15,11 @@ export interface DatePickerProps {
   disabled?: boolean
   formatter?: (d: Date) => string
   /**
-   * trigger の accessibilityLabel（issue #426）。
-   * 未指定時は選択済みの日付、未選択なら placeholder が読み上げられる。
+   * 開くボタンの読み上げ名＝この欄の名前（issue #426）。
+   * native の FormField のラベルは中の欄と結び付かないので、FormField に入れても名前は付かない。欄の名前はここへ渡す。
+   * 渡すと、今の値（選んだ日付、未選択なら placeholder）は accessibilityValue で別に伝わり、
+   * 「受験日、2027/04/18、ボタン」のように読まれる（issue #1045。Combobox・Select の #1033 と同じ）。
+   * 未指定なら従来どおり、選んだ日付（未選択なら placeholder）だけが読まれる。
    */
   accessibilityLabel?: string
 }
@@ -38,6 +41,7 @@ export function DatePicker({
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Date | undefined>(value)
+  const display = value ? formatter(value) : placeholder
 
   return (
     <>
@@ -49,7 +53,9 @@ export function DatePicker({
         }}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? (value ? formatter(value) : placeholder)}
+        // 欄の名前を渡されたら名前で読ませ、表示中の文字は値として伝える（#1045。渡さなければ表示中の文字で読ませる）
+        accessibilityLabel={accessibilityLabel ?? display}
+        accessibilityValue={accessibilityLabel !== undefined ? { text: display } : undefined}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -69,7 +75,7 @@ export function DatePicker({
             { color: value ? theme.text["high-emphasis"] : theme.text["low-emphasis"] },
           ]}
         >
-          {value ? formatter(value) : placeholder}
+          {display}
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>📅</RNText>
       </Pressable>

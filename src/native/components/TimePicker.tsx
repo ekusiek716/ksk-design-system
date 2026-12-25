@@ -37,6 +37,7 @@ export function TimePicker({
 
   const hours = Array.from({ length: 24 }, (_, i) => i)
   const minutes = Array.from({ length: 60 / minuteStep }, (_, i) => i * minuteStep)
+  const display = value ? `${pad(value.hour)}:${pad(value.minute)}` : placeholder
 
   return (
     <>
@@ -48,6 +49,9 @@ export function TimePicker({
           setOpen(true)
         }}
         disabled={disabled}
+        // DatePicker・Combobox の開くボタンと同じく、ボタンとして表示中の文字で読ませる（「🕐」は読ませない。issue #1045）
+        accessibilityRole="button"
+        accessibilityLabel={display}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -67,7 +71,7 @@ export function TimePicker({
             { color: value ? theme.text["high-emphasis"] : theme.text["low-emphasis"] },
           ]}
         >
-          {value ? `${pad(value.hour)}:${pad(value.minute)}` : placeholder}
+          {display}
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>🕐</RNText>
       </Pressable>
