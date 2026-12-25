@@ -14,24 +14,12 @@
  * 限界: iOS / Android の実機の読み上げ（割り込み・順番待ちの実際）はここでは再現しない。
  */
 import * as React from "react"
-import { act, StrictMode } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mount, type Mounted } from "./helpers"
 
 const a11y = vi.hoisted(() => {
-  // react-native-web の AccessibilityInfo / Dimensions が読み込み時に参照する。
-  window.matchMedia = (query: string) =>
-    ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    }) as MediaQueryList
   const announce = vi.fn()
   const announceWithOptions = vi.fn()
   const info: Record<string, unknown> = {}
@@ -47,22 +35,14 @@ vi.mock("react-native", async () => {
 import { Alert, type AlertProps } from "../src/native/components/Alert"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 
-let host: HTMLDivElement
-let root: Root
+let view: Mounted
 
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   a11y.announce.mockClear()
   a11y.announceWithOptions.mockClear()
   a11y.info.announceForAccessibilityWithOptions = a11y.announceWithOptions
-  host = document.createElement("div")
-  document.body.appendChild(host)
-  root = createRoot(host)
-})
-
-afterEach(() => {
-  act(() => root.unmount())
-  host.remove()
+  // 描く先・act の環境・後始末は helpers の mount に任せる（テストの後で自動で外す）
+  view = mount()
 })
 
 const TITLE = "操作を完了できませんでした"
@@ -78,12 +58,12 @@ function Screen({ error, live }: { error: string | null; live?: AlertProps["live
 }
 
 function render(node: React.ReactNode) {
-  act(() => root.render(node))
+  view.render(node)
 }
 
 /** Alert の外側の View（react-native-web の div） */
 function outer() {
-  const el = host.querySelector<HTMLElement>("div")
+  const el = view.host.querySelector<HTMLElement>("div")
   if (!el) throw new Error("Alert not rendered")
   return el
 }
@@ -182,8 +162,8 @@ describe("native Alert: live を渡すと、操作の後に出た Alert が読�
       </ThemeProvider>,
     )
     expect(a11y.announceWithOptions).toHaveBeenLastCalledWith("共有できませんでした", { queue: false })
-    act(() => root.unmount())
-    root = createRoot(host)
+    view.unmount()
+    view = mount()
     a11y.announceWithOptions.mockClear()
     render(
       <ThemeProvider>
