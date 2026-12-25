@@ -19,6 +19,16 @@ export interface ComboboxProps {
   searchPlaceholder?: string
   emptyMessage?: string
   disabled?: boolean
+  /**
+   * 開くボタンの読み上げ名＝この欄の名前（issue #1033。DatePicker / MultiSelect の #426 と同じ口）。
+   * native の FormField のラベルは中の欄と結び付かないので、FormField に入れても名前は付かない。欄の名前はここへ渡す。
+   * 渡すと、今の値（選んだ項目、未選択なら placeholder）は accessibilityValue で別に伝わり、
+   * 「下に置く家具、IKEA ○○、ボタン」のように読まれる（Android の RN は名前と値を「, 」でつなぐ）。
+   * 未指定なら従来どおり、選んだ項目（未選択なら placeholder）だけが読まれる。
+   */
+  accessibilityLabel?: string
+  /** 選択画面（Sheet）の見出し。既定「選択」（Select の title と同じ。issue #1033） */
+  title?: string
 }
 
 export function Combobox({
@@ -29,6 +39,8 @@ export function Combobox({
   searchPlaceholder = "検索...",
   emptyMessage = "該当なし",
   disabled = false,
+  accessibilityLabel,
+  title = "選択",
 }: ComboboxProps) {
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
@@ -46,9 +58,13 @@ export function Combobox({
       <Pressable
         onPress={() => !disabled && setOpen(true)}
         disabled={disabled}
-        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）
+        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）。
+        // 欄の名前を渡されたら名前で読ませ、表示中の文字は値として伝える（#1033）
         accessibilityRole="button"
-        accessibilityLabel={selected ? selected.label : placeholder}
+        accessibilityLabel={accessibilityLabel ?? (selected ? selected.label : placeholder)}
+        accessibilityValue={
+          accessibilityLabel !== undefined ? { text: selected ? selected.label : placeholder } : undefined
+        }
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -72,7 +88,7 @@ export function Combobox({
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>▾</RNText>
       </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title="選択">
+      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title={title}>
         <Input value={query} onChangeText={setQuery} placeholder={searchPlaceholder} />
         {/* iOS でキーボードが出て Sheet が縮んだときは、リストが高さを譲って検索欄を
             キーボードの上に残す（#791。flexShrink の既定は 0） */}
