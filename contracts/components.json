@@ -2820,7 +2820,8 @@
         "操作部品を置く行に interactive / onClick を付けない（button の中に操作部品を入れられない）",
         "danger variant は削除・ログアウトなど不可逆操作のグループに限定する",
         "見出しアイコンは SettingsSection の icon（見出しの左・aria-hidden・20px・Object-Medium-Emphasis）。title を span で包んでアイコンを並べない（issue #690）",
-        "次の画面へ進む行は SettingsListRow の showChevron（右端・ArrowRight2 16px・Object-Low-Emphasis・aria-hidden）。矢印を手書きしない。トグル等その場で完結する行には付けない。native も同名（issue #690）"
+        "次の画面へ進む行は SettingsListRow の showChevron（右端・ArrowRight2 16px・Object-Low-Emphasis・aria-hidden）。矢印を手書きしない。トグル等その場で完結する行には付けない。native も同名（issue #690）",
+        "native の SettingsListRow は文字列の title を 1 行に省略せず折り返す（issue #1019。文字を大きくしても、右に操作がある行でどの項目か分かる）。1 行に収まるときの高さは従来と同じ。見出しの省略を避けるために行を自前で組まない。Web の title は従来どおり 1 行（truncate）"
       ],
       "subcomponents": [
         "SettingsSection",
@@ -2961,6 +2962,7 @@
         "loading は indicator / 既定チェックより優先して表示される",
         "native では indicator に文字列・数値を渡してもよい(DS 側が Text にラップする)。それ以外の ReactNode はそのまま描画されるため、consumer が Text 相当で包む",
         "native の ActionTile は文字列の label を 1 行に省略せず折り返す(issue #1016。文字を大きくしても末尾の回・年度などの区別が消えない)。1 行に収まるときの高さ・インジケータの位置は従来と同じで、複数行ではインジケータを見出しの縦の中央に置く。native の QuickActionGrid の中のタイルはセルいっぱいに伸び、同じ行のタイルの高さがそろう(Web の grid と同じ。伸ばさないときは style の flexGrow: 0)。ActionTile は QuickActionGrid の子に直接置く(横並びの View で包むと flexGrow が横に効いて幅いっぱいに伸びる)。Web の label は従来どおり 1 行(truncate)",
+        "native の ActionTile は、説明(description)と meta が 1 行に並ばないときだけ meta を次の行の右端へ送り、説明を meta に潰させない(issue #1019。文字を大きくしても説明が縦に細くならない)。1 行に並ぶときの見た目・高さは従来と同じ。Web(#293)の「説明の最小幅 60%」とは違い、説明の中身の幅で決めるので、説明が 1 行に収まらない長さのときは meta は次の行に出る。description / meta が ReactNode でも同じ行の組み方(中身の描画は consumer のまま)",
         "大きな画像・イラスト・色見本は media に渡す(issue #670)。mediaPosition: top(既定・ラベル行の上中央) / start(ラベル行の左) / end(タイル右側)、mediaSize: sm=40px / md=64px(既定) / lg=128px。正方形のまま狭いタイル(columns=auto)に収まり、選択チェックと重ならない。media は装飾扱い(aria-hidden)で意味はラベルで伝える。icon に大きな div を渡して 24px 枠を崩したり、Button unstyled でタイルを自作したりしない。native も同名 props"
       ],
       "subcomponents": [

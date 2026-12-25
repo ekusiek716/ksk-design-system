@@ -159,8 +159,10 @@ export function SettingsListRow({
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
         {typeof title === "string" ? (
+          // 1 行に固定して「…」で省略しない（issue #1019）。文字を大きくすると、右に「解除」などの
+          // 操作がある行で「見守り端末 1…」になり、どの項目の操作か分からなくなるため折り返す。
+          // 1 行に収まるときの見た目・高さは従来と同じ。ActionTile（#1016）・PillToggle（#861）と同じ考え方
           <RNText
-            numberOfLines={1}
             style={[
               resolveTypo("label.md"),
               { color: destructive ? theme.text.caution : theme.text["high-emphasis"] },
