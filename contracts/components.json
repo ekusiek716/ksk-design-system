@@ -2668,7 +2668,8 @@
         "scrim はテーマ非依存の --Surface-VideoOverlay-* / --Text-on-Media を使う（ライト/ダークで反転させない）",
         "親要素に relative が必要（placement=\"none\" 以外）",
         "stretched-link のカード内では既定の stopPropagation により親の遷移を起こさない",
-        "複数操作をラベル付きでまとめる動画プレイヤー用途は MediaActionCluster を使う（本部品は静止画上の単発操作専用）"
+        "複数操作をラベル付きでまとめる動画プレイヤー用途は MediaActionCluster を使う（本部品は静止画上の単発操作専用）",
+        "重なり順は画像上の操作の段 --Z-Raised。貼り付くヘッダー（--Z-Nav）・絞り込みの帯（--Z-Sticky）より前に出ない。カードの外の要素より前に出す必要があるときだけ呼び出し側で z を足す（issue #1037）"
       ]
     },
     {

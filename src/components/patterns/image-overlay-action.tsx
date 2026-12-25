@@ -125,7 +125,10 @@ function ImageOverlayAction({
         onClick?.(event)
       }}
       className={cn(
-        "z-[var(--Z-Nav)] flex size-11 cursor-pointer items-center justify-center rounded-full",
+        // 段は「カード内の重なり」の --Z-Raised（DESIGN.md の Layering 表）。シェルの固定ヘッダーと
+        // 同じ --Z-Nav にすると、貼り付くヘッダー・絞り込みの帯の上にボタンだけが浮き、
+        // そこを押すとこのボタンが押される（issue #1037）。写真・札（z なし）より上なのは同じ
+        "z-[var(--Z-Raised)] flex size-11 cursor-pointer items-center justify-center rounded-full",
         // 写真の上に乗る操作子。下地の色が分からないので、単色の Focus リングではなく
         // 背景に依存しない二重リング（白 + 濃色）にする
         OVERLAY_FOCUS_RING,

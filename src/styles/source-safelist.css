@@ -1505,6 +1505,7 @@
 @source inline("z-[var(--Z-Nav)]");
 @source inline("z-[var(--Z-Overlay)]");
 @source inline("z-[var(--Z-Popover)]");
+@source inline("z-[var(--Z-Raised)]");
 @source inline("z-[var(--Z-SkipLink)]");
 @source inline("z-[var(--Z-Sticky)]");
 @source inline("z-[var(--Z-Toast)]");
