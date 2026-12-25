@@ -61,6 +61,29 @@ function triggerClass(open: boolean, hasValue: boolean, className?: string) {
   )
 }
 
+/**
+ * #1028: カレンダーを開いたときの最初のフォーカスを、react-day-picker が選ぶ日（選択中の日 →
+ * 今日 → 月の最初の選べる日。`tabindex="0"` の日のボタン）に入れる（PopoverContent の onOpenAutoFocus）。
+ *
+ * react-day-picker は `autoFocus` の日へ useEffect で focus() するが、カレンダーは body へ Portal
+ * されるため、Dialog / Sheet（modal）の中ではその瞬間、まだ Popover の FocusScope が積まれておらず、
+ * 下の Dialog / Sheet の FocusScope（閉じ込め）が「外へ出た」と見てトリガーへ引き戻す。続く Popover の
+ * FocusScope は既定で先頭の操作子（「前の月へ」）へ移すため、Enter で前の月へ移ってしまっていた。
+ * この時点では Popover の FocusScope が積まれて下の閉じ込めは止まっているので、ここで日へ移せば戻されない。
+ *
+ * 画面に直接置いたとき（引き戻しが無い）は、日にフォーカスが残っているので Radix はこの処理を呼ばない。
+ * 日のボタンが見つからないときは何もせず、Radix の既定に任せる。
+ */
+function focusCalendarDayOnOpen(event: Event) {
+  const content = event.currentTarget
+  if (!(content instanceof HTMLElement)) return
+  // 日のセル（role="gridcell"）の中で、react-day-picker がフォーカスの行き先にした（tabindex="0"）ボタン
+  const day = content.querySelector<HTMLElement>("[role='gridcell'] button[tabindex='0']")
+  if (!day) return
+  event.preventDefault()
+  day.focus({ preventScroll: true })
+}
+
 interface DatePickerProps {
   id?: string
   value?: Date
@@ -287,6 +310,7 @@ function DatePicker({
       <PopoverContent
         className="w-auto p-0"
         align="start"
+        onOpenAutoFocus={focusCalendarDayOnOpen}
         onPointerDownCapture={() => {
           pointerSelectionRef.current = true
         }}
@@ -404,7 +428,7 @@ function DateRangePicker({
           {calendarIcon}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent className="w-auto p-0" align="start" onOpenAutoFocus={focusCalendarDayOnOpen}>
         <Calendar
           mode="range"
           selected={value?.from ? { from: value.from, to: value.to } : undefined}
