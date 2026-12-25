@@ -454,6 +454,7 @@
         "子として置いた DialogDescription は自動で aria-describedby に紐付く（#485）。呼び出し側で id / aria-describedby を明示した場合はそちらが優先。Description を置かないダイアログでは aria-describedby を出さない（Radix の Missing Description 警告抑制）",
         "DialogTitle は level=\"page\"|\"section\"|\"card\" で見出しの役割を指定する（値は contracts/composition.json の textHierarchy と1対1）。未指定時は position=\"fullscreen\" 配下で page 相当、それ以外は従来の typo-heading-lg",
         "native (src/native/components/Dialog.tsx): position=\"center\"(既定) / \"top\" / \"fullscreen\" を持ち、fullscreen は四辺・top は上端の safe-area を避ける。実測 inset は SafeAreaInsetsProvider から供給し、未供給なら回避量 0（従来どおり）",
+        "native の Dialog（center / top）はパネルの高さを画面（外側の余白 16 と safe-area の内側）までにし、超える分は見出し・説明・children を ScrollView でスクロールさせる。footer はスクロールの外で常に見える（issue #1024。文字を大きくしても確認のボタンが画面の外に出ない）。中身が収まっている間はスクロールを止める（中のジェスチャと取り合わない）。footer は OS の文字の倍率が 1.4 を超える（アクセシビリティの大きさ）と縦に積んで全幅（後ろの子が上。Web の DialogFooter と同じ順）、標準の文字の範囲では従来どおり右寄せの横並びで、入りきらないときだけ折り返す。標準の文字の見た目は従来と同じ。fullscreen は中身を包まない（children の flex: 1 を活かす。長い中身は children 側で ScrollView に入れる）",
         "modal な Dialog の content は aria-modal=\"true\" を出力する（modal={false} では出さない）。開いているモーダルの横断判定は useHasOpenModal() / useOpenModalCount() を使い、consumer 側で data-state 等の内部属性を直接読まない（#505）",
         "size は sm(400px) / md(480px・既定) / lg(640px) / xl(800px) の幅の段（opt-in）。未指定は従来の 480px のまま。position=\"fullscreen\" では無視。size の段は sm: 付きなので、上書きは className に sm:max-w-* を渡す（接頭辞なしの max-w-* は size に勝たない）。Sheet の size と段の名前を揃えている。ResponsiveDialogContent の size は PC 側の Dialog にだけ渡る",
         "position=\"top\" / \"fullscreen\" の上端 safe area は --Safe-Area-Inset-Top で読む（issue #682。Sheet と同じ）",
@@ -1151,6 +1152,7 @@
         "Action に variant=destructive でデストラクティブCTA",
         "Cancel は variant=tertiary デフォルト",
         "AlertDialog open時は既存Popoverを閉じ、stale layerを確認面の上に残さない",
+        "native の AlertDialog / ConfirmDialog は native Dialog の並べ方に従う（issue #1024）: 文字がアクセシビリティの大きさでは「確定」が上・「キャンセル」が下の全幅で縦に積み、中身が画面より高いときは見出し・説明だけがスクロールしてボタンは画面の中に残る。標準の文字の見た目は従来と同じ",
         "content は常に aria-modal=\"true\"（Radix の AlertDialog は非 modal にできない）。開いているモーダルの横断判定は useHasOpenModal() / useOpenModalCount()（#505）"
       ]
     },

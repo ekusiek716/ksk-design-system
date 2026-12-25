@@ -33,12 +33,14 @@ export function AlertDialog({
       dismissOnBackdrop={false}
       footer={
         <>
-          <View style={{ minWidth: 100 }}>
+          {/* flexShrink: 1 は、1 行に 1 つでも入りきらない長い文言のとき、行の幅まで縮めて文字を折り返すため
+              （横にはみ出さない。issue #1024）。文字がアクセシビリティの大きさでは Dialog が縦に積み、全幅にする */}
+          <View style={{ minWidth: 100, flexShrink: 1 }}>
             <Button variant="tertiary" onPress={onClose}>
               {cancelLabel}
             </Button>
           </View>
-          <View style={{ minWidth: 100 }}>
+          <View style={{ minWidth: 100, flexShrink: 1 }}>
             <Button
               variant={destructive ? "destructive" : "primary"}
               onPress={() => {

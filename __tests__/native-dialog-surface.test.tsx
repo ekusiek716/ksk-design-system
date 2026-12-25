@@ -22,6 +22,9 @@ vi.mock("react-native", () => ({
   },
   View: ({ children }: { children: React.ReactNode }) => children,
   Text: ({ children }: { children: React.ReactNode }) => children,
+  // 見出し・説明・children を包むスクロール（issue #1024）。面の色の検査には関係しない
+  ScrollView: ({ children }: { children: React.ReactNode }) => children,
+  useWindowDimensions: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
 }))
 
 beforeEach(() => {
