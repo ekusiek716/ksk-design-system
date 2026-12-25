@@ -195,10 +195,12 @@ describe("CollapsibleChipField の折り返し", () => {
 describe("native Chip の wrap（ソースの契約）", () => {
   const source = readFileSync(join(__dirname, "..", "src/native/components/Chip.tsx"), "utf8")
 
-  it("既定 false で、wrap のときだけ高さ固定をやめて下限にし、親の幅へ縮める", () => {
+  it("既定 false で、wrap のときだけ縦の余白を足して親の幅へ縮める。wrap なしも高さは下限（#1039）", () => {
     expect(source).toContain("wrap = false,")
     expect(source).toContain("{ minHeight: heightMap[size], paddingVertical: 4, flexShrink: 1 }")
-    expect(source).toContain(": { height: heightMap[size] }")
+    // wrap なし: 高さ固定だと文字を大きくしたとき文字が面から上下にはみ出すので、今の高さを下限にする（縦の余白・縮みは足さない）
+    expect(source).toContain(": { minHeight: heightMap[size] }")
+    expect(source).not.toContain("height: heightMap[size] }")
     expect(source).toContain('maxWidth: "100%"')
   })
 
