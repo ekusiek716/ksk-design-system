@@ -1121,7 +1121,8 @@
         "inline-warning"
       ],
       "accessibility": [
-        "読み上げの強さは variant から決める（Banner の live と同じ語彙）。error / warning / inline-caution / inline-warning は role=\"alert\"（割り込む）、success / info / inline-info は role=\"status\"（割り込まない）。`live=\"assertive\" | \"polite\" | \"off\"` で上書きでき、prop ベース・composable・inline のどの書き方でも同じように効く。role を明示した場合はそちらが優先"
+        "読み上げの強さは variant から決める（Banner の live と同じ語彙）。error / warning / inline-caution / inline-warning は role=\"alert\"（割り込む）、success / info / inline-info は role=\"status\"（割り込まない）。`live=\"assertive\" | \"polite\" | \"off\"` で上書きでき、prop ベース・composable・inline のどの書き方でも同じように効く。role を明示した場合はそちらが優先",
+        "native の Alert（src/native/components/Alert.tsx）も同じ語彙の `live` を持つが、既定は読まない（issue #1022。使う側の多くの画面が自前で読み上げていて、既定で読むと同じ文が 2 回読まれるため）。操作の結果として出す Alert（保存・共有・送信の失敗など）に `live=\"assertive\"`（成功・お知らせは \"polite\"）を渡すと、出たとき・title / description の文が変わったときにその文を 1 回読む（iOS / Android は AccessibilityInfo の announce、react-native-web は role=\"alert\" / \"status\"）。画面を開いたときから出ている説明には渡さない。渡したら、同じ文を自前で読ませている呼び出しは外す。children の中身は読まない"
       ],
       "rules": [
         "bordered は白背景+カラー枠線",
