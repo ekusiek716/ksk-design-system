@@ -340,6 +340,10 @@ Web では `CompactFilePicker` / `ImageAttachmentPicker` が hidden file input�
 
 native の `Sheet`（`side="bottom"`）は、`snapPoints` の有無にかかわらず入力欄を置いてかまいません。iOS では Sheet 自身がキーボードを避けてパネルを持ち上げ、Android は Modal の adjustResize に任せます。`BottomSheetForm` / スマホ幅の `ResponsiveDialog` / `Combobox` もこの挙動を使います。キーボード分の余白は Sheet が一手に持つので、consumer 側で `KeyboardAvoidingView` や下余白を重ねないでください。キーボードでパネルが収まらないときはパネルが縮み、本文の `ScrollView`（`BottomSheetForm` の本文など）がスクロールして最後の項目とボタンに届きます。
 
+### native の `Dialog` に入力欄を置く
+
+native の `Dialog`（`AlertDialog` / `ConfirmDialog` / 広い幅の `ResponsiveDialog` も同じ）は、中に入力欄を置いてかまいません（#1032）。iOS では、キーボードが出ると Dialog 自身が Modal の中身全体をキーボードの上の高さに縮めます。`center` はキーボードを除いた高さの中で中央に、`top` は上寄せのまま、`fullscreen` はパネルごと縮みます。キーボードでパネルが収まらないときは、見出し・説明・children がスクロールし、footer（確定ボタン）はキーボードの上に残ります。キーボードが出ていない間の位置・見た目は変わりません。キーボードの分は Dialog が一手に持つので、consumer 側で children や Dialog の外を `KeyboardAvoidingView` で包んだり、下余白を重ねたりしないでください。Android は Sheet と同じく Modal の adjustResize に任せます。
+
 ### Sheet / Dialog の上で通知を出す（Toast）
 
 `<ToastProvider>` をアプリのルートに 1 つ置けば、Sheet / Dialog / Popover を開いたまま `toast.caution("保存に失敗しました", { action: { label: "再試行", onPress: retry } })` を呼んでも、通知はそれらの前面に出て「再試行」も押せます（#820）。DS の Modal 系（Sheet / Dialog / AlertDialog / ConfirmDialog / Popover / BottomSheetForm / ResponsiveDialog / CoachMarkOverlay / CelebrationDialog / Celebration の overlay / ImageGallery のビューア）は、自分の RN `Modal` の中身の最前面に通知の出口 `ToastOutlet` を置いていて、Provider は一番最後に開いた出口にだけ通知を描きます。開いている出口が無ければ、従来どおり画面の中に描きます。
