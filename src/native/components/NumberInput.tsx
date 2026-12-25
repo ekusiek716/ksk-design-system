@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import { Pressable, TextInput, View, Text as RNText } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
+import { webAriaFromState } from "../web-aria"
 
 export interface NumberInputProps {
   value?: number
@@ -28,7 +29,24 @@ export interface NumberInputProps {
   max?: number
   step?: number
   disabled?: boolean
+  /**
+   * 数の欄（TextInput）の読み上げの名前（issue #1021。例: `"1時間あたりの上限"`）。
+   * native の FormField はラベルを欄に結ばないので、何の数かを VoiceOver / TalkBack に伝えるには渡す
+   * （Input と同じ約束）。省略時は付けない（従来どおり）。
+   */
+  accessibilityLabel?: string
+  /**
+   * 「−」の読み上げの名前。省略時は `"減らす"`（Web の NumberInput の既定 `numberInputDecrement` と同じ語）。
+   * 役割（ボタン）と押せない状態（最小値に達した・disabled）は部品が既定で持つ。
+   */
+  decrementLabel?: string
+  /** 「＋」の読み上げの名前。省略時は `"増やす"`（Web の既定 `numberInputIncrement` と同じ語） */
+  incrementLabel?: string
 }
+
+/** ± の読み上げの名前の既定（Web の KskLabels の日本語の既定と同じ） */
+const DEFAULT_DECREMENT_LABEL = "減らす"
+const DEFAULT_INCREMENT_LABEL = "増やす"
 
 export function NumberInput({
   value = 0,
@@ -37,6 +55,9 @@ export function NumberInput({
   max = 99,
   step = 1,
   disabled = false,
+  accessibilityLabel,
+  decrementLabel = DEFAULT_DECREMENT_LABEL,
+  incrementLabel = DEFAULT_INCREMENT_LABEL,
 }: NumberInputProps) {
   const { theme, scales } = useTheme()
   const clamp = (v: number) => Math.max(min, Math.min(max, v))
@@ -100,6 +121,8 @@ export function NumberInput({
   const dec = () => stepBy(-step)
   // ± の押せる・押せないも、打ちかけの値を基準に決める（境界の値から打ち直した直後に押せるように）。
   const effective = parseDraft(draft) ?? value
+  const decDisabled = disabled || effective <= min
+  const incDisabled = disabled || effective >= max
 
   return (
     <View
@@ -117,7 +140,13 @@ export function NumberInput({
     >
       <Pressable
         onPress={dec}
-        disabled={disabled || effective <= min}
+        disabled={decDisabled}
+        // 「−」の文字だけでは読み上げで意味が取れないので、役割・名前・押せない状態を既定で持つ（issue #1021）。
+        // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）
+        accessibilityRole="button"
+        accessibilityLabel={decrementLabel}
+        accessibilityState={{ disabled: decDisabled }}
+        {...webAriaFromState("button", { disabled: decDisabled })}
         style={({ pressed }) => ({
           width: 40,
           height: 44,
@@ -136,6 +165,7 @@ export function NumberInput({
         onBlur={() => commit()}
         keyboardType="number-pad"
         editable={!disabled}
+        accessibilityLabel={accessibilityLabel}
         style={[
           resolveTypo("body.md"),
           {
@@ -151,7 +181,11 @@ export function NumberInput({
       />
       <Pressable
         onPress={inc}
-        disabled={disabled || effective >= max}
+        disabled={incDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={incrementLabel}
+        accessibilityState={{ disabled: incDisabled }}
+        {...webAriaFromState("button", { disabled: incDisabled })}
         style={({ pressed }) => ({
           width: 40,
           height: 44,
