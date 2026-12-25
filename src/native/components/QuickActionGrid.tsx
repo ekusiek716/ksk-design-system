@@ -27,6 +27,14 @@ export type QuickActionGridSelectionMode = "single" | "multiple"
 const QuickActionGridSelectionContext = React.createContext<QuickActionGridSelectionMode | null>(null)
 
 /**
+ * grid のセルの中かどうか（issue #1016）。セルの中のタイルだけ、セルの高さ（同じ行で
+ * 一番背の高いタイル）いっぱいに伸ばして、同じ行のタイルの高さをそろえる。
+ * 見出しが折り返すと 1 枚だけ背が高くなるため。Web の grid と同じ見え方。
+ * grid の外（縦積み）のタイルは伸ばさない。
+ */
+const QuickActionGridCellContext = React.createContext(false)
+
+/**
  * 開発ビルド判定。DS は node の型を持たないので globalThis 経由で参照する。
  * `proc` の存在を先に必須にする（ErrorBoundary と同じ形）。省略すると
  * process 自体が無い環境で undefined との比較が true になり、本番でも
@@ -157,6 +165,7 @@ export function ActionTile({
   ...accessibilityProps
 }: ActionTileProps) {
   const contextSelectionMode = React.useContext(QuickActionGridSelectionContext)
+  const inGridCell = React.useContext(QuickActionGridCellContext)
   // 明示 prop > 親 grid > 未指定（従来挙動）
   const isRadio = (selectionMode ?? contextSelectionMode) === "single"
   const { theme, scales } = useTheme()
@@ -211,6 +220,8 @@ export function ActionTile({
           // タイルには効かせない（効かせると中身に対して高さが余り間延びする）。
           // ラベルのみのときは上下 16pt のパディングで内容にフィットさせる。
           minHeight: hasBottomRow ? 96 : undefined,
+          // grid のセルの中だけ、同じ行のタイルと高さをそろえる（issue #1016）
+          ...(inGridCell ? { flexGrow: 1 } : null),
           borderWidth: 1,
           borderRadius: scales.borderRadius.xl,
           paddingHorizontal: scales.spacing.scale[3],
@@ -234,8 +245,10 @@ export function ActionTile({
       )}
       <ActionTileBody isMediaEnd={isMediaEnd} gap={scales.spacing.scale[2]}>
       {/*
-        alignItems: "center" — ラベルは常に1行なので、インジケータを上端揃えにすると
-        ラベルの文字中心より数 px 高い位置に浮いて見える（web 側と同じ理由で揃える）。
+        alignItems: "center" — 1 行のラベルでインジケータを上端揃えにすると、ラベルの
+        文字中心より数 px 高い位置に浮いて見える（web 側と同じ理由で揃える）。
+        ラベルが折り返して複数行になったときも、インジケータ・Spinner はラベルの塊の
+        縦の中央に置く（1 行のときの見た目を変えないため。issue #1016）。
       */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: scales.spacing.scale[2] }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: scales.spacing.scale[2] }}>
@@ -243,7 +256,10 @@ export function ActionTile({
           {emoji && <RNText style={resolveTypo("heading.md")}>{emoji}</RNText>}
           {icon}
           {typeof label === "string" ? (
-            <RNText numberOfLines={1} style={[resolveTypo("label.md"), { color: theme.text["high-emphasis"], flex: 1 }]}>
+            // 1 行に固定して「…」で省略しない（issue #1016）。文字を大きくすると、末尾の
+            // 回・年度などの区別（例:「…模試 第1回」）が消えて選べなくなるため折り返す。
+            // 1 行に収まるときの見た目・高さは従来と同じ。PillToggle（#861）と同じ考え方
+            <RNText style={[resolveTypo("label.md"), { color: theme.text["high-emphasis"], flex: 1 }]}>
               {label}
             </RNText>
           ) : (
@@ -330,9 +346,13 @@ export function QuickActionGrid({
         style,
       ]}
     >
+      {/*
+        セルは行の高さまで伸びる（flexWrap の行の既定 alignItems: stretch）。中のタイルは
+        QuickActionGridCellContext を見てセルいっぱいに伸び、同じ行の高さがそろう（issue #1016）
+      */}
       {React.Children.map(children, (child) => (
         <View style={{ width: `${100 / columns}%`, paddingRight: gap }}>
-          {child}
+          <QuickActionGridCellContext.Provider value>{child}</QuickActionGridCellContext.Provider>
         </View>
       ))}
     </View>
