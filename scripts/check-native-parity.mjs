@@ -120,8 +120,8 @@ const INTENTIONAL_PROP_GAPS = new Map([
   }],
   ["PillToggle", {
     webOnly: ["onValueChange", "size", "className", "semantics", "name"],
-    nativeOnly: [],
-    reason: `onValueChange is a deprecated backward-compat alias for onChange (issue #264⑥), intentionally Web-only. size/className are Web CSS sizing/styling. disabled (whole-group disable) exists on both platforms (Web added in issue #763). semantics / name (issue #741) pick the Web container's ARIA role (tablist / radiogroup; its aria-label / aria-labelledby are quoted keys this extractor does not read); RN has no tablist/radiogroup container role on a View with roving focus, and each Native item already carries accessibilityRole="button" + selected state, so the container naming is Web-only for now; name is the HTML form-submission field name, which RN has no equivalent of.`,
+    nativeOnly: ["accessibilityLabel", "accessibilityLabelledBy"],
+    reason: `onValueChange is a deprecated backward-compat alias for onChange (issue #264⑥), intentionally Web-only. size/className are Web CSS sizing/styling. disabled (whole-group disable) exists on both platforms (Web added in issue #763). The group name (issue #1041): Web passes aria-label / aria-labelledby (its quoted keys this extractor does not read), Native passes accessibilityLabel / accessibilityLabelledBy on the group View, the same idiomatic name props as RadioGroup and ChipSelector. semantics (issue #741) picks the Web container's ARIA role (tablist / radiogroup); Native keeps each item at accessibilityRole="button" + selected state and has no radio-group role for PillToggle yet, so that role stays Web-only; name is the HTML form-submission field name, which RN has no equivalent of.`,
   }],
   ["Accordion", {
     webOnly: ["size"],
