@@ -310,7 +310,8 @@
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）"
       ],
       "rules": [
-        "Must use <Select> not <select>"
+        "Must use <Select> not <select>",
+        "native の Select は accessibilityLabel（欄の名前・任意。issue #1033。DatePicker / MultiSelect の #426 と同じ口）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ項目（未選択なら placeholder）は accessibilityValue で別に読まれる。未指定なら従来どおり選んだ項目か placeholder だけが読まれる。選択画面の見出しは title（既定「選択」）"
       ]
     },
     {
@@ -1329,7 +1330,9 @@
         "options[].keywords": "string[] — 検索で当てたい別名（読み・表記ゆれ・略称）。画面には出ない",
         "filter": "(option, query) => boolean — 絞り込みの差し替え。query は trim 済みの入力そのまま。既定は label と keywords の部分一致（大文字小文字・NFKC・ひらがな/カタカナ・漢字に挟まれた ヶ/ケ/ヵ/が を同一視）",
         "triggerLabel": "string — トリガーの読み上げ用の補足（画面に出ない）。選択中の値の前に読まれる",
-        "id": "string — トリガーボタンの id。FormField の htmlFor と合わせるとラベル押下でフォーカスでき、ラベルが読み上げ名の先頭に入る"
+        "id": "string — トリガーボタンの id。FormField の htmlFor と合わせるとラベル押下でフォーカスでき、ラベルが読み上げ名の先頭に入る",
+        "accessibilityLabel": "string — Native のみ。開くボタンの読み上げ名＝欄の名前（issue #1033。Web の triggerLabel に相当。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す）。渡すと選んだ値（未選択なら placeholder）は accessibilityValue で別に読まれる。未指定なら従来どおり選んだ値か placeholder だけが読まれる",
+        "title": "string (既定 \"選択\") — Native のみ。選択画面（Sheet）の見出し（issue #1033。Select の title と同じ）"
       }
     },
     {

@@ -21,6 +21,13 @@ export interface SelectProps {
   placeholder?: string
   disabled?: boolean
   title?: string
+  /**
+   * 開くボタンの読み上げ名＝この欄の名前（issue #1033。DatePicker / MultiSelect の #426 と同じ口）。
+   * native の FormField のラベルは中の欄と結び付かないので、FormField に入れても名前は付かない。欄の名前はここへ渡す。
+   * 渡すと、今の値（選んだ項目、未選択なら placeholder）は accessibilityValue で別に伝わる
+   * （Android の RN は名前と値を「, 」でつなぐ）。未指定なら従来どおり、選んだ項目（未選択なら placeholder）だけが読まれる。
+   */
+  accessibilityLabel?: string
 }
 
 export function Select({
@@ -30,6 +37,7 @@ export function Select({
   placeholder = "選択",
   disabled = false,
   title = "選択",
+  accessibilityLabel,
 }: SelectProps) {
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
@@ -42,9 +50,13 @@ export function Select({
       <Pressable
         onPress={() => !disabled && setOpen(true)}
         disabled={disabled}
-        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）
+        // DatePicker / MultiSelect のトリガ（#426）と同じく、ボタンとして表示中の文字で読ませる（「▾」は読ませない）。
+        // 欄の名前を渡されたら名前で読ませ、表示中の文字は値として伝える（#1033）
         accessibilityRole="button"
-        accessibilityLabel={selected ? selected.label : placeholder}
+        accessibilityLabel={accessibilityLabel ?? (selected ? selected.label : placeholder)}
+        accessibilityValue={
+          accessibilityLabel !== undefined ? { text: selected ? selected.label : placeholder } : undefined
+        }
         style={{
           flexDirection: "row",
           alignItems: "center",

@@ -94,6 +94,13 @@ describe("native Select", () => {
     expect(trigger().getAttribute("aria-label")).toBe("都道府県を選ぶ")
   })
 
+  it("accessibilityLabel を渡すと、トリガの名前は欄の名前（#1033）", () => {
+    render(<Select options={options} value="tokyo" accessibilityLabel="都道府県" />)
+    expect(trigger().getAttribute("aria-label")).toBe("都道府県")
+    // react-native-web は accessibilityValue を DOM に出さない（値は iOS / Android の読み上げだけに届く）
+    expect(trigger().hasAttribute("aria-valuetext")).toBe(false)
+  })
+
   it("無効のトリガは aria-disabled", () => {
     render(<Select options={options} disabled />)
     expect(trigger().getAttribute("aria-disabled")).toBe("true")
@@ -130,6 +137,12 @@ describe("native Combobox", () => {
     expect(trigger().getAttribute("aria-label")).toBe("大阪")
     render(<Combobox options={options} />)
     expect(trigger().getAttribute("aria-label")).toBe("選択してください")
+  })
+
+  it("accessibilityLabel を渡すと、トリガの名前は欄の名前（#1033）", () => {
+    render(<Combobox options={options} value="osaka" accessibilityLabel="出発地" />)
+    expect(trigger().getAttribute("aria-label")).toBe("出発地")
+    expect(trigger().hasAttribute("aria-valuetext")).toBe(false)
   })
 
   it("候補は radio で、選択中を状態として出す", () => {
