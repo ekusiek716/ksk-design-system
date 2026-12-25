@@ -1,4 +1,10 @@
-import { captureOpener, restoreOpenerFocus, takeOpener } from "@/lib/focus-restore"
+import {
+  captureOpener,
+  restoreOpenerFocus,
+  takeOpener,
+  useOpenerSnapshot,
+  type OpenerSnapshot,
+} from "@/lib/focus-restore"
 import { guardEscapeDuringIme } from "@/lib/ime"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -57,12 +63,22 @@ function focusLayerTarget(container: HTMLElement | null, target: LayerAutoFocusT
   el.focus()
 }
 
+/**
+ * #1029: Root が開いた瞬間に控えたフォーカス（lib/focus-restore の useOpenerSnapshot）。
+ * 中の入力欄の autoFocus で Content の記録が走らなかったときの戻り先に使う。
+ * 入れ子の Dialog が外側の値を拾わないよう、Dialog ごとに必ず Provider を置く。
+ */
+const DialogOpenerSnapshotContext = React.createContext<OpenerSnapshot>(null)
+
 function Dialog({ modal = true, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const openerAtOpen = useOpenerSnapshot(props.open)
   // #505: modal かどうかを子孫（Content）へ伝える。Radix は内部 context に
   // 持っているが公開していないため、DS 側で同じ値をもう 1 本流す。
   return (
     <ModalityProvider value={modal}>
-      <DialogPrimitive.Root data-slot="dialog" modal={modal} {...props} />
+      <DialogOpenerSnapshotContext.Provider value={openerAtOpen}>
+        <DialogPrimitive.Root data-slot="dialog" modal={modal} {...props} />
+      </DialogOpenerSnapshotContext.Provider>
     </ModalityProvider>
   )
 }
@@ -365,6 +381,7 @@ function DialogContent({
   const resolvedContentZ = zIndex ?? modalContentZ(stackLevel)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const restoreFocusRef = React.useRef<HTMLElement | null>(null)
+  const openerAtOpen = React.useContext(DialogOpenerSnapshotContext)
   // body scroll lock は Radix (modal Dialog) の react-remove-scroll が
   // 「開いている間だけ」担うため、ここでは何もしない。bodyScrollLock prop は
   // API 互換のため残し、DOM へ流さないよう分割代入で受けるだけにしている。
@@ -401,7 +418,8 @@ function DialogContent({
   }
   const handleCloseAutoFocus = (event: Event) => {
     // #789: 記録は開閉ごとに使い切る（常時マウントのため ref が次回へ残る）。
-    const opener = takeOpener(restoreFocusRef)
+    // #1029: 中の入力欄の autoFocus で記録が無いときは、Root が開いた瞬間に控えた要素へ戻す。
+    const opener = takeOpener(restoreFocusRef, openerAtOpen)
     props.onCloseAutoFocus?.(event)
     if (event.defaultPrevented) return
     if (!restoreFocusOnClose) {

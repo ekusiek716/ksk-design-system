@@ -1,3 +1,4 @@
+import * as React from "react"
 import { getActiveElement } from "./active-element"
 
 /**
@@ -90,15 +91,67 @@ function resolveOpener(opener: HTMLElement | null): HTMLElement | null {
 }
 
 /**
+ * #1029: 開閉を持つ Root（Dialog / Sheet / AlertDialog）が、open が偽から真になった描画の時点で
+ * 控える「フォーカスがあった要素」。
+ *
+ * Content の onOpenAutoFocus での記録（captureOpener）は、中の入力欄に React の `autoFocus` が
+ * あると走らない。autoFocus は Content が DOM に入った直後（commit の中）に入力欄へフォーカスを
+ * 移し、その後に走る Radix の FocusScope のマウント処理は「もう中にフォーカスがある」と見て
+ * onOpenAutoFocus を呼ばない（`@radix-ui/react-focus-scope` の hasFocusedCandidate）。Radix 自身が
+ * 覚える「開く前のフォーカス」も入力欄になるため、Trigger を使わない構成では閉じたときの戻り先が
+ * 無く body へ落ちていた。描画は子の commit より前なので、その時点のフォーカスはまだ開いたボタンにある。
+ */
+export type OpenerSnapshot = { element: HTMLElement; menuTrigger: HTMLElement | null } | null
+
+function readOpenerSnapshot(): OpenerSnapshot {
+  if (typeof document === "undefined") return null
+  const active = getActiveElement() as HTMLElement | null
+  if (!active || active === document.body || active === document.documentElement) return null
+  // メニューの項目から開いたときに備えて、captureOpener と同じくメニューのトリガーも控える
+  return { element: active, menuTrigger: findMenuTrigger(active) }
+}
+
+/**
+ * #1029: open が偽から真になった描画の時点のフォーカスを控えて返す（Root で呼ぶ）。
+ * 開くたびに上書きし、閉じても消さない（閉じたときの onCloseAutoFocus は退場の動きの後に
+ * 呼ばれるため）。`open` が undefined（非制御）のあいだは何も控えない。非制御は Trigger で
+ * 開くので、Radix の既定（Trigger へ戻す）が働く。
+ */
+export function useOpenerSnapshot(open: boolean | undefined): OpenerSnapshot {
+  const [snapshot, setSnapshot] = React.useState<OpenerSnapshot>(() => (open ? readOpenerSnapshot() : null))
+  const [prevOpen, setPrevOpen] = React.useState(open)
+  // 描画中に前回の値と比べて state を直す（React の「前回の描画からの情報を保存する」書き方）。
+  // effect では子の autoFocus より後になり、入力欄を拾ってしまう。
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) setSnapshot(readOpenerSnapshot())
+  }
+  return snapshot
+}
+
+function resolveSnapshot(snapshot: OpenerSnapshot | undefined): HTMLElement | null {
+  if (!snapshot) return null
+  if (!snapshot.element.isConnected && snapshot.menuTrigger?.isConnected) return snapshot.menuTrigger
+  return snapshot.element
+}
+
+/**
  * 閉じるときに呼ぶ。記録していた opener を取り出し、ref を null に戻す。
  * opener がメニューの項目で、もう DOM に無いときは、そのメニューのトリガーを返す。
+ *
+ * #1029: Content での記録が戻せない（記録が無い・消えた・無効）ときは、Root が開いた瞬間に
+ * 控えた要素（`atOpen`）を使う。どちらも戻せなければ従来どおり Content での記録を返す
+ * （restoreOpenerFocus が何もせず Radix の既定に任せる）。
  */
-export function takeOpener(ref: OpenerRef): HTMLElement | null {
+export function takeOpener(ref: OpenerRef, atOpen?: OpenerSnapshot): HTMLElement | null {
   if (!ref) return null
   const opener = ref.current
   ref.current = null
   // メニューの項目から開いて、その項目がもう消えているときはメニューのトリガーへ戻す
-  return resolveOpener(opener)
+  const resolved = resolveOpener(opener)
+  if (canRestoreFocusTo(resolved)) return resolved
+  const fallback = resolveSnapshot(atOpen)
+  return canRestoreFocusTo(fallback) ? fallback : resolved
 }
 
 /** opener へ戻してよいか（DOM 上にあり、disabled / inert ではなく、body / html でない）。 */
