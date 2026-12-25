@@ -20,12 +20,19 @@ import { Slider } from "../src/native/components/Slider"
 
 type ViewProps = Record<string, unknown> & { children?: React.ReactNode }
 const hosts = vi.hoisted(() => ({ views: [] as ViewProps[] }))
+// 読み上げの値の既定は OS で変わる（iOS だけ text を足す。issue #1052）。既定は Android で確かめる
+const platform = vi.hoisted(() => ({ OS: "android" as "ios" | "android" | "web" }))
 vi.mock("react-native", async () => {
   const R = await import("react")
   return {
     View: (props: ViewProps) => {
       hosts.views.push(props)
       return R.createElement("div", null, props.children)
+    },
+    Platform: {
+      get OS() {
+        return platform.OS
+      },
     },
   }
 })
@@ -43,6 +50,7 @@ afterEach(() => {
   cleanup?.()
   cleanup = null
   hosts.views = []
+  platform.OS = "android"
 })
 
 function mount(ui: React.ReactElement) {
@@ -66,7 +74,7 @@ function act11y(name: "increment" | "decrement" | "activate") {
 }
 
 describe("native Slider: 読み上げの役割・値・操作を既定で持つ（#1038）", () => {
-  it("役割 adjustable・値 {min, max, now}・増減の操作を持ち、1 つの読み上げ要素になる", () => {
+  it("役割 adjustable・値 {min, max, now}（Android は text なし）・増減の操作を持ち、1 つの読み上げ要素になる", () => {
     mount(<Slider value={30} min={0} max={100} step={10} />)
     const o = outer()
     expect(o.accessible).toBe(true)
@@ -120,6 +128,67 @@ describe("native Slider: 読み上げの役割・値・操作を既定で持つ�
     const o = outer()
     expect(o.accessibilityState).toEqual({ disabled: true })
     expect(o["aria-disabled"]).toBe(true)
+  })
+})
+
+/**
+ * iOS の RN（RCTViewComponentView.mm）は、text の無い accessibilityValue を「now ÷ (max − min)」の百分率で
+ * 読む（min を引かない）。100〜300 の 200 は「100%」、80〜99 の 90 は「474%」になり、値と関係ない割合になる。
+ * また min・max・now は整数で渡るので小数は切り捨てて読む（issue #1052）。
+ * iOS だけ既定で text に今の値を入れて、数のまま読ませる。
+ * Android は text があると RN が増減の後の値の通知を送らない（ReactAccessibilityDelegate.kt）ので、text を足さない。
+ */
+describe("native Slider: iOS では既定の読み上げの値を数のまま読ませる（#1052）", () => {
+  it("min が 0 でなくても、今の値を text に入れる（百分率で読ませない）", () => {
+    platform.OS = "ios"
+    mount(<Slider value={200} min={100} max={300} />)
+    const o = outer()
+    expect(o.accessibilityValue).toEqual({ min: 100, max: 300, now: 200, text: "200" })
+    expect(o["aria-valuetext"]).toBe("200")
+  })
+
+  it("min が 0 のときも割合ではなく今の値を読ませる", () => {
+    platform.OS = "ios"
+    mount(<Slider value={12} min={0} max={24} />)
+    expect((outer().accessibilityValue as { text?: string }).text).toBe("12")
+  })
+
+  it("小数の値を切り捨てずに読ませる", () => {
+    platform.OS = "ios"
+    mount(<Slider value={0.5} min={0} max={1} step={0.1} />)
+    expect((outer().accessibilityValue as { text?: string }).text).toBe("0.5")
+  })
+
+  it("範囲の外の値は、端に寄せた値を読ませる", () => {
+    platform.OS = "ios"
+    mount(<Slider value={330} min={100} max={300} />)
+    expect(outer().accessibilityValue).toEqual({ min: 100, max: 300, now: 300, text: "300" })
+  })
+
+  it("呼び出し側の text が既定より優先される（単位付きの読み上げ）", () => {
+    platform.OS = "ios"
+    mount(<Slider value={200} min={100} max={300} accessibilityValue={{ text: "200 平方メートル" }} />)
+    const o = outer()
+    expect(o.accessibilityValue).toEqual({ min: 100, max: 300, now: 200, text: "200 平方メートル" })
+    expect(o["aria-valuetext"]).toBe("200 平方メートル")
+  })
+
+  it("呼び出し側が now だけ渡したときは、その now を読ませる", () => {
+    platform.OS = "ios"
+    mount(<Slider value={200} min={100} max={300} accessibilityValue={{ now: 150 }} />)
+    expect(outer().accessibilityValue).toEqual({ min: 100, max: 300, now: 150, text: "150" })
+  })
+
+  it("Android・Web では text を足さない（Android の値の変化の通知を止めない）", () => {
+    for (const os of ["android", "web"] as const) {
+      platform.OS = os
+      mount(<Slider value={200} min={100} max={300} />)
+      const o = outer()
+      expect(o.accessibilityValue).toEqual({ min: 100, max: 300, now: 200 })
+      expect(o["aria-valuetext"]).toBeUndefined()
+      cleanup?.()
+      cleanup = null
+    }
   })
 })
 

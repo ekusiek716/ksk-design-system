@@ -1,5 +1,6 @@
 import React, { useState } from "react"
 import {
+  Platform,
   View,
   type AccessibilityActionEvent,
   type AccessibilityValue,
@@ -28,7 +29,10 @@ export interface SliderProps {
   /** 操作の補足の読み上げ（例: `"上下にスワイプして 1 ボルトずつ変える"`）。省略時は付けない。 */
   accessibilityHint?: string
   /**
-   * 読み上げの値。既定は `{ min, max, now: value }`（数のまま読む。範囲の外の value は端に寄せる）。
+   * 読み上げの値。既定は `{ min, max, now: value }`（範囲の外の value は端に寄せる）。iOS だけ既定で
+   * `text: String(now)` も足し、今の値を数のまま読ませる（issue #1052。iOS の RN は text の無い値を
+   * 「now ÷ (max − min)」の百分率で読み、min が 0 でないと値と関係ない割合になるため）。
+   * Android は text を足さない（text があると RN が増減の後の値の通知を送らない）。
    * 単位を付けて読ませたいときは `text` を渡す（例: `{ text: \`${value} ボルト\` }`）。渡した項目が既定より優先される。
    */
   accessibilityValue?: AccessibilityValue
@@ -71,12 +75,19 @@ export function Slider({
     if (next !== value) onChange?.(next)
   }
   // 読み上げの値。範囲の外の value は見た目のつまみと同じく端に寄せる。呼び出し側の指定を重ねる。
-  const resolvedValue: AccessibilityValue = {
+  const mergedValue: AccessibilityValue = {
     min,
     max,
     now: Math.max(min, Math.min(max, value)),
     ...accessibilityValue,
   }
+  // iOS の RN は text の無い値を「now ÷ (max − min)」の百分率で読み（min を引かない）、min・max・now を
+  // 整数に切り捨てて渡す。text に今の値を入れて数のまま読ませる（issue #1052）。
+  // Android は text があると増減の後の値の通知を送らないので足さない。Web は aria-valuenow を読むので足さない。
+  const resolvedValue: AccessibilityValue =
+    Platform.OS === "ios" && mergedValue.text === undefined && typeof mergedValue.now === "number"
+      ? { ...mergedValue, text: String(mergedValue.now) }
+      : mergedValue
 
   // PanResponder を render 中に生成すると react-hooks/refs 違反になるため、
   // View の responder props を直接使う。毎 render 最新の props/width を

@@ -22,6 +22,8 @@ vi.mock("react-native", async () => {
       hosts.views.push(props)
       return R.createElement("div", null, props.children)
     },
+    // 読み上げの値の既定が OS で変わる（issue #1052）。ここでは触る位置だけを見るので iOS に固定する
+    Platform: { OS: "ios" },
   }
 })
 vi.mock("../src/native/theme/ThemeProvider", () => ({
