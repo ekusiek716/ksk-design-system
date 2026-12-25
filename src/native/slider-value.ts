@@ -28,6 +28,40 @@ export function sliderValueFromX({ x, width, min, max, step }: SliderValueFromXI
   return Math.max(min, Math.min(max, snapped))
 }
 
+export interface SliderStepValueInput {
+  value: number
+  min: number
+  max: number
+  /** 0 / 未指定のときは範囲の 1/10 ずつ動かし、snap しない。 */
+  step?: number
+  /** 1 = 増やす（読み上げの increment）、-1 = 減らす（decrement）。 */
+  direction: 1 | -1
+}
+
+/**
+ * 読み上げの増減（VoiceOver の上下スワイプ・TalkBack の音量キーなど）で 1 段動かした値（issue #1038）。
+ * 今の値（範囲の外なら端に寄せる）から、押した向きの次の「min + step × n」の格子点へ動かし、
+ * min・max の中に収める。格子から外れた値（34、step 10）からは隣の格子点（40 / 30）へ動き、
+ * 格子点を飛ばさない。端にいるときは同じ値を返す（呼び出し側は onChange を呼ばない）。
+ */
+export function sliderStepValue({ value, min, max, step, direction }: SliderStepValueInput): number {
+  const range = max - min
+  if (!(range > 0)) return min
+  const current = Math.max(min, Math.min(max, value))
+  if (!(typeof step === "number" && step > 0)) {
+    return Math.max(min, Math.min(max, current + (range / 10) * direction))
+  }
+  // 今の値が格子の何番目か。小数の step の誤差（0.7 / 0.1 = 6.999…）で格子点の上を
+  // 格子の外と見なさないよう、ごく近ければ格子点に乗っているとみなす
+  let index = (current - min) / step
+  const nearest = Math.round(index)
+  if (Math.abs(index - nearest) < 1e-9) index = nearest
+  const nextIndex = direction > 0 ? Math.floor(index) + 1 : Math.ceil(index) - 1
+  const digits = Math.min(15, Math.max(decimalDigits(min), decimalDigits(step)))
+  const next = Number((min + nextIndex * step).toFixed(digits))
+  return Math.max(min, Math.min(max, next))
+}
+
 /**
  * raw を「min + step × n」のうち一番近い値へ寄せる。
  * 0 から数えると、min が step の倍数でないとき最小値を選べない（min=1, step=2 で左端が 2 になる）。
