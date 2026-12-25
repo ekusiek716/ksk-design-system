@@ -92,15 +92,15 @@ export function Slider({
       accessibilityHint={accessibilityHint}
       accessibilityValue={resolvedValue}
       accessibilityState={{ disabled }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={onAccessibilityAction}
       // react-native-web は accessibilityValue・accessibilityState を aria-* に変換しないため併記する
       // （issue #808。adjustable は role="slider" に写る）。iOS / Android の RN は同じ値として読む
+      {...webAriaFromState("adjustable", { disabled })}
       aria-valuemin={resolvedValue.min}
       aria-valuemax={resolvedValue.max}
       aria-valuenow={resolvedValue.now}
       aria-valuetext={resolvedValue.text}
-      {...webAriaFromState("adjustable", { disabled })}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={onAccessibilityAction}
       onStartShouldSetResponder={() => !disabled}
       onMoveShouldSetResponder={() => !disabled}
       onResponderGrant={(e) => updateFromX(e.nativeEvent.locationX)}
