@@ -104,6 +104,18 @@ function renderFooterLink(
   )
 }
 
+/**
+ * リンクのまとまりの列の数（issue #1050）。768px（md）未満は 2 列（1 グループなら 1 列）、
+ * 768px 以上はグループ数（最大 4）。5 つ目以降は次の行へ回る。
+ * Tailwind が拾えるよう、クラス名は組み立てずに完全な文字列で並べる。
+ */
+function linkGroupColumnsClass(count: number) {
+  if (count <= 1) return "grid-cols-1"
+  if (count === 2) return "grid-cols-2"
+  if (count === 3) return "grid-cols-2 md:grid-cols-3"
+  return "grid-cols-2 md:grid-cols-4"
+}
+
 function Footer({
   logo,
   linkGroups = [],
@@ -128,8 +140,8 @@ function Footer({
         {/* Link groups */}
         {linkGroups.length > 0 && (
           <div
-            className="grid gap-8 mb-8"
-            style={{ gridTemplateColumns: `repeat(${Math.min(linkGroups.length, 4)}, minmax(0, 1fr))` }}
+            data-slot="footer-link-groups"
+            className={cn("grid gap-8 mb-8", linkGroupColumnsClass(linkGroups.length))}
           >
             {linkGroups.map((group, i) => (
               <div key={i}>
