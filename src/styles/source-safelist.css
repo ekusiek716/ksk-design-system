@@ -885,6 +885,8 @@
 @source inline("md:data-[state=open]:slide-in-from-bottom-0");
 @source inline("md:data-[state=open]:zoom-in-95");
 @source inline("md:flex");
+@source inline("md:grid-cols-3");
+@source inline("md:grid-cols-4");
 @source inline("md:h-[calc(100dvh_-_4rem)]");
 @source inline("md:h-[min(var(--ksk-screen-card-max-height,47.5rem),calc(100dvh_-_4rem))]");
 @source inline("md:h-[min(var(--ksk-screen-card-max-height,47.5rem),calc(100svh_-_4rem))]");

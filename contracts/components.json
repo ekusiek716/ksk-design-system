@@ -2332,7 +2332,8 @@
       "rules": [
         "リンク項目・SNS リンクの render スロットで next/link 等を差し込める。渡された props（href / className / children / aria-label / onClick）をそのまま転送すること。onClick を落とすとリンク項目の onClick が呼ばれない",
         "paymentIcons の既定は空。決済バッジを出す場合のみ明示的に配列を渡す",
-        "extra は linkGroups の下・socialLinks の上に描画する短い案内文・補足の枠。ナビゲーションリンク・SNS・著作権表記は専用 prop を使う"
+        "extra は linkGroups の下・socialLinks の上に描画する短い案内文・補足の枠。ナビゲーションリンク・SNS・著作権表記は専用 prop を使う",
+        "linkGroups の列の数は画面の幅で切り替わる（issue #1050）。768px（md）未満は 2 列（1 グループなら 1 列）、768px 以上はグループ数（最大 4）。列の数はクラスで決めるので、使う側で変えたいときは格子（data-slot=\"footer-link-groups\"）を CSS で上書きする"
       ]
     },
     {
