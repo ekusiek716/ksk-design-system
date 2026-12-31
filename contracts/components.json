@@ -854,7 +854,8 @@
         "Use NumberInput not <input type='number'>",
         "Use format prop for currency display",
         "単位（か月・年・個など）は format に混ぜず unit に渡す。数の右・「＋」の左に出て、欄の aria-describedby の先頭で読み上げに伝わる（issue #1010）",
-        "input の id / name / aria-* / data-* / ref を転送。onFocus / onBlur / onKeyDown は内部処理と合成（issue #655）"
+        "input の id / name / aria-* / data-* / ref を転送。onFocus / onBlur / onKeyDown は内部処理と合成（issue #655）",
+        "−／＋・↑↓（Web）と native の ± の増減の結果は、起点の値と step の小数の桁数の多い方で丸めてから min / max に収める（issue #1059。0.2 + 0.1 を 0.30000000000000004 にしない）。打って確定した値は丸めない。丸めは src/lib/step-value.ts の addStep（native Slider の decimalDigits と共通）"
       ],
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）",

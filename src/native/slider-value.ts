@@ -1,5 +1,6 @@
 // react-native に依存しない Slider の座標 ⇔ 値の純粋ロジック（issue #817）。
 // vitest から react-native をロードせずに直接テストできるよう分離している。
+import { decimalDigits } from "../lib/step-value"
 
 export interface SliderValueFromXInput {
   /** Slider の外側コンテナ左端からの距離（pt）。 */
@@ -72,14 +73,6 @@ function snapToStep(raw: number, min: number, step: number): number {
   const snapped = min + Math.round((raw - min) / step) * step
   const digits = Math.min(15, Math.max(decimalDigits(min), decimalDigits(step)))
   return Number(snapped.toFixed(digits))
-}
-
-/** 小数点以下の桁数。1e-7 のような指数表記も数える。 */
-function decimalDigits(n: number): number {
-  const [mantissa, exponent] = String(n).split("e-")
-  const dot = mantissa.indexOf(".")
-  const mantissaDigits = dot === -1 ? 0 : mantissa.length - dot - 1
-  return mantissaDigits + (exponent ? Number(exponent) : 0)
 }
 
 /** 値を 0..1 の比率へ変換する（溝の塗り幅・つまみ位置用）。min === max のときは 0。 */
