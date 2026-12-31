@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { isImeComposing } from "@/lib/ime"
+import { addStep } from "@/lib/step-value"
 import { useKskLabels } from "./ksk-labels"
 
 interface NumberInputProps extends Omit<React.ComponentProps<"input">, "value" | "onChange" | "type" | "size" | "min" | "max" | "step" | "defaultValue"> {
@@ -115,16 +116,17 @@ function NumberInput({
   }
 
   // base: 増減の起点。ボタンは確定済みの value、キーボードの ↑↓ は打っている途中の値（keyboardBase）
+  // 足し引きの結果は起点と刻みの小数の桁で丸めてから範囲に収める（0.2 + 0.1 を 0.3 にする。issue #1059）
   const increment = (base = value) => {
     setEdited(false)
-    const next = Math.min(max, base + step)
+    const next = Math.min(max, addStep(base, step))
     setRaw(String(next))
     onChange?.(next)
   }
 
   const decrement = (base = value) => {
     setEdited(false)
-    const next = Math.max(min, base - step)
+    const next = Math.max(min, addStep(base, -step))
     setRaw(String(next))
     onChange?.(next)
   }

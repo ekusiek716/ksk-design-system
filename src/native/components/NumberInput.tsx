@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Pressable, TextInput, View, Text as RNText } from "react-native"
+import { addStep } from "../../lib/step-value"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { webAriaFromState } from "../web-aria"
@@ -111,11 +112,12 @@ export function NumberInput({
   }, [value])
 
   // 打ちかけの値があれば、それを基準に増減する（確定前に ± を押した場合）。
+  // 足し引きの結果は起点と刻みの小数の桁で丸めてから範囲に収める（0.2 + 0.1 を 0.3 にする。issue #1059）
   const stepBy = (delta: number) => {
     if (disabled) return
     const base = parseDraft(draftRef.current) ?? value
     setDraft(null)
-    onChange?.(clamp(base + delta))
+    onChange?.(clamp(addStep(base, delta)))
   }
   const inc = () => stepBy(step)
   const dec = () => stepBy(-step)
