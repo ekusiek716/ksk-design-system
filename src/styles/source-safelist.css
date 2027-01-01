@@ -14,6 +14,7 @@
 @source inline("-bottom-3");
 @source inline("-inset-3");
 @source inline("-left-3");
+@source inline("-m-1");
 @source inline("-mb-px");
 @source inline("-ml-2");
 @source inline("-mr-1");
@@ -814,6 +815,7 @@
 @source inline("list-item");
 @source inline("m-0");
 @source inline("max-h-(--radix-dropdown-menu-content-available-height)");
+@source inline("max-h-(--radix-popover-content-available-height)");
 @source inline("max-h-60");
 @source inline("max-h-96");
 @source inline("max-h-[...]");
@@ -1216,6 +1218,7 @@
 @source inline("rounded-t-lg");
 @source inline("rounded-xl");
 @source inline("row-start-1");
+@source inline("scroll-pt-10");
 @source inline("scroll-smooth");
 @source inline("scrollbar-hide");
 @source inline("select-none");
@@ -1499,6 +1502,7 @@
 @source inline("z-0");
 @source inline("z-1");
 @source inline("z-10");
+@source inline("z-20");
 @source inline("z-[1]");
 @source inline("z-[2]");
 @source inline("z-[3]");

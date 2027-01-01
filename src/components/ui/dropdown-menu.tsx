@@ -2,6 +2,7 @@ import * as React from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { usePortalContainer } from "./portal-container"
+import { SafeAreaCollision, useSafeAreaInsets } from "@/lib/safe-area-insets"
 
 // ─── Inline icons (no lucide-react dep) ──────────────────────────────────────
 
@@ -110,6 +111,8 @@ function DropdownMenuTrigger({
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  collisionPadding,
+  ref,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   // PortalContainerProvider があればそのスコープ内へ、無ければ document.body（#360）
@@ -119,7 +122,12 @@ function DropdownMenuContent({
   // 収まる長さの一覧には効かない（既定の見た目は変わらない）。
   return (
     <DropdownMenuPrimitive.Portal container={container}>
-      <DropdownMenuPrimitive.Content
+      {/* #1077: 開くたびに安全域を測り、時計・電池の表示とホームバーの内側に収める（Popover と同じ） */}
+      <SafeAreaCollision
+        as={DropdownMenuPrimitive.Content}
+        collisionPadding={collisionPadding}
+        measureIn={container}
+        ref={ref}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
@@ -317,13 +325,18 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
+  collisionPadding,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  // #1077: 子メニューも安全域の内側に収め、高さは使える高さまで（入りきらないときは中で縦に送る）。
+  // 子メニューは親メニューの中に描くので、親メニューが開いた時点で測る。
+  const insets = useSafeAreaInsets(true, usePortalContainer())
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
+      collisionPadding={collisionPadding ?? insets}
       className={cn(
-        "z-[var(--Z-Popover)] min-w-[8rem] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-md border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] p-1 text-[var(--Text-High-Emphasis)] shadow-[var(--shadow-lg)]",
+        "z-[var(--Z-Popover)] max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] p-1 text-[var(--Text-High-Emphasis)] shadow-[var(--shadow-lg)]",
         "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
         "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
         "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
