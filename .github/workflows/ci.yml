@@ -170,6 +170,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/run-browser-test.mjs --label a11y-webkit -- npm run test:a11y:webkit
 
+      # __tests__/browser のうち、WebKit で動きが違ったことのある部品のファイル（vitest.forced-colors.config.ts の webkitFiles）
+      - name: Browser tests (WebKit)
+        if: ${{ !cancelled() }}
+        run: node scripts/run-browser-test.mjs --label browser-webkit -- npm run test:browser:webkit
+
   # 将来 branch protection の必須 check にする集約ジョブ。上のジョブのどれかが
   # 失敗・中止（または未実行のまま）なら落ちる。ジョブを足したら needs にも足すこと。
   ci-result:

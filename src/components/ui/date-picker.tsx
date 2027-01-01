@@ -298,20 +298,70 @@ function revealFocusedDay(content: HTMLElement) {
 }
 
 /**
+ * #1082: ポインタで開いたとき（フォーカスのある日が :focus-visible でない）に、開いた直後にブラウザが送った
+ * 吹き出しの中（日の並び）を一番上・左へ戻す。
+ * react-day-picker の autoFocus の focus() は、吹き出しが縮む前に呼ばれる。Chromium は focus() のその場で送る
+ * （縮む前なので送らない）が、WebKit は送りを次のレイアウトまで遅らせ、縮んだ後に選んである日まで送る。
+ * 送ると、曜日の行と月の頭の週が月の名前（sticky）の下に隠れ、#1077 の決まり（ポインタで開いたときは送らない）と
+ * 食い違う。選んである日が下の週・右の列にあって戻すと見えなくなるときも戻す（Chromium の見え方と同じ。
+ * 選んである日は欄の文字で見えている）。キーボードで開いたときは何もしない（revealFocusedDay が送る）。
+ */
+function undoPointerOpenScroll(content: HTMLElement, scroller: EventTarget | null) {
+  if (!(scroller instanceof HTMLElement) || !content.contains(scroller)) return
+  const active = getActiveElement()
+  if (!(active instanceof HTMLElement) || !content.contains(active)) return
+  try {
+    if (active.matches(":focus-visible")) return
+  } catch {
+    return
+  }
+  if (scroller.scrollTop !== 0) scroller.scrollTop = 0
+  if (scroller.scrollLeft !== 0) scroller.scrollLeft = 0
+}
+
+/**
  * 吹き出しの大きさが変わる（縮む・月が変わる）たびに revealFocusedDay を呼ぶ ref（identity は固定）。
  * #1080: 日から日へフォーカスが移ったとき（focusin）も呼ぶ。ブラウザの focus() の送りは、一部だけ見えている
  * 日を送らない（横に送れるとき、右端から矢印で日曜へ戻ると日曜が左で切れたままだった）。
+ * #1082: 開いた直後に中が送られたら、undoPointerOpenScroll で戻す。開いた直後とは、最後に大きさが変わってから
+ * 2 フレームの間（吹き出しが縮むのが遅れても、縮んだ後の送りを取りこぼさないよう、大きさが変わるたびに数え直す）。
+ * 利用者が吹き出しを触ったら（押す・ホイール・キー）そこで終える。期間を区切るのは、その後に利用者が送った位置
+ * （読み上げの操作で送った場合を含む）を戻さないため。
  */
+const openingEndEvents = ["pointerdown", "touchstart", "wheel", "keydown"] as const
+
 function useRevealFocusedDayRef() {
   return React.useCallback((content: HTMLDivElement | null) => {
     if (!content || typeof ResizeObserver === "undefined") return
     const reveal = () => revealFocusedDay(content)
-    const observer = new ResizeObserver(reveal)
+    let opening = true
+    let frame = 0
+    const endOpening = () => {
+      opening = false
+      cancelAnimationFrame(frame)
+    }
+    const onScroll = (event: Event) => {
+      if (opening) undoPointerOpenScroll(content, event.target)
+    }
+    const observer = new ResizeObserver(() => {
+      reveal()
+      if (!opening) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(endOpening)
+      })
+    })
     observer.observe(content)
     content.addEventListener("focusin", reveal)
+    // scroll は泡立たないので、中の日の並びの scroll は capture で受ける
+    content.addEventListener("scroll", onScroll, true)
+    for (const type of openingEndEvents) content.addEventListener(type, endOpening, { capture: true, passive: true })
     return () => {
       observer.disconnect()
+      cancelAnimationFrame(frame)
       content.removeEventListener("focusin", reveal)
+      content.removeEventListener("scroll", onScroll, true)
+      for (const type of openingEndEvents) content.removeEventListener(type, endOpening, { capture: true })
     }
   }, [])
 }

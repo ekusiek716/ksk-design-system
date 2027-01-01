@@ -5,6 +5,22 @@ import tailwindcss from "@tailwindcss/vite"
 import { playwright } from "@vitest/browser-playwright"
 import { chromiumLaunchOptions, gcSetupFiles } from "./vitest.browser-memory"
 
+const browserName = (process.env.KSK_BROWSER ?? "chromium") as "chromium" | "webkit"
+
+/**
+ * WebKit（Safari 系）でも回すファイル（`npm run test:browser:webkit`）。
+ * この設定のテストの多くは CDP（chromium だけの仕組み）で強制配色・安全域などを再現するので、
+ * WebKit では CDP を使わず、WebKit で動きが違ったことのある部品のファイルだけを回す。
+ * - カレンダー・日付の欄: WebKit は focus() の送りを次のレイアウトまで遅らせ、ポインタで開いたときだけ
+ *   日の並びを送っていた（#1082）。文字を大きくしたときの幅（#1080）も WebKit で確かめた
+ */
+const webkitFiles = [
+  "__tests__/browser/calendar-large-text-fit.test.tsx",
+  "__tests__/browser/date-picker-clear-hit-area.test.tsx",
+  "__tests__/browser/date-picker-modal-focus.test.tsx",
+  "__tests__/browser/date-picker-pointer-open-scroll.test.tsx",
+]
+
 /**
  * 強制配色（forced-colors / Windows ハイコントラスト等）モードでの
  * フォーカス表示を実ブラウザで検証する Vitest 設定（issue #620）。
@@ -24,6 +40,8 @@ import { chromiumLaunchOptions, gcSetupFiles } from "./vitest.browser-memory"
  * react-native-web に差し替える（例: `native-quick-action-grid-columns.test.tsx`）。
  *
  * 実行: `npm run test:forced-colors`
+ * WebKit: `npm run test:browser:webkit`（環境変数 KSK_BROWSER=webkit で切替。回すのは webkitFiles だけ。
+ * 初回のみ `npx playwright install webkit`）
  */
 export default defineConfig({
   resolve: {
@@ -36,14 +54,14 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     name: "forced-colors",
-    include: ["__tests__/browser/**/*.test.tsx"],
+    include: browserName === "webkit" ? webkitFiles : ["__tests__/browser/**/*.test.tsx"],
     // KSK_BROWSER_GC=1 のときだけ、各テストファイルの開始時に gc を呼ぶ（vitest.browser-memory.ts）
-    setupFiles: gcSetupFiles("chromium"),
+    setupFiles: gcSetupFiles(browserName),
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(chromiumLaunchOptions("chromium")),
-      instances: [{ browser: "chromium" }],
+      provider: playwright(chromiumLaunchOptions(browserName)),
+      instances: [{ browser: browserName }],
     },
   },
 })

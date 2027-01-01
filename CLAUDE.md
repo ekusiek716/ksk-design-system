@@ -169,6 +169,7 @@ afterEach フックが全ストーリー（tags フィルタなし）に対し�
 npx playwright install webkit   # 初回のみ
 npm run test:interaction:webkit
 npm run test:a11y:webkit
+npm run test:browser:webkit
 ```
 
 同じ設定（`vitest.storybook.config.ts` / `vitest.a11y.config.ts`）を環境変数
@@ -177,6 +178,9 @@ npm run test:a11y:webkit
 並列に常時実行される。現状は全ストーリーが WebKit でも通っており、**除外している
 ストーリー・検査はない**（WebKit 固有の制限で除外が必要になったら、理由付きでここに一覧を残す）。
 ボタン・リンク・Select 等のフォーカス/キーボード操作を触ったときは WebKit 側も回すこと。
+`npm run test:browser:webkit` は `__tests__/browser/` のうち、CDP（chromium だけの仕組み）を使わず、
+WebKit で動きが違ったことのある部品のファイルだけを回す（一覧と理由は `vitest.forced-colors.config.ts` の
+`webkitFiles`。カレンダー・日付の欄など）。DatePicker・Calendar を触ったときは WebKit 側も回すこと。
 
 **Button など、フォーカス表示の `outline-none` / `outline-hidden` 系クラスを触ったら `npm run test:forced-colors` も実行:**
 
