@@ -51,7 +51,9 @@ export interface NavigationBarProps extends Omit<React.ComponentProps<"header">,
   /**
    * 左ボタンに leftLabel の文字も表示する（「＜ メニューに戻る」・issue #729）。既定 false（アイコンだけ）。
    * 高さ 44px・アイコン + 文字のボタンになる。title が無いときは幅の上限なし（右の要素を押し出さず、
-   * 残り幅で省略する）、title があるときは 176px（max-w-44・日本語 8 文字が文字幅の差を含めて収まる）まで、超えた分は省略する。
+   * 残り幅で省略する）、title があるときは 176px（11rem・日本語 8 文字が文字幅の差を含めて収まる）と左の列の幅の
+   * 小さい方まで、超えた分は省略する（スマホの幅では列が 176px より細くなるので、列の幅で省略する。下限は
+   * 押せる大きさの 44px で、題名がとても長いときは題名の側を省略する。issue #1064）。
    * title があるときは左・中央・右の 3 列 grid にし、左右の列は同じ幅（広い方に合わせる）なので、
    * 短い文言（「戻る」）ならタイトルが広く残り、重ならず中央のまま。文字付きの戻るボタンを Button で自作しない
    */
@@ -145,11 +147,15 @@ function NavigationBar({
       {onLeft && leftLabelVisible && (
         // #729: 文字付き。高さは icon-xl と同じ 44px（size="default" の 40px から上げる）。
         // 名前は見える文字から取る（aria-label を付けない）
+        // #1064: 題名ありの上限は 11rem か左の列の幅の小さい方。列は狭い幅で 11rem より細くなるので、
+        // 11rem だけだとボタンが列からはみ出して題名に重なり、省略（truncate）も働かなかった。
+        // 下限は高さと同じ 44px（押せる大きさ）。題名がとても長くても左の列がこれより細くならず、
+        // 戻るボタンが潰れない（右のボタンも 44px なので左右の列がそろい、題名は中央のまま省略される）
         <Button
           variant={btnVariant}
           size="default"
           data-label-visible=""
-          className={cn("h-11 min-w-0 shrink gap-1 pl-2 pr-3", hasTitle ? "max-w-44" : "max-w-full", gridMode && "justify-self-start")}
+          className={cn("h-11 shrink gap-1 pl-2 pr-3", hasTitle ? "min-w-11 max-w-[min(11rem,100%)]" : "min-w-0 max-w-full", gridMode && "justify-self-start")}
           {...leftButtonProps}
           onClick={onLeft}
         >
