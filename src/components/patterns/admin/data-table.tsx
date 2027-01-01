@@ -557,14 +557,22 @@ function DataTableScrollFrame({
   const edges = useScrollEdges(node, detectStickySides)
   const showLeft = edges.left
   const showRight = edges.right
+  // 横にはみ出しているときは、スクロールする要素自体を Tab で止まれるようにする（中にボタン・入力欄が無い表でも
+  // 矢印キーで隠れた列へ送れる。axe: scrollable-region-focusable。ScrollArea・BannerCarousel と同じ扱い）。
+  // 固定の幅の列が縮まなくなり（issue #1061）、幅の広い表は本当に横スクロールするようになったため。
+  // はみ出していない表では Tab の順を増やさない。固定列の有無に関わらず測る（影の判定とは別）
+  const overflow = useScrollEdges(node)
+  const scrollable = overflow.left || overflow.right
 
   return (
     <div data-slot="data-table-frame" className={cn("relative isolate min-w-0 max-w-full", frameClassName)}>
       <div
         data-slot="data-table"
         ref={composedRef}
+        tabIndex={scrollable ? 0 : undefined}
         className={cn(
           "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
+          "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]",
           dragScroll && "data-[dragging=true]:cursor-grabbing",
           className
         )}
@@ -1176,15 +1184,19 @@ function DataTableHead({
 
 // ─── 7. DataTableCell ───
 
+// 固定の幅は width と同じ px の min-width も付ける（issue #1061）。表は自動の幅の決め方（table-layout: auto）
+// なので、`w-full` の flex 列があると width だけの列は「希望」扱いになり、中身の最小の幅まで縮められていた
+// （日本語の文字だけのセルは 1 文字ずつ折り返せるので、見出しの幅の約 50px まで細る）。固定列の位置の自動計算
+// （DATA_TABLE_WIDTH_PX）も、固定の幅の列が指定の px のままであることを前提にしている。
 const dataTableWidthVariants = {
   auto: "",
-  narrow: "w-[48px]",
-  checkbox: "w-[40px]",
-  action: "w-[48px]",
-  sm: "w-[120px]",
-  md: "w-[200px]",
-  lg: "w-[300px]",
-  xl: "w-[400px]",
+  narrow: "w-[48px] min-w-[48px]",
+  checkbox: "w-[40px] min-w-[40px]",
+  action: "w-[48px] min-w-[48px]",
+  sm: "w-[120px] min-w-[120px]",
+  md: "w-[200px] min-w-[200px]",
+  lg: "w-[300px] min-w-[300px]",
+  xl: "w-[400px] min-w-[400px]",
   flex: "w-full min-w-[240px]",
 } as const
 
@@ -1276,17 +1288,8 @@ const dataTableCellVariants = cva("px-3 py-2.5 typo-body-md text-[var(--Text-Hig
       center: "text-center",
       right: "text-right",
     },
-    width: {
-      auto: "",
-      narrow: "w-[48px]",
-      checkbox: "w-[40px]",
-      action: "w-[48px]",
-      sm: "w-[120px]",
-      md: "w-[200px]",
-      lg: "w-[300px]",
-      xl: "w-[400px]",
-      flex: "w-full min-w-[240px]",
-    },
+    // 見出しと同じ（固定の幅は min-width も付ける。issue #1061）
+    width: dataTableWidthVariants,
   },
   defaultVariants: {
     align: "left",
