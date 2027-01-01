@@ -100,23 +100,80 @@ const FOCUSABLE_SELECTOR =
 // tabindex の無い編集領域は Tab で止まれるのに、tabIndex プロパティは -1 を返す
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false" i]):not([tabindex])'
 
-/**
- * カードの中に Tab で止まれる要素があるか（あれば列自身を Tab の順に足さない）。
- * display: none・visibility: hidden・inert の中の要素は数えない。
- */
-function hasTabStop(node: HTMLElement): boolean {
-  return Array.from(node.querySelectorAll<HTMLElement>(`${FOCUSABLE_SELECTOR}, ${EDITABLE_SELECTOR}`)).some(
-    (element) =>
-      (element.tabIndex >= 0 || element.matches(EDITABLE_SELECTOR)) &&
-      !element.matches(":disabled") &&
-      !element.closest("[inert]") &&
-      // checkVisibility の無い環境では見えている扱い
-      (element.checkVisibility?.({ visibilityProperty: true }) ?? true),
+/** Tab で止まれる要素か。display: none・visibility: hidden・inert の中・無効の要素は数えない。 */
+function isTabStop(element: HTMLElement): boolean {
+  return (
+    (element.tabIndex >= 0 || element.matches(EDITABLE_SELECTOR)) &&
+    !element.matches(":disabled") &&
+    !element.closest("[inert]") &&
+    // checkVisibility の無い環境では見えている扱い
+    (element.checkVisibility?.({ visibilityProperty: true }) ?? true)
   )
 }
 
-const HIDDEN_LEFT = 1
-const HIDDEN_RIGHT = 2
+/** root の中で、Tab の順で最初に止まる要素。 */
+function firstTabStop(root: Element): HTMLElement | null {
+  return (
+    Array.from(root.querySelectorAll<HTMLElement>(`${FOCUSABLE_SELECTOR}, ${EDITABLE_SELECTOR}`)).find(isTabStop) ??
+    null
+  )
+}
+
+/** カードの中に Tab で止まれる要素があるか（あれば列自身を Tab の順に足さない）。 */
+function hasTabStop(node: HTMLElement): boolean {
+  return firstTabStop(node) !== null
+}
+
+/**
+ * Home / End を横取りしない要素。文字の中のカーソル移動・値の増減に使う入力欄と、先頭 / 末尾の項目へ
+ * 移るのに使う複合部品（タブ・リストボックス・メニュー等。WAI-ARIA の決まり）。
+ * 文字列のまま書く（トップレベルで .join() を呼ぶと、この部品を使わない import にも残り、tree-shaking で消えない）。
+ */
+const KEY_OWNER_SELECTOR =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false" i]), ' +
+  '[role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"], [role="slider"], ' +
+  '[role="tablist"], [role="listbox"], [role="menu"], [role="menubar"], [role="radiogroup"], ' +
+  '[role="toolbar"], [role="tree"], [role="treegrid"], [role="grid"]'
+
+/** キーボード由来のフォーカス（:focus-visible）か。擬似クラスを知らない古いブラウザでは true とみなす。 */
+function isKeyboardFocus(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible")
+  } catch {
+    return true
+  }
+}
+
+/** 列の見えている範囲（左右の余白 = scroll-padding を除く）の左右の端（画面の座標）。 */
+function visibleRange(row: HTMLElement) {
+  const style = getComputedStyle(row)
+  const left = row.getBoundingClientRect().left + row.clientLeft
+  return {
+    start: left + (parseFloat(style.scrollPaddingLeft) || 0),
+    end: left + row.clientWidth - (parseFloat(style.scrollPaddingRight) || 0),
+  }
+}
+
+/** 要素が列の見えている範囲に収まっているか（小数の丸めの誤差は許す）。 */
+function isFullyVisible(row: HTMLElement, element: Element): boolean {
+  const { start, end } = visibleRange(row)
+  const rect = element.getBoundingClientRect()
+  return rect.left >= start - TOLERANCE_PX && rect.right <= end + TOLERANCE_PX
+}
+
+/** 要素の幅が、列の見えている範囲の幅に収まるか。 */
+function fitsInView(row: HTMLElement, element: Element): boolean {
+  const { start, end } = visibleRange(row)
+  return element.getBoundingClientRect().width <= end - start + TOLERANCE_PX
+}
+
+function isRtl(row: HTMLElement): boolean {
+  return getComputedStyle(row).direction === "rtl"
+}
+
+// 隠れている側は読み進める向きで持つ（LTR は左 = 前・右 = 次、RTL は右 = 前・左 = 次）
+const HIDDEN_PREVIOUS = 1
+const HIDDEN_NEXT = 2
 const NEEDS_TAB_STOP = 4
 
 /**
@@ -176,7 +233,10 @@ function createRowStore(node: HTMLElement | null) {
       const edges = measureScrollEdges(node)
       if (!edges.left && !edges.right) return 0
       tabStop ??= hasTabStop(node)
-      return (edges.left ? HIDDEN_LEFT : 0) | (edges.right ? HIDDEN_RIGHT : 0) | (tabStop ? 0 : NEEDS_TAB_STOP)
+      const rtl = isRtl(node)
+      const hiddenPrevious = rtl ? edges.right : edges.left
+      const hiddenNext = rtl ? edges.left : edges.right
+      return (hiddenPrevious ? HIDDEN_PREVIOUS : 0) | (hiddenNext ? HIDDEN_NEXT : 0) | (tabStop ? 0 : NEEDS_TAB_STOP)
     },
   }
 }
@@ -188,8 +248,8 @@ function useRowState(node: HTMLElement | null) {
   const store = React.useMemo(() => createRowStore(node), [node])
   const state = React.useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot)
   return {
-    canScrollLeft: (state & HIDDEN_LEFT) !== 0,
-    canScrollRight: (state & HIDDEN_RIGHT) !== 0,
+    canScrollPrevious: (state & HIDDEN_PREVIOUS) !== 0,
+    canScrollNext: (state & HIDDEN_NEXT) !== 0,
     needsTabStop: (state & NEEDS_TAB_STOP) !== 0,
   }
 }
@@ -199,45 +259,64 @@ const TOLERANCE_PX = 1
 
 /**
  * 送りボタンの行き先（scrollLeft）。カードの先頭＝スナップ位置にそろえるので、どの `snap` でも同じ位置に止まり、
- * 端で切れていたカードを全体を見せないまま通り過ぎない。左から右に並ぶ列（LTR）が前提。
+ * 端で切れていたカードを全体を見せないまま通り過ぎない。
  *
- * - 次へ: 右端が切れている（または隠れている）最初のカードを先頭へ。
- * - 前へ: 左側で切れている（または隠れている）いちばん右のカードが全体表示のまま入る、最も左のカードを先頭へ。
+ * 位置は読み始めの端（LTR は左・RTL は右）からの距離で計算し、最後に scrollLeft へ戻す
+ * （scrollLeft は LTR では 0 → 最大、RTL では 0 → −最大）。
+ *
+ * - 次へ: 読み進める側の端が切れている（または隠れている）最初のカードを先頭へ。
+ * - 前へ: 読み始めの側で切れている（または隠れている）いちばん後ろのカードが全体表示のまま入る、最も前のカードを先頭へ。
  * - 表示幅より広いカードは、中身を飛ばさないよう表示幅ずつ、カードの端を越えない範囲で送る。
  */
 function getScrollTarget(row: HTMLElement, direction: "previous" | "next"): number {
   const style = getComputedStyle(row)
-  const startInset = parseFloat(style.scrollPaddingLeft) || 0
-  const endInset = parseFloat(style.scrollPaddingRight) || 0
-  const current = row.scrollLeft
+  const rtl = style.direction === "rtl"
+  const startInset = parseFloat(rtl ? style.scrollPaddingRight : style.scrollPaddingLeft) || 0
+  const endInset = parseFloat(rtl ? style.scrollPaddingLeft : style.scrollPaddingRight) || 0
+  // LTR は scrollLeft そのまま（元の式と同じ値）、RTL は符号を反転して読み始めからの距離にする
+  const current = rtl ? -row.scrollLeft : row.scrollLeft
   const view = row.clientWidth
   const page = Math.max(view - startInset - endInset, 1)
-  const origin = row.getBoundingClientRect().left + row.clientLeft
-  // 表示範囲の左端を 0 とした、各カードの左右の位置。display: none のカードは位置が全て 0 で返り、
+  const viewLeft = row.getBoundingClientRect().left + row.clientLeft
+  const viewRight = viewLeft + view
+  const toScrollLeft = (distance: number) => (rtl ? -distance : distance)
+  // 表示範囲の読み始めの端を 0 とした、各カードの前後の位置。display: none のカードは位置が全て 0 で返り、
   // 列の外で切れているように見えてしまうので除く
   const cards = Array.from(row.children)
     .filter((child) => child.getClientRects().length > 0)
     .map((child) => {
       const rect = child.getBoundingClientRect()
-      return { left: rect.left - origin, right: rect.right - origin }
+      return rtl
+        ? { left: viewRight - rect.right, right: viewRight - rect.left }
+        : { left: rect.left - viewLeft, right: rect.right - viewLeft }
     })
   const alignStart = (card: { left: number }) => current + card.left - startInset
   const alignEnd = (card: { right: number }) => current + card.right - (view - endInset)
 
   if (direction === "next") {
     const target = cards.find((card) => card.right > view + TOLERANCE_PX)
-    if (!target) return row.scrollWidth - view
+    if (!target) return toScrollLeft(row.scrollWidth - view)
     const start = alignStart(target)
-    if (start > current + TOLERANCE_PX) return start
-    return Math.min(current + page, alignEnd(target))
+    if (start > current + TOLERANCE_PX) return toScrollLeft(start)
+    return toScrollLeft(Math.min(current + page, alignEnd(target)))
   }
 
   const cut = cards.filter((card) => card.left < -TOLERANCE_PX)
   const target = cut[cut.length - 1]
   if (!target) return 0
   const first = cut.find((card) => target.right - card.left + startInset <= view + TOLERANCE_PX)
-  if (first) return alignStart(first)
-  return Math.max(alignStart(target), Math.min(current - page, alignEnd(target)))
+  if (first) return toScrollLeft(alignStart(first))
+  return toScrollLeft(Math.max(alignStart(target), Math.min(current - page, alignEnd(target))))
+}
+
+/** 端まで送る（Home / End）。 */
+function scrollToEdge(row: HTMLElement, edge: "start" | "end") {
+  const max = row.scrollWidth - row.clientWidth
+  const distance = edge === "end" ? max : 0
+  row.scrollTo({
+    left: isRtl(row) ? -distance : distance,
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  })
 }
 
 interface ScrollRowArrowProps {
@@ -252,12 +331,23 @@ function ScrollRowArrow({ row, direction, label }: ScrollRowArrowProps) {
   const previous = direction === "previous"
   const Icon = previous ? ArrowLeft2 : ArrowRight2
 
-  // 端に着いてこのボタンが消えるとき、フォーカスが body に落ちないよう列へ移す。
+  // 端に着いてこのボタンが消えるとき、フォーカスが body に落ちないよう列の中へ移す。
+  // 移し先は見えている先頭のカードの中の最初に止まる要素（無ければ列）。列へ移すと、次の Tab で 1 枚目の
+  // カードへ進み、列が先頭まで戻ってしまう。
   // layout effect の後始末は要素が DOM から外れる前に走るので、まだフォーカスの位置が分かる。
   React.useLayoutEffect(() => {
     const button = buttonRef.current
     return () => {
-      if (button && document.activeElement === button) row?.focus({ preventScroll: true })
+      if (!button || !row || !row.isConnected || document.activeElement !== button) return
+      for (const card of Array.from(row.children)) {
+        if (card.getClientRects().length === 0 || !isFullyVisible(row, card)) continue
+        const target = firstTabStop(card)
+        if (target) {
+          target.focus({ preventScroll: true })
+          return
+        }
+      }
+      row.focus({ preventScroll: true })
     }
   }, [row])
 
@@ -277,10 +367,12 @@ function ScrollRowArrow({ row, direction, label }: ScrollRowArrowProps) {
       className={cn(
         // ホバーの面はダークで半透明になり、下のカードが透けるので不透明な面に替える
         "absolute top-1/2 z-10 hidden -translate-y-1/2 shadow-[var(--shadow-md)] hover:bg-[var(--Surface-Secondary)] [@media(hover:hover)]:inline-flex",
-        previous ? "left-2" : "right-2",
+        // 読み始めの側に「前へ」、読み進める側に「次へ」（RTL では左右が入れ替わる）
+        previous ? "start-2" : "end-2",
       )}
     >
-      <Icon size={16} color="currentColor" aria-hidden="true" />
+      {/* RTL では読み進める向きが左なので、矢印を左右反転する */}
+      <Icon size={16} color="currentColor" aria-hidden="true" className="rtl:-scale-x-100" />
     </Button>
   )
 }
@@ -306,7 +398,12 @@ function ScrollRowArrow({ row, direction, label }: ScrollRowArrowProps) {
  * - カードの中にボタンやリンクが無い列は、はみ出している間だけ列自身が Tab で止まり、矢印キーで送れる。
  *   ボタンやリンクがある列では Tab の停止を増やさない。
  *   hover したときだけ見えるボタン（`invisible group-hover:visible` 等）は「無い」と数え、列自身が Tab で止まる。
- * - 送りボタンはカード単位で送り、端で切れていたカードを飛ばさない。LTR 前提（RTL は未対応）。
+ * - 送りボタンはカード単位で送り、端で切れていたカードを飛ばさない。端に着いて消えるときにフォーカスがあれば、
+ *   見えている先頭のカード（無ければ列）へ移す。
+ * - Tab / Shift+Tab で一部しか見えていないカードへ進むと、そのカードが全部見える所まで送る（キーボードのときだけ。
+ *   カードが列より広いときはフォーカスした要素を見せる）。
+ * - Home / End: カードの中では先頭 / 末尾のカードへフォーカスを移し、列そのものでは端まで送る。入力欄・スライダー等の上では横取りしない。
+ * - 右から左の文（`dir="rtl"`）では、「前へ」が右・「次へ」が左に出て、読み進める向き（左）へ送る。
  */
 function ScrollRow({
   children,
@@ -321,17 +418,72 @@ function ScrollRow({
   style,
   contentClassName,
   tabIndex,
+  onFocus,
+  onKeyDown,
   ref,
   ...props
 }: ScrollRowProps) {
   const [row, setRow] = React.useState<HTMLUListElement | null>(null)
   const composedRef = useComposedRef<HTMLUListElement>(setRow, ref)
-  const { canScrollLeft, canScrollRight, needsTabStop } = useRowState(row)
+  const { canScrollPrevious, canScrollNext, needsTabStop } = useRowState(row)
   const width = typeof itemWidth === "number" ? `${itemWidth}px` : (itemWidth ?? "auto")
+
+  // Tab で一部しか見えていないカードへ進んだとき、そのカードが全部見える所まで送る。ブラウザ（Chrome）の
+  // フォーカスの送りは一部でも見えている要素を送らないため、3 枚目（端だけ見えているカード）へ進むと約 2 割しか
+  // 見えないまま止まっていた。ボタン・リンクをマウス・指で押したときは送らない（押している最中にカードが動くと、
+  // 押したのと違うカードを押してしまう）。文字の入力欄はマウスで押しても :focus-visible になるので送る
+  const handleFocus = (event: React.FocusEvent<HTMLUListElement>) => {
+    onFocus?.(event)
+    const list = event.currentTarget
+    const target = event.target as Element
+    if (target === list || !isKeyboardFocus(target)) return
+    let card: Element | null = target
+    while (card && card.parentElement !== list) card = card.parentElement
+    if (!card) return
+    // カードが見える幅より広いときは、カードの先頭へそろえるとフォーカスした要素が外へ出るので、その要素だけを見せる
+    const reveal = fitsInView(list, card) ? card : target
+    if (isFullyVisible(list, reveal)) return
+    // スナップがあるときはカードの先頭（スナップの止まる位置）へそろえる。端へ寄せるだけ（nearest）だと、
+    // mandatory では手前のカードの先頭へ引き戻され、また一部しか見えなくなる
+    const snapping = reveal === card && getComputedStyle(list).scrollSnapType !== "none"
+    reveal.scrollIntoView({ block: "nearest", inline: snapping ? "start" : "nearest" })
+  }
+
+  // Home / End: カードの中では先頭 / 末尾のカードへフォーカスを移す（カードの多い列を Tab を重ねずに抜けるため）。
+  // 列そのものにフォーカスがあるときは端まで送る（ブラウザは横だけに送れる要素を Home / End で送らない）。
+  // 入力欄・スライダーなど Home / End を自分で使う要素の上と、修飾キー付き・処理済みのキーは横取りしない
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLUListElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || (event.key !== "Home" && event.key !== "End")) return
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const list = event.currentTarget
+    const target = event.target as Element
+    // カードから開いた Dialog・Popover など列の外（portal）のキーも React の伝播で届くので、列の中のキーだけを扱う
+    if (!list.contains(target)) return
+    const toEnd = event.key === "End"
+    if (target === list) {
+      event.preventDefault()
+      scrollToEdge(list, toEnd ? "end" : "start")
+      return
+    }
+    // 列そのものが複合部品の中に置かれていても Home / End を扱えるよう、列の中の持ち主だけを数える
+    const owner = target.closest(KEY_OWNER_SELECTOR)
+    if (owner && owner !== list && list.contains(owner)) return
+    const cards = Array.from(list.children)
+    if (toEnd) cards.reverse()
+    for (const card of cards) {
+      const stop = firstTabStop(card)
+      if (!stop) continue
+      event.preventDefault()
+      // フォーカスの移動で見える所まで送られる（一部しか見えないときは上の handleFocus が送る）
+      stop.focus()
+      return
+    }
+  }
 
   return (
     <div data-slot="scroll-row" className={cn("relative min-w-0", className)} style={style}>
-      {showArrows && canScrollLeft && <ScrollRowArrow row={row} direction="previous" label={previousLabel} />}
+      {showArrows && canScrollPrevious && <ScrollRowArrow row={row} direction="previous" label={previousLabel} />}
       <ul
         // list-style: none のリストは Safari の VoiceOver がリストとして読まないので明示する
         role="list"
@@ -340,6 +492,8 @@ function ScrollRow({
         data-slot="scroll-row-content"
         // -1 は、送りボタンが消えるときのフォーカスの移し先にするため（Tab の順には入らない）
         tabIndex={tabIndex ?? (needsTabStop ? 0 : -1)}
+        onFocus={handleFocus}
+        onKeyDown={handleKeyDown}
         style={{ "--scroll-row-item-width": width } as React.CSSProperties}
         className={cn(
           // 上下の 4px は、カードのフォーカスリング（3px）が overflow で切れないための余白。外側の余白は負の margin で打ち消す
@@ -354,7 +508,7 @@ function ScrollRow({
       >
         {children}
       </ul>
-      {showArrows && canScrollRight && <ScrollRowArrow row={row} direction="next" label={nextLabel} />}
+      {showArrows && canScrollNext && <ScrollRowArrow row={row} direction="next" label={nextLabel} />}
     </div>
   )
 }

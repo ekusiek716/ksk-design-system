@@ -488,6 +488,7 @@
 @source inline("duration-[var(--Motion-Duration-Fast)]");
 @source inline("duration-[var(--Motion-Duration-Slow)]");
 @source inline("ease-[var(--Motion-Easing-Standard)]");
+@source inline("end-2");
 @source inline("fade-in-0");
 @source inline("file:bg-transparent");
 @source inline("file:border-0");
@@ -1235,6 +1236,7 @@
 @source inline("rounded-t-lg");
 @source inline("rounded-xl");
 @source inline("row-start-1");
+@source inline("rtl:-scale-x-100");
 @source inline("scroll-pt-10");
 @source inline("scroll-px-1");
 @source inline("scroll-px-4");
@@ -1355,6 +1357,7 @@
 @source inline("space-y-3");
 @source inline("space-y-4");
 @source inline("sr-only");
+@source inline("start-2");
 @source inline("static");
 @source inline("sticky");
 @source inline("table");
