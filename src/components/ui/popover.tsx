@@ -64,6 +64,7 @@ function PopoverContent({
       <SafeAreaCollision
         as={PopoverPrimitive.Content}
         collisionPadding={collisionPadding}
+        measureIn={container}
         ref={ref}
         data-slot="popover-content"
         align={align}
@@ -77,7 +78,9 @@ function PopoverContent({
           // max-w は画面内に使える幅まで。className で w-[480px] などを渡しても、
           // 幅 390px の画面で右へはみ出さない（既定の w-72 = 288px には効かない）。
           // #1077: max-h も開いた側で使える高さ（安全域を除く）まで。入りきらないときは中で縦に送る。
-          // 入りきる中身には効かない（既定の見た目は変わらない）。
+          // 入りきる中身には効かない（既定の見た目は変わらない）。overflow-y-auto は CSS の決まりで
+          // 横も auto になるので、吹き出しの枠の外へ出る子（負の margin・枠の外の飾り）は切れる。
+          // 既定の p-4 の内側に収まるフォーカスリングは切れない。p-0 にするときは子の側で余白を持つ。
           "z-[var(--Z-Popover)] w-72 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) overflow-y-auto origin-(--radix-popover-content-transform-origin) rounded-[var(--Radius-Surface)] border border-[var(--Border-Low-Emphasis)] bg-[var(--Surface-Primary)] text-[var(--Text-High-Emphasis)] p-4 shadow-[var(--shadow-lg)] focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]",
           "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",

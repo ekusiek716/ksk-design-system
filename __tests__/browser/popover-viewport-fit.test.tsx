@@ -11,6 +11,7 @@ import { MultiSelect } from "@/components/ui/multi-select"
 import { TimePicker } from "@/components/ui/time-picker"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
+import { PortalContainerProvider } from "@/components/ui/portal-container"
 import "@/index.css"
 
 /**
@@ -340,5 +341,77 @@ describe("ほかの吹き出しも安全域の中に収まる（幅 320・高さ
     await userEvent.click(document.querySelector<HTMLElement>("[data-testid=t]")!)
     await wait(450)
     expectInsideSafeArea(content("select-content"), APP)
+  })
+})
+
+describe("測る場所・Select の開閉", () => {
+  it("PortalContainerProvider の中で --Safe-Area-Inset-Top を上書きしていれば、その値をよける", async () => {
+    const portal = document.createElement("div")
+    portal.style.setProperty("--Safe-Area-Inset-Top", "40px")
+    document.body.appendChild(portal)
+    try {
+      await mountAt(
+        <PortalContainerProvider container={portal}>
+          <DatePicker value={VALUE} onChange={() => {}} />
+        </PortalContainerProvider>,
+        { width: 320, height: 568, top: 286 },
+      )
+      await open("[data-slot=date-picker-trigger]")
+      expect(portal.querySelector("[data-slot=popover-content]")).not.toBeNull()
+      expectInsideSafeArea(content(), { height: 568, safeTop: 40, safeBottom: 0 })
+    } finally {
+      if (root) act(() => root!.unmount())
+      root = undefined
+      portal.remove()
+    }
+  })
+
+  const items = Array.from({ length: 5 }, (_, i) => (
+    <SelectItem key={i} value={`v${i}`}>項目 {i}</SelectItem>
+  ))
+
+  it("Select（非制御）: 押すと開き、Esc で閉じる。onOpenChange は true → false で呼ばれる", async () => {
+    const calls: boolean[] = []
+    await mountAt(
+      <Select defaultValue="v0" onOpenChange={(o) => calls.push(o)}>
+        <SelectTrigger data-testid="t" aria-label="並び順"><SelectValue /></SelectTrigger>
+        <SelectContent>{items}</SelectContent>
+      </Select>,
+      { width: 390, height: 844, top: 200 },
+    )
+    await userEvent.click(document.querySelector<HTMLElement>("[data-testid=t]")!)
+    await wait(300)
+    expect(document.querySelector("[data-slot=select-content]")).not.toBeNull()
+    await userEvent.keyboard("{Escape}")
+    await wait(300)
+    expect(document.querySelector("[data-slot=select-content]")).toBeNull()
+    expect(calls).toEqual([true, false])
+  })
+
+  it("Select（制御）: open={false} のままなら押しても開かず、onOpenChange(true) だけ呼ばれる", async () => {
+    const calls: boolean[] = []
+    await mountAt(
+      <Select open={false} defaultValue="v0" onOpenChange={(o) => calls.push(o)}>
+        <SelectTrigger data-testid="t" aria-label="並び順"><SelectValue /></SelectTrigger>
+        <SelectContent>{items}</SelectContent>
+      </Select>,
+      { width: 390, height: 844, top: 200 },
+    )
+    await userEvent.click(document.querySelector<HTMLElement>("[data-testid=t]")!)
+    await wait(300)
+    expect(document.querySelector("[data-slot=select-content]")).toBeNull()
+    expect(calls).toEqual([true])
+  })
+
+  it("Select（defaultOpen）: 最初から開いている", async () => {
+    await mountAt(
+      <Select defaultOpen defaultValue="v0">
+        <SelectTrigger aria-label="並び順"><SelectValue /></SelectTrigger>
+        <SelectContent>{items}</SelectContent>
+      </Select>,
+      { width: 390, height: 844, top: 200 },
+    )
+    await wait(300)
+    expect(document.querySelector("[data-slot=select-content]")).not.toBeNull()
   })
 })

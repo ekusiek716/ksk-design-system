@@ -49,7 +49,11 @@ interface FilterPillProps {
   panelLabel?: string
   /** Popover の寄せ。既定は `start`（トリガーの左端揃え）。 */
   align?: "start" | "center" | "end"
-  /** Popover パネルに渡す className（幅の上書き等）。 */
+  /**
+   * Popover パネルに渡す className（幅の上書き等）。
+   * パネルは画面に入りきらないとき中で縦に送る（overflow-y-auto・issue #1077）ので、枠の外へ出る子は切れる。
+   * `p-0` などで余白を外すときは、子の側でフォーカスリングの分（4px 程度）の余白を持つ。
+   */
   contentClassName?: string
   /**
    * ラベルの左に出すアイコン（iconsax の size=16 相当を想定）。

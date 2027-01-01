@@ -35,13 +35,18 @@ function toPx(value: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** いまの安全域を測る（SSR・body が無いときは 0） */
-export function readSafeAreaInsets(): SafeAreaInsets {
+/**
+ * いまの安全域を測る（SSR・body が無いときは 0）。
+ * `container`（吹き出しの Portal 先。PortalContainerProvider）を渡すとその中で測る。
+ * そのスコープで `--Safe-Area-Inset-Top` を上書きしていても、吹き出しと同じ値を読む。
+ */
+export function readSafeAreaInsets(container?: Element | DocumentFragment | null): SafeAreaInsets {
   if (typeof document === "undefined" || !document.body) return ZERO
+  const parent = container && container.isConnected ? container : document.body
   const probe = document.createElement("div")
   probe.setAttribute("aria-hidden", "true")
   probe.style.cssText = PROBE_STYLE
-  document.body.appendChild(probe)
+  parent.appendChild(probe)
   const style = window.getComputedStyle(probe)
   const insets = {
     top: toPx(style.paddingTop),
@@ -67,12 +72,12 @@ let lastInsets: SafeAreaInsets = ZERO
  * 測るのは layout effect の中なので、描画（paint）より前に `collisionPadding` が差し替わり、
  * 吹き出しが一瞬だけ安全域の中に出ることはない。
  */
-export function useSafeAreaInsets(active = true): SafeAreaInsets {
+export function useSafeAreaInsets(active = true, container?: Element | DocumentFragment | null): SafeAreaInsets {
   const [insets, setInsets] = React.useState<SafeAreaInsets>(() => lastInsets)
   React.useLayoutEffect(() => {
     if (!active) return
     const update = () => {
-      const next = readSafeAreaInsets()
+      const next = readSafeAreaInsets(container)
       lastInsets = next
       setInsets((prev) => (sameInsets(prev, next) ? prev : next))
     }
@@ -83,7 +88,7 @@ export function useSafeAreaInsets(active = true): SafeAreaInsets {
       window.removeEventListener("resize", update)
       window.removeEventListener("orientationchange", update)
     }
-  }, [active])
+  }, [active, container])
   return insets
 }
 
@@ -102,9 +107,15 @@ type CollisionPadding = number | Partial<Record<"top" | "right" | "bottom" | "le
 export function SafeAreaCollision<C extends React.ElementType>({
   as,
   collisionPadding,
+  measureIn,
   ...props
-}: { as: C; collisionPadding?: CollisionPadding } & Omit<React.ComponentProps<C>, "as" | "collisionPadding">) {
-  const insets = useSafeAreaInsets()
+}: {
+  as: C
+  collisionPadding?: CollisionPadding
+  /** 安全域を測る場所（Portal 先）。省略は document.body */
+  measureIn?: Element | DocumentFragment | null
+} & Omit<React.ComponentProps<C>, "as" | "collisionPadding" | "measureIn">) {
+  const insets = useSafeAreaInsets(true, measureIn)
   const Content = as as React.ElementType
   return <Content {...props} collisionPadding={collisionPadding ?? insets} />
 }

@@ -126,6 +126,7 @@ function DropdownMenuContent({
       <SafeAreaCollision
         as={DropdownMenuPrimitive.Content}
         collisionPadding={collisionPadding}
+        measureIn={container}
         ref={ref}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
@@ -329,7 +330,7 @@ function DropdownMenuSubContent({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   // #1077: 子メニューも安全域の内側に収め、高さは使える高さまで（入りきらないときは中で縦に送る）。
   // 子メニューは親メニューの中に描くので、親メニューが開いた時点で測る。
-  const insets = useSafeAreaInsets()
+  const insets = useSafeAreaInsets(true, usePortalContainer())
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"

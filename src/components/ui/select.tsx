@@ -134,7 +134,7 @@ function SelectContent({ className, children, position = "popper", collisionPadd
   // #1077: 開いた時点で安全域を測り、時計・電池の表示とホームバーの内側に収める（popper のときだけ効く。
   // item-aligned は Radix が画面の端から 10px の余白で配置する）
   const open = React.useContext(SelectOpenContext)
-  const insets = useSafeAreaInsets(open ?? true)
+  const insets = useSafeAreaInsets(open ?? true, container)
   // Radix の popper の既定の余白（画面の端から 10px）に安全域を足す。安全域 0（Web・PC）では従来と同じ位置。
   // 10px は配置のあとの translate-y-1（4px）の分も吸収している（縮んだ一覧が端から 6px 残る）
   const popperPadding = React.useMemo(
