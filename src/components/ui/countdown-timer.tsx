@@ -126,7 +126,9 @@ function DayCountdown({
         data-state="ended"
         className={cn(
           "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg",
-          "bg-[var(--Surface-Tertiary)] text-[var(--Text-Low-Emphasis)]",
+          // #1066: ダークの Surface-Tertiary（Gray-700）の上では Text-Low（白 48%）が 3.77:1 と AA を割るので、
+          // ダークだけ Text-Medium にする（ライトは変えない）
+          "bg-[var(--Surface-Tertiary)] text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]",
           "typo-label-sm",
           className,
         )}
@@ -260,7 +262,9 @@ function TimeCountdown({
         data-state="ended"
         className={cn(
           "inline-flex items-center gap-1.5 px-3 py-2 rounded-lg",
-          "bg-[var(--Surface-Tertiary)] text-[var(--Text-Low-Emphasis)]",
+          // #1066: ダークの Surface-Tertiary（Gray-700）の上では Text-Low（白 48%）が 3.77:1 と AA を割るので、
+          // ダークだけ Text-Medium にする（ライトは変えない）
+          "bg-[var(--Surface-Tertiary)] text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]",
           "typo-label-sm",
           className,
         )}

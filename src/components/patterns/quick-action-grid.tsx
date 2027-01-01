@@ -250,7 +250,14 @@ function ActionTile({
             </span>
           )}
           {meta && (
-            <span className="typo-label-sm ml-auto shrink-0 text-[var(--Text-Low-Emphasis)]">
+            <span
+              className={cn(
+                "typo-label-sm ml-auto shrink-0 text-[var(--Text-Low-Emphasis)]",
+                // #1066: 選択中の面（Surface-Accent-Primary-Light。ダークは Brand-900）の上では、ダークの
+                // Text-Low（白 48%）が 3.65:1 と AA を割るので、ダークだけ Text-Medium にする（ライトは変えない）
+                variant === "selected" && "[.dark_&]:text-[var(--Text-Medium-Emphasis)]",
+              )}
+            >
               {meta}
             </span>
           )}

@@ -41,8 +41,8 @@ const ELEVATION_CLASS = {
   md: "shadow-[var(--shadow-md)]",
 } as const
 
-// 増減の補足ラベル（trend.label）。状態色の地（success / caution / info）の上では、ダークの
-// Text-Low（白 48%）が地へ合成されて 3.9〜4.5:1 と AA を割るため、ダークだけ Text-Medium にする
+// 増減の補足ラベル（trend.label）。状態色の地（success / caution / info）と accent の面（ダークは Brand-900）の上では、
+// ダークの Text-Low（白 48%）が地へ合成されて 3.6〜4.5:1 と AA を割るため、ダークだけ Text-Medium にする
 // （ライトは Text-Low でも 7:1 以上あるので変えない）。scripts/check-contrast.mjs がこの指定を確かめる。
 const TREND_LABEL_ON_STATUS = "text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]"
 
@@ -75,7 +75,8 @@ const variantStyles: Record<StatCardVariant, { card: string; icon: string; hover
     card: "border-[var(--Brand-Primary)]/20 bg-[var(--Surface-Accent-Primary-Light)]",
     icon: "text-[var(--Object-Accent-Primary)]",
     hoverBg: "hover:brightness-[0.98]",
-    trendLabel: "text-[var(--Text-Low-Emphasis)]",
+    // #1066: ダークの面は Brand-900 で、Text-Low（白 48%）は 3.65:1 と AA を割るので、状態色と同じくダークだけ Text-Medium
+    trendLabel: TREND_LABEL_ON_STATUS,
   },
 }
 

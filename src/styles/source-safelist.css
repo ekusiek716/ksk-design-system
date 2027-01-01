@@ -91,6 +91,7 @@
 @source inline("[--ksk-glass-focus-ring:0_0_0_2px_var(--Border-Accent-Primary)]");
 @source inline("[-webkit-tap-highlight-color:transparent]");
 @source inline("[.dark_&]:text-[var(--Text-Medium-Emphasis)]");
+@source inline("[.dark_&]:text-[var(--Text-on-Inverse)]/70");
 @source inline("[:where(&)>:where(:not([data-slot=collapsible-chip-field],[data-slot=field-separator],[data-slot=field-legend],[data-slot=field-description],[data-slot=field-error]))]:py-3");
 @source inline("[:where(&)>:where([data-slot=field-legend])]:mb-2");
 @source inline("[:where(&)>:where([data-slot=field-legend])]:mb-4");
