@@ -9,7 +9,10 @@ interface TagInputProps {
   /** 入力欄のプレースホルダー（タグが 0 件のときだけ表示）。省略時は KskLabelsProvider の `tagInputPlaceholder`（Provider 無しは "タグを入力して Enter"。locale="en" で "Type a tag and press Enter"） */
   placeholder?: string
   disabled?: boolean
-  /** 最大タグ数 */
+  /**
+   * 最大タグ数。達すると入力欄は読み取り専用になり、それ以上は増えない（disabled にはしないので
+   * フォーカスは欄に残り、欄が空のときの Backspace で最後のタグを消せる。issue #1065）
+   */
   max?: number
   /** 重複タグを許可するか */
   allowDuplicates?: boolean
@@ -99,6 +102,8 @@ function TagInput({
   // 入力が変わった時点で下ろす。下ろさないと、Enter の後に打った文字が次の最初の
   // blur でタグ化されず黙って失われる（issue #790）。
   const skipBlurRef = React.useRef(false)
+
+  const atMax = max !== undefined && value.length >= max
 
   const addTag = React.useCallback(
     (raw: string) => {
@@ -190,7 +195,11 @@ function TagInput({
           if (skipBlurRef.current) { skipBlurRef.current = false; return }
           if (input.trim()) addTag(input)
         }}
-        disabled={disabled || (max !== undefined && value.length >= max)}
+        disabled={disabled}
+        // #1065: 上限では disabled にしない（フォーカス中の欄を disabled にすると、ブラウザはフォーカスを
+        // body へ落とし、Backspace で最後のタグを消せなくなる）。読み取り専用にして打てないことを伝え、
+        // 足す処理は addTag の上限の判定で止める。readOnly でも keydown は届くので Backspace は効く
+        readOnly={!disabled && atMax}
         placeholder={value.length === 0 ? placeholder : ""}
         className="flex-1 min-w-24 bg-transparent focus-visible:outline-hidden typo-body-md text-[var(--Text-High-Emphasis)] placeholder:text-[var(--Text-Low-Emphasis)] disabled:cursor-not-allowed"
         aria-label={resolvedInputLabel}

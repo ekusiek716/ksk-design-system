@@ -150,8 +150,10 @@ describe("TagInput: フォーカスが外れると入力中の文字がタグに
     typeInto(input, "b")
     enter(input)
     expect(spy).toHaveBeenLastCalledWith(["a", "b"])
-    // max 到達で入力欄は disabled になり、以降の文字はタグにならない
-    expect(input.disabled).toBe(true)
+    // max 到達で入力欄は読み取り専用になり、以降の文字はタグにならない。
+    // disabled にはしない（フォーカス中の欄を disabled にするとフォーカスが body へ落ちる。issue #1065）
+    expect(input.readOnly).toBe(true)
+    expect(input.disabled).toBe(false)
     blur(input)
     expect(spy).toHaveBeenCalledTimes(1)
   })
