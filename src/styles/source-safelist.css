@@ -660,6 +660,8 @@
 @source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-[var(--Focus-High-Emphasis)]");
 @source inline("has-[>[data-radix-scroll-area-viewport]:focus-visible]:after:ring-inset");
 @source inline("has-[>[data-slot=card-overlay]:hover]:bg-[var(--Surface-Secondary)]");
+@source inline("has-[[data-slot=keyboard-aware-sheet-footer]]:[--ksk-sheet-bottom-inset:0px]");
+@source inline("has-[[data-slot=sticky-action-bar]]:[--ksk-sheet-bottom-inset:0px]");
 @source inline("has-[input[aria-invalid=true]]:border-[var(--Border-Caution)]");
 @source inline("hidden");
 @source inline("hover:bg-[image:linear-gradient(var(--Surface-Success),var(--Surface-Success))]");
@@ -1067,6 +1069,7 @@
 @source inline("pb-6");
 @source inline("pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]");
 @source inline("pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))]");
+@source inline("pb-[calc(1.5rem_+_var(--ksk-sheet-bottom-inset,env(safe-area-inset-bottom,0px)))]");
 @source inline("pb-[calc(5rem_+_var(--ksk-shell-bottom-padding-extra))]");
 @source inline("pb-[calc(7rem_+_var(--ksk-shell-bottom-padding-extra))]");
 @source inline("pb-[calc(env(safe-area-inset-bottom,0px)_+_1rem)]");
@@ -1076,6 +1079,7 @@
 @source inline("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
 @source inline("pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]");
 @source inline("pb-[max(1rem,env(safe-area-inset-bottom))]");
+@source inline("pb-[var(--ksk-sheet-bottom-inset,env(safe-area-inset-bottom,0px))]");
 @source inline("pb-[var(--ksk-shell-bottom-padding-extra)]");
 @source inline("pb-[var(--ksk-shell-main-padding-bottom)]");
 @source inline("peer-disabled:cursor-not-allowed");
@@ -1086,6 +1090,7 @@
 @source inline("pl-2.5");
 @source inline("pl-3");
 @source inline("pl-4");
+@source inline("pl-6");
 @source inline("pl-8");
 @source inline("pl-9");
 @source inline("pl-[env(safe-area-inset-left,0px)]");
@@ -1101,6 +1106,7 @@
 @source inline("pr-2.5");
 @source inline("pr-3");
 @source inline("pr-4");
+@source inline("pr-6");
 @source inline("pr-9");
 @source inline("pr-[env(safe-area-inset-right,0px)]");
 @source inline("pr-[max(1.5rem,env(safe-area-inset-right,0px))]");

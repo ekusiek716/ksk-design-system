@@ -1011,6 +1011,40 @@ const sheetVariants = cva(
 )
 
 /**
+ * #1075: 左右から出るシート（side="left" / "right"。swipeToClose の版も）の余白。
+ *
+ * safeArea（既定 true）のとき、上に上の安全域（`--Safe-Area-Inset-Top`）、下にホームバー
+ * （`env(safe-area-inset-bottom)`）、出てくる側に横の安全域（横向きのノッチ。`env(safe-area-inset-left/right)`）を足す。
+ * padding あり = Dialog fullscreen の padded と同じ `calc(1.5rem + …)` / `max(1.5rem, …)`、なし = 安全域だけ。
+ * 安全域 0（Web・PC）では従来の p-6 / 余白なしと同じ寸法になる。
+ *
+ * 下の安全域は、自分でホームバーの分を空けるフッター（KeyboardAwareSheetFooter・StickyActionBar）を
+ * 中に置いたときは足さない（`--ksk-sheet-bottom-inset` を 0 にする）。足すとフッターの下に二重に空く。
+ *
+ * 方向ごとの padding だけで組む（ショートハンドの p-6 と混ぜると twMerge が両方残し、CSS の生成順で
+ * 結果が変わるため。side="top" と同じ理由）。使う側の className の p-* / pt-* などは twMerge で後勝ちになり、
+ * これまでどおり使う側の余白が優先される（同じ値を足していても二重にならない）。
+ */
+const SIDE_SHEET_FOOTER_OWNS_BOTTOM_INSET =
+  "has-[[data-slot=keyboard-aware-sheet-footer]]:[--ksk-sheet-bottom-inset:0px] has-[[data-slot=sticky-action-bar]]:[--ksk-sheet-bottom-inset:0px]"
+
+function sideSheetPaddingClass(side: "left" | "right", padding: boolean, safeArea: boolean): string | undefined {
+  if (!safeArea) return padding ? "p-6" : undefined
+  if (padding) {
+    return cn(
+      side === "left" ? "pl-[max(1.5rem,env(safe-area-inset-left,0px))] pr-6" : "pl-6 pr-[max(1.5rem,env(safe-area-inset-right,0px))]",
+      "pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px)))] pb-[calc(1.5rem_+_var(--ksk-sheet-bottom-inset,env(safe-area-inset-bottom,0px)))]",
+      SIDE_SHEET_FOOTER_OWNS_BOTTOM_INSET
+    )
+  }
+  return cn(
+    side === "left" ? "pl-[env(safe-area-inset-left,0px)]" : "pr-[env(safe-area-inset-right,0px)]",
+    "pt-[var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px))] pb-[var(--ksk-sheet-bottom-inset,env(safe-area-inset-bottom,0px))]",
+    SIDE_SHEET_FOOTER_OWNS_BOTTOM_INSET
+  )
+}
+
+/**
  * CSS の keyframe で出入りする side（指で動かさない上・横のシート）。
  * 下シート（bottom / float 系）・snap・swipeToClose のドロワーは JS のばねで動かすので付けない
  * （keyframe は inline の transform より強く、指やばねの位置を上書きしてしまう）。
@@ -1156,6 +1190,10 @@ interface SheetContentProps
    * - `side="bottom"` / `"bottom-glass"`（swipeToClose を含む・snap は除く）:
    *   キーボード表示中の高さ上限（可視領域）から上部 safe-area を引き、
    *   見出しがステータスバーの裏に潜らないようにする（#706）
+   * - `side="left"` / `"right"`（swipeToClose を含む）: 上に上部 safe-area、
+   *   下にホームバー、出てくる側に横の safe-area（横向きのノッチ）を余白に足す。
+   *   `padding` ありは `calc(1.5rem + …)`、なしは safe-area だけ（#1075）。
+   *   className の p-* / pt-* などを渡すと、これまでどおりそちらが優先される
    * false にすると回避を無効化する（consumer が自前で safe-area を管理する
    * 場合のオプトアウト。安全側の既定を壊さないよう既定は true）。他の side
    * では効果を持たない（`data-safe-area` 属性自体は side に関わらず出る）。
@@ -1396,6 +1434,7 @@ function SheetContent({
         contentZIndex={resolvedContentZ}
         container={container}
         padding={padding}
+        safeArea={safeArea}
         description={description}
         autoFocus={autoFocus}
         restoreFocusOnClose={restoreFocusOnClose}
@@ -1433,7 +1472,8 @@ function SheetContent({
   // クラス集合を選ぶ（ショートハンドの padding と方向指定の padding を同時に
   // 混ぜると twMerge がどちらも残してしまい CSS 生成順に結果が左右されるため
   // 避ける。dialog.tsx の fullscreen 分岐と同じ理由）。
-  const topSafeAreaPaddingClass = isTopSheet
+  // side="left" / "right" は #1075 で同じ考え方の sideSheetPaddingClass を使う。
+  const safeAreaPaddingClass = isTopSheet
     ? padding
       ? safeArea
         ? "px-6 pb-6 pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px)))]"
@@ -1441,9 +1481,11 @@ function SheetContent({
       : safeArea
         ? "pt-[var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px))]"
         : undefined
-    : padding
-      ? "p-6"
-      : undefined
+    : side === "left" || side === "right"
+      ? sideSheetPaddingClass(side, padding, safeArea)
+      : padding
+        ? "p-6"
+        : undefined
   // side="float"/"float-glass" のキーボード非表示時デフォルト高さキャップ。
   // #337 のキーボード追従 (resolveFloatSheetKeyboardStyle) と同じ余白配分
   // （上下マージン1.5rem・上部safe-area控除）で、キーボード非表示時にも
@@ -1471,7 +1513,7 @@ function SheetContent({
         className={cn(
           sheetVariants({ side, size }),
           sheetKeyframeClasses[side as string],
-          topSafeAreaPaddingClass,
+          safeAreaPaddingClass,
           floatSafeAreaMaxHeightClass,
           className
         )}
@@ -2281,6 +2323,8 @@ interface SwipeToCloseSideDrawerProps
   contentZIndex?: number
   container?: HTMLElement | null
   padding?: boolean
+  /** #1075: 上・下・出てくる側の安全域を余白に足す（SheetContent の safeArea。既定 true） */
+  safeArea?: boolean
   description?: React.ReactNode
   autoFocus?: LayerAutoFocusTarget
   restoreFocusOnClose?: boolean
@@ -2300,6 +2344,7 @@ function SwipeToCloseSideDrawer({
   contentZIndex,
   container,
   padding = true,
+  safeArea = true,
   description,
   autoFocus,
   restoreFocusOnClose = true,
@@ -2566,13 +2611,14 @@ function SwipeToCloseSideDrawer({
       />
       <DialogPrimitive.Content
         data-side={side}
+        data-safe-area={safeArea}
         className={cn(
           sheetVariants({ side, size }),
           // Block horizontal overscroll (e.g. browser back-swipe) so the
           // close-drag owns the horizontal axis; the body still scrolls
           // vertically.
           "overscroll-x-none",
-          padding && "p-6",
+          sideSheetPaddingClass(side, padding, safeArea),
           className,
         )}
         style={{

@@ -68,6 +68,22 @@ describe("AdminShell safeAreaTop", () => {
     act(() => root.render(<AdminShell safeAreaTop mobileDrawer mobileDrawerOpen sidebar={<nav />} />))
     const drawer = document.querySelector<HTMLElement>("[data-admin-mobile-drawer]")!
     expect(drawer.className).toContain(PT)
+    // #1075: 左右の Sheet の safeArea で、下（ホームバー）と左（横向きのノッチ）も空ける
+    expect(drawer.className).toContain("env(safe-area-inset-bottom,0px)")
+    expect(drawer.className).toContain("pl-[env(safe-area-inset-left,0px)]")
+    act(() => root.unmount())
+    el.remove()
+  })
+
+  it("safeAreaTop が false（既定）のときは、mobileDrawer のドロワーに安全領域を足さない（#1075 の前と同じ）", () => {
+    const el = document.createElement("div")
+    document.body.appendChild(el)
+    const root = createRoot(el)
+    act(() => root.render(<AdminShell mobileDrawer mobileDrawerOpen sidebar={<nav />} />))
+    const drawer = document.querySelector<HTMLElement>("[data-admin-mobile-drawer]")!
+    expect(drawer.getAttribute("data-safe-area")).toBe("false")
+    expect(drawer.className).not.toContain("safe-area-inset")
+    expect(drawer.className).not.toContain("Safe-Area-Inset-Top")
     act(() => root.unmount())
     el.remove()
   })
