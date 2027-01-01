@@ -245,7 +245,9 @@ function AlertDialogFooter({
 }: React.ComponentProps<"div"> & {
   /**
    * アクションボタンの並べ方。
-   * - "split"（既定）: 均等幅で横並び（各ボタン flex-1）。
+   * - "split"（既定）: 均等幅で横並び（各ボタン flex-1）。文言が長い・文字が大きいなどで
+   *   入りきらないときは 2 段に積む（stacked と同じく後のボタン＝確定が上。issue #1062）。
+   *   2 つのボタン向け。3 つ以上を置くと、あふれた行が上に積まれる（行の中は書いた順）。
    * - "stacked": 旧挙動。モバイルは縦積み、sm 以上で右寄せ横並び
    *   （size="sm" のときは 2 カラム grid）。
    */
@@ -260,7 +262,7 @@ function AlertDialogFooter({
         "pt-4",
         orientation === "stacked"
           ? "flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end"
-          : "flex flex-row gap-3 [&>*]:flex-1 [&>*]:basis-0",
+          : "flex flex-row flex-wrap-reverse gap-3 [&>*]:flex-1 [&>*]:basis-0",
         className
       )}
       {...props}

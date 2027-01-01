@@ -334,6 +334,8 @@ function ResponsiveDialogFooter({
   /**
    * アクションボタンの並べ方。
    * - "split"（既定）: 均等幅で横並び（各ボタン flex-1）。iOS のボトムシート風。
+   *   入りきらないときは 2 段に積む（issue #1062）。順はそれぞれの stacked と同じ（広い幅は
+   *   DialogFooter なので後のボタンが上、スマホ幅は DOM の順で先のボタンが上）。
    * - "stacked": 旧挙動。デスクトップは右寄せ横並び、モバイルは縦積み。
    */
   orientation?: "split" | "stacked"
@@ -352,7 +354,7 @@ function ResponsiveDialogFooter({
       className={cn(
         orientation === "stacked"
           ? "flex flex-col gap-2 mt-auto"
-          : "flex flex-row gap-3 [&>*]:flex-1 [&>*]:basis-0 mt-auto",
+          : "flex flex-row flex-wrap gap-3 [&>*]:flex-1 [&>*]:basis-0 mt-auto",
         className
       )}
       {...props}
