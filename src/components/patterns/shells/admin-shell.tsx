@@ -54,6 +54,7 @@ interface AdminShellProps extends React.ComponentProps<"div"> {
    * 上端の safe-area（ステータスバー・ノッチ）を空ける（issue #724）。既定 false。
    * `var(--Safe-Area-Inset-Top, env(safe-area-inset-top, 0px))` をヘッダー（下線込み 64px + 安全領域）・
    * lg 以上のサイドバー・mobileDrawer のドロワーの上に足す。ヘッダーが無い画面では本文の列の上に足す。上端の帯はそれぞれの面の色になる。
+   * mobileDrawer のドロワーは SheetContent の safeArea で、上に加えて下（ホームバー）と左（横向きのノッチ）も空ける（issue #1075）。
    * アプリ内で全画面に重ねて出すときは `className="h-full"` と組み、外枠に safe-area と背景を書かない
    */
   safeAreaTop?: boolean
@@ -249,14 +250,15 @@ function AdminShell({
             side="left"
             swipeToClose
             padding={false}
+            // #1075: 左右の Sheet は safeArea で上・下（ホームバー）・左（横向きのノッチ）を空ける。
+            // ドロワーの安全域は従来どおり safeAreaTop に合わせる（既定 false では空けない）
+            safeArea={safeAreaTop}
             // data-slot は SheetContent が sheet-content で固定する（#339）ため、識別は別属性
             data-admin-mobile-drawer=""
             data-tone={sidebarTone}
             onClick={handleDrawerClick}
             className={cn(
               "flex w-72 max-w-[85vw] flex-col overflow-y-auto lg:hidden",
-              // ドロワーも画面の上端から出るので、同じだけ安全領域を空ける
-              safeAreaTop && "pt-[var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px))]",
               sidebarTone === "inverse"
                 ? "border-r-0 bg-[var(--Surface-Inverse)] text-[var(--Text-on-Inverse)]"
                 : "bg-[var(--Surface-Primary)]"
