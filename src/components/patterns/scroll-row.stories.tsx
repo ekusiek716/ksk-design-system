@@ -152,3 +152,55 @@ export const KeyboardScrollsTextOnlyRow: Story = {
     await expect(style.outlineOffset).toBe("-3px")
   },
 }
+
+/** 右から左の文。「前へ」が右・「次へ」が左に出て、読み進める向き（左）へ送る */
+export const RightToLeft: Story = {
+  render: (args) => (
+    <div dir="rtl">
+      <ScrollRow {...args} />
+    </div>
+  ),
+}
+
+/**
+ * 検証: Tab / Shift+Tab で一部しか見えていないカード（次のカードの端）へ進むと、そのカードが全部見える所まで送る。
+ * Chrome のフォーカスの送りは一部でも見えている要素を送らないので、ScrollRow が送る（WebKit は元から送る）
+ */
+export const TabRevealsPartlyHiddenCard: Story = {
+  tags: ["interaction"],
+  args: { children: cards(8, undefined, true) },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("list", { name: "おすすめの場所" })
+    const fullyVisible = (element: Element) => {
+      const box = row.getBoundingClientRect()
+      const rect = element.getBoundingClientRect()
+      return rect.left >= box.left - 1 && rect.right <= box.right + 1
+    }
+    const settle = () =>
+      new Promise<void>((resolve) => {
+        let last = row.scrollLeft
+        let stable = 0
+        const tick = () => {
+          stable = row.scrollLeft === last ? stable + 1 : 0
+          last = row.scrollLeft
+          if (stable >= 8) resolve()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+    const focusedCard = () => (document.activeElement as HTMLElement).closest("li")
+    row.querySelector<HTMLButtonElement>("li button")!.focus()
+    for (let i = 0; i < 7; i++) {
+      await userEvent.tab()
+      await settle()
+      await expect(focusedCard()).not.toBeNull()
+      await expect(fullyVisible(focusedCard()!)).toBe(true)
+    }
+    for (let i = 0; i < 7; i++) {
+      await userEvent.tab({ shift: true })
+      await settle()
+      await expect(focusedCard()).not.toBeNull()
+      await expect(fullyVisible(focusedCard()!)).toBe(true)
+    }
+  },
+}

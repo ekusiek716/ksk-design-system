@@ -2353,18 +2353,23 @@
         "horizontal-scroll",
         "scroll-snap",
         "hover 端末だけの前へ / 次へボタン",
-        "reduced-motion では滑らかに送らない"
+        "reduced-motion では滑らかに送らない",
+        "Tab で一部しか見えないカードを全部見える所まで送る",
+        "Home / End",
+        "RTL"
       ],
       "accessibility": [
         "aria-labelledby か aria-label のどちらかが必須（型で強制）",
-        "端に着いて送りボタンが消えるとき、フォーカスがあれば列（ul）へ移す",
+        "端に着いて送りボタンが消えるとき、フォーカスがあれば見えている先頭のカードの中の最初に止まる要素へ移す（無ければ列 ul）。列へ移すと次の Tab で 1 枚目へ進み、列が先頭まで戻るため",
+        "Tab / Shift+Tab で一部しか見えていないカードへ進むと、そのカードが全部見える所まで送る（キーボードのときだけ。ボタン・リンクをマウス・指で押したときは動かさない。文字の入力欄は押したときも送る。カードが列より広いときはフォーカスした要素を見せる）",
+        "Home / End: カードの中では先頭 / 末尾のカードへフォーカスを移し、列そのものにフォーカスがあるときは端まで送る。入力欄・スライダーなど Home / End を使う要素の上・修飾キー付き・preventDefault 済みのキーは横取りしない",
         "カードの中に Tab で止まれる要素が無く、はみ出しているときだけ ul が tabIndex=0 になり矢印キーで送れる。それ以外は -1。hover したときだけ見えるボタン・inert の中の要素は無いと数える",
         "送りボタンの押せる範囲は 44px。文言は KskLabelsProvider の carouselPrevious / carouselNext"
       ],
       "rules": [
         "直下の子は ScrollRowItem にする。縮まない指定・スナップ位置は ScrollRowItem が持つので li に CSS を書かない",
         "1 枚ずつ見せて位置をドットで示すなら ContentCarousel、商品一覧は ProductCarousel、チップの列は ChipFilterBar を使う",
-        "送りボタンはカード単位で送る。次へ = まだ全体が見えていない最初のカードを先頭へ、前へ = 左で切れているカードが全体表示になる位置へ。LTR 前提（RTL は未対応）",
+        "送りボタンはカード単位で送る。次へ = まだ全体が見えていない最初のカードを先頭へ、前へ = 読み始めの側で切れているカードが全体表示になる位置へ。右から左の文（dir=\"rtl\"）では「前へ」が右・「次へ」が左に出て、読み進める向きへ送る",
         "次のカードの端が見える幅にする（itemWidth=\"46%\" など）。1 枚だけ変えるときは ScrollRowItem の className（w-[60%] 等）",
         "className / style はルート（列と送りボタンを包む要素）に付く。余白・幅・表示の出し分けはここへ（static にしない）。contentClassName と、ref・id・aria-*・role・tabIndex・イベントなど残りの属性は ul に付く",
         "gutter に無い余白は contentClassName に px-* と scroll-px-* を同じ値で渡す（片方だけだとスナップ位置がずれる）。margin・幅は contentClassName に渡さない（送りボタンの位置がずれる）",

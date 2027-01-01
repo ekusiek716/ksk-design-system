@@ -590,6 +590,21 @@
             "kind": "browser",
             "file": "__tests__/browser/scroll-row.test.tsx",
             "test": "押せるものが無い列は Tab で止まり、右矢印で送れる"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/scroll-row-keyboard.test.tsx",
+            "test": "Tab / Shift+Tab で一部しか見えていないカードへ進むと、そのカードが全部見える所まで送る"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/scroll-row-keyboard.test.tsx",
+            "test": "カードの中で End / Home を押すと、末尾 / 先頭のカードへフォーカスが移り"
+          },
+          {
+            "kind": "interaction",
+            "file": "src/components/patterns/scroll-row.stories.tsx",
+            "story": "TabRevealsPartlyHiddenCard"
           }
         ]
       },
@@ -613,6 +628,11 @@
             "kind": "interaction",
             "file": "src/components/patterns/scroll-row.stories.tsx",
             "story": "ArrowsMoveFocusAtTheEnd"
+          },
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/scroll-row-keyboard.test.tsx",
+            "test": "キーボードで「次へ」を押して末尾で消えると、フォーカスは見えている先頭のカードへ移り"
           }
         ]
       },
