@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const captured = vi.hoisted(() => ({
   pressables: [] as Record<string, unknown>[],
+  sheets: [] as Record<string, unknown>[],
 }))
 vi.mock("react-native", async () => {
   const R = await import("react")
@@ -34,25 +35,57 @@ vi.mock("react-native", async () => {
     useWindowDimensions: () => ({ width: 402, height: 874, scale: 3, fontScale: 1 }),
   }
 })
-// 選ぶ画面（Sheet）は Modal / Animated を使うため描かない代用品にする。中身の部品も描かない
-vi.mock("../src/native/components/Sheet", () => ({ Sheet: () => null }))
+// 選ぶ画面（Sheet）は Modal / Animated を使うため描かない代用品にする（見出しの title だけ控える）。中身の部品も描かない
+vi.mock("../src/native/components/Sheet", () => ({
+  Sheet: (props: Record<string, unknown>) => {
+    captured.sheets.push(props)
+    return null
+  },
+}))
 vi.mock("../src/native/components/Input", () => ({ Input: () => null }))
 vi.mock("../src/native/components/Calendar", () => ({ Calendar: () => null }))
 vi.mock("../src/native/components/Button", () => ({ Button: () => null }))
 vi.mock("../src/native/components/Checkbox", () => ({ Checkbox: () => null }))
 
 import { DatePicker } from "../src/native/components/DatePicker"
+import { DateTimePicker } from "../src/native/components/DateTimePicker"
 import { MultiSelect } from "../src/native/components/MultiSelect"
 import { TimePicker } from "../src/native/components/TimePicker"
 import { ThemeProvider } from "../src/native/theme/ThemeProvider"
 
 beforeEach(() => {
   captured.pressables = []
+  captured.sheets = []
 })
 
 function render(node: React.ReactElement) {
   captured.pressables = []
+  captured.sheets = []
   renderToStaticMarkup(<ThemeProvider>{node}</ThemeProvider>)
+}
+
+type A11yProps = {
+  accessibilityLabel?: string
+  accessibilityValue?: { text?: string }
+  accessibilityRole?: string
+}
+
+/**
+ * iOS（VoiceOver）の読み上げの形: 名前（accessibilityLabel）→ 値（accessibilityValue.text）→ 役割（button なら「ボタン」）。
+ * RN は accessibilityValue.text を UIAccessibility の accessibilityValue に入れ、VoiceOver は名前の後に読む。
+ */
+function spokenIOS(p: A11yProps) {
+  return [p.accessibilityLabel, p.accessibilityValue?.text, p.accessibilityRole === "button" ? "ボタン" : undefined]
+    .filter(Boolean)
+    .join("、")
+}
+
+/**
+ * Android（TalkBack）に渡る contentDescription の形。RN 0.86 の BaseViewManager.updateViewContentDescription と同じく、
+ * 名前と accessibilityValue.text を「, 」でつなぐ（役割の「ボタン」は TalkBack が className から足すので含めない）。
+ */
+function androidContentDescription(p: A11yProps) {
+  return [p.accessibilityLabel, p.accessibilityValue?.text].filter((s) => s != null).join(", ")
 }
 
 /** 開くボタン（Sheet は描かないので、Pressable はこれ 1 つだけ） */
@@ -139,5 +172,121 @@ describe("native TimePicker: 開くボタンを、ボタンとして表示中の
     expect(trigger().accessibilityLabel).toBe("開始時刻を選ぶ")
     render(<TimePicker />)
     expect(trigger().accessibilityLabel).toBe("時刻を選択")
+  })
+})
+
+describe("native TimePicker: 欄の名前を渡せる（#1045 の残り）", () => {
+  it("accessibilityLabel を渡すと、名前は欄の名前、選んだ時刻は値として伝える（iOS・Android の形）", () => {
+    render(<TimePicker value={{ hour: 9, minute: 5 }} accessibilityLabel="開始時刻" />)
+    const p = trigger() as A11yProps
+    expect(p.accessibilityRole).toBe("button")
+    expect(p.accessibilityLabel).toBe("開始時刻")
+    expect(p.accessibilityValue).toEqual({ text: "09:05" })
+    expect(spokenIOS(p)).toBe("開始時刻、09:05、ボタン")
+    expect(androidContentDescription(p)).toBe("開始時刻, 09:05")
+  })
+
+  it("accessibilityLabel を渡して未選択なら、値は placeholder", () => {
+    render(<TimePicker placeholder="開始時刻を選ぶ" accessibilityLabel="開始時刻" />)
+    const p = trigger() as A11yProps
+    expect(p.accessibilityLabel).toBe("開始時刻")
+    expect(p.accessibilityValue).toEqual({ text: "開始時刻を選ぶ" })
+    expect(spokenIOS(p)).toBe("開始時刻、開始時刻を選ぶ、ボタン")
+  })
+
+  it("渡さなければ従来どおり（名前は表示中の時刻、値は付けない）", () => {
+    render(<TimePicker value={{ hour: 9, minute: 5 }} />)
+    const p = trigger() as A11yProps
+    expect(p.accessibilityLabel).toBe("09:05")
+    expect(p.accessibilityValue).toBeUndefined()
+    expect(spokenIOS(p)).toBe("09:05、ボタン")
+    expect(androidContentDescription(p)).toBe("09:05")
+  })
+})
+
+describe("native DatePicker・MultiSelect: 名前＋値の読み上げの形（iOS・Android）", () => {
+  it("DatePicker に名前を渡すと「受験日、2027/04/18、ボタン」（Android は「受験日, 2027/04/18」）", () => {
+    render(<DatePicker value={examDate} accessibilityLabel="受験日" />)
+    const p = trigger() as A11yProps
+    expect(spokenIOS(p)).toBe("受験日、2027/04/18、ボタン")
+    expect(androidContentDescription(p)).toBe("受験日, 2027/04/18")
+  })
+
+  it("MultiSelect に名前を渡すと「勉強する時間帯、2件選択中、ボタン」", () => {
+    render(<MultiSelect options={tags} values={["morning", "night"]} accessibilityLabel="勉強する時間帯" />)
+    const p = trigger() as A11yProps
+    expect(spokenIOS(p)).toBe("勉強する時間帯、2件選択中、ボタン")
+    expect(androidContentDescription(p)).toBe("勉強する時間帯, 2件選択中")
+  })
+})
+
+describe("native DateTimePicker: 日付側・時刻側に名前を渡せる（#1045 の残り）", () => {
+  const value = new Date(2027, 3, 18, 9, 0)
+
+  it("dateTriggerLabel / timeTriggerLabel を渡すと、それぞれの開くボタンが名前＋値で読まれる", () => {
+    render(<DateTimePicker value={value} dateTriggerLabel="開始日" timeTriggerLabel="開始時刻" />)
+    expect(captured.pressables).toHaveLength(2)
+    const [date, time] = captured.pressables as A11yProps[]
+    expect(date.accessibilityRole).toBe("button")
+    expect(date.accessibilityLabel).toBe("開始日")
+    expect(date.accessibilityValue).toEqual({ text: "4月18日（日）" })
+    expect(spokenIOS(date)).toBe("開始日、4月18日（日）、ボタン")
+    expect(androidContentDescription(date)).toBe("開始日, 4月18日（日）")
+    expect(time.accessibilityRole).toBe("button")
+    expect(time.accessibilityLabel).toBe("開始時刻")
+    expect(time.accessibilityValue).toEqual({ text: "09:00" })
+    expect(spokenIOS(time)).toBe("開始時刻、09:00、ボタン")
+    expect(androidContentDescription(time)).toBe("開始時刻, 09:00")
+  })
+
+  it("日付が未選択（時刻側は押せない）でも、名前と placeholder の値で読まれる", () => {
+    render(<DateTimePicker dateTriggerLabel="開始日" timeTriggerLabel="開始時刻" />)
+    const [date, time] = captured.pressables as Array<A11yProps & { disabled?: boolean }>
+    expect(date.accessibilityLabel).toBe("開始日")
+    expect(date.accessibilityValue).toEqual({ text: "日付を選択" })
+    expect(time.accessibilityLabel).toBe("開始時刻")
+    expect(time.accessibilityValue).toEqual({ text: "時刻を選択" })
+    expect(time.disabled).toBe(true)
+  })
+
+  it("片方だけ渡したら、渡した側だけ名前＋値になり、もう片方は従来どおり", () => {
+    render(<DateTimePicker value={value} dateTriggerLabel="開始日" />)
+    const [date, time] = captured.pressables as A11yProps[]
+    expect(date.accessibilityLabel).toBe("開始日")
+    expect(date.accessibilityValue).toEqual({ text: "4月18日（日）" })
+    expect(time.accessibilityLabel).toBe("09:00")
+    expect(time.accessibilityValue).toBeUndefined()
+  })
+
+  it("渡さなければ従来どおり（名前は表示中の日付・時刻、値は付けない）", () => {
+    render(<DateTimePicker value={value} />)
+    const [date, time] = captured.pressables as A11yProps[]
+    expect(date.accessibilityLabel).toBe("4月18日（日）")
+    expect(date.accessibilityValue).toBeUndefined()
+    expect(time.accessibilityLabel).toBe("09:00")
+    expect(time.accessibilityValue).toBeUndefined()
+  })
+})
+
+describe("native の選ぶ画面の見出し（title）: Combobox の #1036 と同じく変えられる", () => {
+  it("TimePicker: 既定は「時刻を選択」、title で変えられる", () => {
+    render(<TimePicker />)
+    expect(captured.sheets.at(-1)?.title).toBe("時刻を選択")
+    render(<TimePicker title="開始時刻" />)
+    expect(captured.sheets.at(-1)?.title).toBe("開始時刻")
+  })
+
+  it("DatePicker: 既定は「日付を選択」、title で変えられる", () => {
+    render(<DatePicker />)
+    expect(captured.sheets.at(-1)?.title).toBe("日付を選択")
+    render(<DatePicker title="受験日" />)
+    expect(captured.sheets.at(-1)?.title).toBe("受験日")
+  })
+
+  it("MultiSelect: 既定は「複数選択」、title で変えられる", () => {
+    render(<MultiSelect options={tags} />)
+    expect(captured.sheets.at(-1)?.title).toBe("複数選択")
+    render(<MultiSelect options={tags} title="勉強する時間帯" />)
+    expect(captured.sheets.at(-1)?.title).toBe("勉強する時間帯")
   })
 })

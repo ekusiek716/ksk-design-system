@@ -27,6 +27,8 @@ export interface MultiSelectProps {
    * 未指定なら従来どおり、表示中のまとめだけが読まれる。
    */
   accessibilityLabel?: string
+  /** 選ぶ画面（Sheet）の見出し。既定「複数選択」（Combobox の title と同じ。issue #1045） */
+  title?: string
 }
 
 export function MultiSelect({
@@ -37,6 +39,7 @@ export function MultiSelect({
   searchPlaceholder = "検索...",
   disabled = false,
   accessibilityLabel,
+  title = "複数選択",
 }: MultiSelectProps) {
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
@@ -92,7 +95,7 @@ export function MultiSelect({
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>▾</RNText>
       </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title="複数選択">
+      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title={title}>
         <Input value={query} onChangeText={setQuery} placeholder={searchPlaceholder} />
         <View style={{ height: 320, marginTop: scales.spacing.scale[2] }}>
           <FlatList

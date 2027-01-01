@@ -199,4 +199,10 @@ describe("native TimePicker（#1045）", () => {
     render(<TimePicker disabled />)
     expect(trigger().getAttribute("aria-disabled")).toBe("true")
   })
+
+  it("accessibilityLabel を渡すと、開くボタンの名前は欄の名前（値は iOS / Android の読み上げだけに届く）", () => {
+    render(<TimePicker value={{ hour: 9, minute: 5 }} accessibilityLabel="開始時刻" />)
+    expect(trigger().getAttribute("aria-label")).toBe("開始時刻")
+    expect(trigger().hasAttribute("aria-valuetext")).toBe(false)
+  })
 })
