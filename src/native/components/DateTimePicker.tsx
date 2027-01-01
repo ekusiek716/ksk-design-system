@@ -13,6 +13,18 @@ export interface DateTimePickerProps {
   maxDate?: Date
   disabled?: boolean
   style?: StyleProp<ViewStyle>
+  /**
+   * 日付側の開くボタンの読み上げ名＝日付の欄の名前（issue #1045。Web の dateTriggerLabel と同じ名前）。
+   * 中の DatePicker の accessibilityLabel に渡る。渡すと、選んだ日付（未選択なら placeholder）は値として別に伝わり、
+   * 「開始日、4月18日（日）、ボタン」のように読まれる。未指定なら従来どおり、選んだ日付（未選択なら placeholder）だけが読まれる。
+   */
+  dateTriggerLabel?: string
+  /**
+   * 時刻側の開くボタンの読み上げ名＝時刻の欄の名前（issue #1045。Web の timeTriggerLabel と同じ名前）。
+   * 中の TimePicker の accessibilityLabel に渡る。渡すと「開始時刻、09:00、ボタン」のように読まれる。
+   * 未指定なら従来どおり、選んだ時刻（未選択なら placeholder）だけが読まれる。
+   */
+  timeTriggerLabel?: string
 }
 
 function clamp(value: Date, minDate?: Date, maxDate?: Date) {
@@ -30,6 +42,8 @@ export function DateTimePicker({
   maxDate,
   disabled = false,
   style,
+  dateTriggerLabel,
+  timeTriggerLabel,
 }: DateTimePickerProps) {
   const { scales } = useTheme()
   const timeValue: TimeValue | undefined = value
@@ -56,6 +70,7 @@ export function DateTimePicker({
           `${date.getMonth() + 1}月${date.getDate()}日（${["日", "月", "火", "水", "木", "金", "土"][date.getDay()]}）`
         }
         disabled={disabled}
+        accessibilityLabel={dateTriggerLabel}
       />
       <TimePicker
         value={timeValue}
@@ -72,6 +87,7 @@ export function DateTimePicker({
         }}
         minuteStep={minuteStep}
         disabled={disabled || !value}
+        accessibilityLabel={timeTriggerLabel}
       />
     </View>
   )

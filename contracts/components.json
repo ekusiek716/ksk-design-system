@@ -219,7 +219,8 @@
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(undefined)。disabled 中は出さない（issue #803）",
         "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label",
         "triggerLabel": "string — トリガーボタンの読み上げ名。未指定なら選択済みの日付、未選択なら placeholder が読み上げられる",
-        "dateFormat": "string (既定 \"yyyy/MM/dd\") — 表示の書式。使えるトークンは yyyy / MM / M / dd / d / EEE（曜日・短）/ EEEE（曜日・長）。曜日名は KskLabelsProvider の calendarWeekdaysShort / calendarWeekdaysLong"
+        "dateFormat": "string (既定 \"yyyy/MM/dd\") — 表示の書式。使えるトークンは yyyy / MM / M / dd / d / EEE（曜日・短）/ EEEE（曜日・長）。曜日名は KskLabelsProvider の calendarWeekdaysShort / calendarWeekdaysLong",
+        "title": "string (既定 \"日付を選択\") — Native のみ。選ぶ画面（Sheet）の見出し（issue #1045。Combobox の title と同じ）"
       }
     },
     {
@@ -241,7 +242,7 @@
       "props": {
         "clearable": "boolean (既定 false) — 日付側にクリアボタンを出す。押すと onChange(undefined) で日付と時刻がまとめて消える（issue #803）",
         "clearLabel": "string (既定 \"日付をクリア\"、KskLabelsProvider の datePickerClear) — クリアボタンの aria-label",
-        "dateTriggerLabel / timeTriggerLabel": "string — 日付側・時刻側のトリガーボタンの読み上げ名（DatePicker / TimePicker の triggerLabel に渡る）"
+        "dateTriggerLabel / timeTriggerLabel": "string — 日付側・時刻側のトリガーボタンの読み上げ名（Web は DatePicker / TimePicker の triggerLabel に渡る。Native は中の DatePicker / TimePicker の accessibilityLabel に渡り、選んだ日付・時刻（未選択なら placeholder）は accessibilityValue で別に読まれる。issue #1045）"
       }
     },
     {
@@ -1400,7 +1401,8 @@
         "triggerLabel": "string — trigger のスクリーンリーダー向けラベル。未指定時は未選択なら placeholder、選択済みならチップの表示テキストが読み上げられる（issue #426。React Native 版は accessibilityLabel）",
         "id": "string — トリガーボタンの id。FormField の htmlFor と合わせるとラベル押下でフォーカスできる",
         "clearable": "boolean (既定 true) — 選択済みをクリアするボタンを出す（Web）",
-        "values": "string[] — Native のみ。選択中の値（Web の value に相当）"
+        "values": "string[] — Native のみ。選択中の値（Web の value に相当）",
+        "title": "string (既定 \"複数選択\") — Native のみ。選ぶ画面（Sheet）の見出し（issue #1045。Combobox の title と同じ）"
       }
     },
     {
@@ -1452,9 +1454,13 @@
       ],
       "rules": [
         "timezone 非対応。タイムゾーンが要件なら別実装",
-        "native の TimePicker の開くボタンは、ボタンとして表示中の時刻（未選択なら placeholder）で読まれる（「🕐」は読ませない。issue #1045）。欄の名前を渡す口はまだ無い",
+        "native の TimePicker の開くボタンは、ボタンとして表示中の時刻（未選択なら placeholder）で読まれる（「🕐」は読ませない。issue #1045）。accessibilityLabel（欄の名前・任意）を渡すと、開くボタンの名前は欄の名前になり、選んだ時刻（未選択なら placeholder）は accessibilityValue で別に読まれる（DatePicker・Combobox・Select と同じ形）。未指定なら従来どおり表示中の時刻だけが読まれる",
         "Web: 開いたときの最初のフォーカスは時の列の選択中のボタン（値が無ければ先頭の 00）。PopoverContent の onOpenAutoFocus で入れ、開いた直後の選択中へのスクロールは即時（issue #1063。見えない 00 にフォーカスを置くと Enter で 0 時に変わっていた）。DateTimePicker の時刻も同じ"
-      ]
+      ],
+      "props": {
+        "accessibilityLabel": "string — Native のみ。開くボタンの読み上げ名＝欄の名前（issue #1045。Web の triggerLabel に相当。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す）。渡すと選んだ時刻（未選択なら placeholder）は accessibilityValue で別に読まれる。未指定なら従来どおり表示中の時刻だけが読まれる",
+        "title": "string (既定 \"時刻を選択\") — Native のみ。選ぶ画面（Sheet）の見出し（issue #1045。Combobox の title と同じ）"
+      }
     },
     {
       "name": "AutoGrowTextarea",

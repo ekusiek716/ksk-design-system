@@ -22,6 +22,8 @@ export interface DatePickerProps {
    * 未指定なら従来どおり、選んだ日付（未選択なら placeholder）だけが読まれる。
    */
   accessibilityLabel?: string
+  /** 選ぶ画面（Sheet）の見出し。既定「日付を選択」（Combobox の title と同じ。issue #1045） */
+  title?: string
 }
 
 function defaultFormat(d: Date) {
@@ -37,6 +39,7 @@ export function DatePicker({
   disabled = false,
   formatter = defaultFormat,
   accessibilityLabel,
+  title = "日付を選択",
 }: DatePickerProps) {
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
@@ -79,7 +82,7 @@ export function DatePicker({
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>📅</RNText>
       </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title="日付を選択">
+      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title={title}>
         <Calendar value={draft} onChange={setDraft} minDate={minDate} maxDate={maxDate} />
         <View
           style={{

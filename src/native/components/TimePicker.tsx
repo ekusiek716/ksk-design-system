@@ -16,6 +16,16 @@ export interface TimePickerProps {
   placeholder?: string
   minuteStep?: 1 | 5 | 10 | 15 | 30
   disabled?: boolean
+  /**
+   * 開くボタンの読み上げ名＝この欄の名前（issue #1045。DatePicker・Combobox・Select と同じ口。Web の triggerLabel に相当）。
+   * native の FormField のラベルは中の欄と結び付かないので、FormField に入れても名前は付かない。欄の名前はここへ渡す。
+   * 渡すと、今の値（選んだ時刻、未選択なら placeholder）は accessibilityValue で別に伝わり、
+   * 「開始時刻、09:00、ボタン」のように読まれる。
+   * 未指定なら従来どおり、選んだ時刻（未選択なら placeholder）だけが読まれる。
+   */
+  accessibilityLabel?: string
+  /** 選ぶ画面（Sheet）の見出し。既定「時刻を選択」（Combobox の title と同じ。issue #1045） */
+  title?: string
 }
 
 function pad(n: number) {
@@ -29,6 +39,8 @@ export function TimePicker({
   // web 実装と既定を揃える（1 分刻み）。5 分刻みが要るときは呼び出し側で指定する
   minuteStep = 1,
   disabled = false,
+  accessibilityLabel,
+  title = "時刻を選択",
 }: TimePickerProps) {
   const { theme, scales } = useTheme()
   const [open, setOpen] = useState(false)
@@ -49,9 +61,11 @@ export function TimePicker({
           setOpen(true)
         }}
         disabled={disabled}
-        // DatePicker・Combobox の開くボタンと同じく、ボタンとして表示中の文字で読ませる（「🕐」は読ませない。issue #1045）
+        // DatePicker・Combobox の開くボタンと同じく、ボタンとして表示中の文字で読ませる（「🕐」は読ませない。issue #1045）。
+        // 欄の名前を渡されたら名前で読ませ、表示中の文字は値として伝える
         accessibilityRole="button"
-        accessibilityLabel={display}
+        accessibilityLabel={accessibilityLabel ?? display}
+        accessibilityValue={accessibilityLabel !== undefined ? { text: display } : undefined}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -75,7 +89,7 @@ export function TimePicker({
         </RNText>
         <RNText style={[resolveTypo("label.sm"), { color: theme.text["low-emphasis"] }]}>🕐</RNText>
       </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title="時刻を選択">
+      <Sheet open={open} onClose={() => setOpen(false)} side="bottom" title={title}>
         <View style={{ flexDirection: "row", height: 220, gap: scales.spacing.scale[3] }}>
           <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
             {hours.map((h) => (
