@@ -219,7 +219,10 @@ function useClearButtonPosition(
  * 縮まないとき（幅 375 以上の多くの画面・PC）の寸法・位置は Calendar の既定と同じ。
  * - root: 吹き出し（flex-col）の中で縮めるよう flex-col + min-h-0
  * - months: 中で送る領域。-m-1 p-1 で、端の日のフォーカスリング（ring-2 + offset-2 = 4px）を切らない。
- *   scroll-pt は月の名前の高さ（h-9）+ p-1。キーボードで日を移ったとき、日が月の名前の下に潜らない
+ *   scroll-pt は月の名前の高さ（h-9）+ p-1。キーボードで日を移ったとき、日が月の名前の下に潜らない。
+ *   #1080: 文字を大きくして幅 320 などで日が 44px まで縮んでも入りきらないときは、日の並びだけを横にも送る
+ *   （overflow-y-auto は CSS の決まりで横も auto）。root は吹き出しの幅（max-w-full）までなので、
+ *   月の名前と前後の月へは開いた直後から見える
  * - month_caption: 送っても上に残す（sticky）。下を通る日を隠す面を持ち、日の並びより上（z-10）に重ねる
  * - month_grid: isolate で、フォーカスのある日の z-20（隣の日より上に出すためのもの）を日の並びの中に閉じ込める。
  *   閉じ込めないと、送って月の名前の下を通るフォーカスのある日が、月の名前の上に出る
@@ -228,6 +231,9 @@ function useClearButtonPosition(
 const popoverCalendarClassNames = {
   root: cn(calendarClassNames.root, "flex flex-col min-h-0"),
   months: cn(calendarClassNames.months, "-m-1 min-h-0 overflow-y-auto p-1 scroll-pt-10"),
+  // #1080: 日の並びが入りきらないとき、月の幅を日の並び（44px × 7）まで広げる。日の並びが月からはみ出す形だと、
+  // 送る領域の右の padding が送れる範囲に入らず、右端の土曜のフォーカスリングが切れる。入りきるときは変わらない
+  month: cn(calendarClassNames.month, "min-w-min"),
   // top-0: sticky は送る領域の padding の内側（p-1 の下）に貼り付く。縮まないときと同じ位置に残る
   month_caption: cn(calendarClassNames.month_caption, "sticky top-0 z-10 bg-[var(--Surface-Primary)]"),
   month_grid: cn(calendarClassNames.month_grid, "isolate"),
@@ -242,6 +248,7 @@ const popoverCalendarContentClass = "flex w-auto flex-col p-0"
  * react-day-picker は開いた直後（吹き出しが縮む前）に日へ focus するので、縮んだ後は最後の週の日に
  * フォーカスがあっても隠れたままになる。ページや下の Sheet は動かさず、日を含む送る領域だけを送る。
  * ポインタで開いたとき（:focus-visible でない）は送らない（曜日の行と月の頭を見せたままにする）。
+ * #1080: 横に送れるとき（文字を大きくした狭い画面）は、右端の土曜などにフォーカスがあれば横にも送る。
  */
 function revealFocusedDay(content: HTMLElement) {
   const active = getActiveElement()
@@ -251,30 +258,61 @@ function revealFocusedDay(content: HTMLElement) {
   } catch {
     return
   }
+  // #1080: 文字を大きくして幅 320 などで日の並びが入りきらないときは、横にも送る（縦と同じ送る領域）
+  const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll"
   let scroller = active.parentElement
   while (scroller && scroller !== content) {
-    const overflowY = window.getComputedStyle(scroller).overflowY
-    if ((overflowY === "auto" || overflowY === "scroll") && scroller.scrollHeight > scroller.clientHeight) break
+    const style = window.getComputedStyle(scroller)
+    if (
+      (scrolls(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) ||
+      (scrolls(style.overflowX) && scroller.scrollWidth > scroller.clientWidth)
+    )
+      break
     scroller = scroller.parentElement
   }
   if (!scroller || scroller === content) return
   const view = scroller.getBoundingClientRect()
-  const day = active.getBoundingClientRect()
+  const rect = active.getBoundingClientRect()
   const style = window.getComputedStyle(scroller)
-  // 上は月の名前（sticky）の下、下は送る領域の padding（フォーカスリングの分）の内側に収める
-  const top = view.top + (Number.parseFloat(style.scrollPaddingTop) || 0)
-  const bottom = view.bottom - (Number.parseFloat(style.paddingBottom) || 0)
+  const px = (value: string) => Number.parseFloat(value) || 0
+  // #1080: 開く動き（zoom-in-95）の途中は getBoundingClientRect が縮んでいる。縮みの比で割って、
+  // 送る領域の枠線の内側（padding の外側の角）を 0 とするレイアウトの px に直してから比べる
+  const sx = scroller.offsetWidth ? view.width / scroller.offsetWidth : 1
+  const sy = scroller.offsetHeight ? view.height / scroller.offsetHeight : 1
+  const day = {
+    top: (rect.top - view.top) / sy - scroller.clientTop,
+    bottom: (rect.bottom - view.top) / sy - scroller.clientTop,
+    left: (rect.left - view.left) / sx - scroller.clientLeft,
+    right: (rect.right - view.left) / sx - scroller.clientLeft,
+  }
+  // 上は月の名前（sticky）の下、下と左右は送る領域の padding（フォーカスリングの分）の内側に収める。
+  // 見える範囲はスクロールバーを除いた clientWidth / clientHeight
+  const top = px(style.scrollPaddingTop)
+  const bottom = scroller.clientHeight - px(style.paddingBottom)
   if (day.bottom > bottom) scroller.scrollTop += day.bottom - bottom
   else if (day.top < top) scroller.scrollTop -= top - day.top
+  const left = px(style.paddingLeft)
+  const right = scroller.clientWidth - px(style.paddingRight)
+  if (day.right > right) scroller.scrollLeft += day.right - right
+  else if (day.left < left) scroller.scrollLeft -= left - day.left
 }
 
-/** 吹き出しの大きさが変わる（縮む・月が変わる）たびに revealFocusedDay を呼ぶ ref（identity は固定） */
+/**
+ * 吹き出しの大きさが変わる（縮む・月が変わる）たびに revealFocusedDay を呼ぶ ref（identity は固定）。
+ * #1080: 日から日へフォーカスが移ったとき（focusin）も呼ぶ。ブラウザの focus() の送りは、一部だけ見えている
+ * 日を送らない（横に送れるとき、右端から矢印で日曜へ戻ると日曜が左で切れたままだった）。
+ */
 function useRevealFocusedDayRef() {
   return React.useCallback((content: HTMLDivElement | null) => {
     if (!content || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => revealFocusedDay(content))
+    const reveal = () => revealFocusedDay(content)
+    const observer = new ResizeObserver(reveal)
     observer.observe(content)
-    return () => observer.disconnect()
+    content.addEventListener("focusin", reveal)
+    return () => {
+      observer.disconnect()
+      content.removeEventListener("focusin", reveal)
+    }
   }, [])
 }
 
