@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from "radix-ui"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { usePortalContainer } from "./portal-container"
+import { useSafeAreaInsets } from "@/lib/safe-area-insets"
 
 /**
  * SelectTrigger のサイズ規格。Button/Input と揃えて 3 段階を用意。
@@ -42,14 +43,45 @@ type SelectRootProps = React.ComponentProps<typeof SelectPrimitive.Root> & {
   "aria-describedby"?: string
 }
 
-function Select({ "aria-invalid": ariaInvalid, "aria-describedby": ariaDescribedBy, ...props }: SelectRootProps) {
+/**
+ * #1077: 一覧が開いたかを SelectContent へ届ける context。開いた時点で安全域を測り直すために使う
+ * （Select の Portal は閉じている間も付いたままなので、Popover のように付いた時点では測れない）。
+ * Select の外で SelectContent を使ったとき（null）は、付いた時点で測る。
+ */
+const SelectOpenContext = React.createContext<boolean | null>(null)
+
+function Select({
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: SelectRootProps) {
   const ariaValue = React.useMemo(
     () => ({ "aria-invalid": ariaInvalid, "aria-describedby": ariaDescribedBy }),
     [ariaInvalid, ariaDescribedBy]
   )
+  // 開閉は Radix に任せたまま（open を渡されたときだけ制御）、開いたかどうかを見ておくだけ
+  const [observedOpen, setObservedOpen] = React.useState(defaultOpen ?? false)
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      setObservedOpen(next)
+      onOpenChange?.(next)
+    },
+    [onOpenChange]
+  )
   return (
     <SelectAriaContext.Provider value={ariaValue}>
-      <SelectPrimitive.Root data-slot="select" {...props} />
+      <SelectOpenContext.Provider value={open ?? observedOpen}>
+        <SelectPrimitive.Root
+          data-slot="select"
+          open={open}
+          defaultOpen={defaultOpen}
+          onOpenChange={handleOpenChange}
+          {...props}
+        />
+      </SelectOpenContext.Provider>
     </SelectAriaContext.Provider>
   )
 }
@@ -93,9 +125,27 @@ function SelectTrigger({ className, children, size, ...props }: SelectTriggerPro
   )
 }
 
-function SelectContent({ className, children, position = "popper", ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+/** Radix Select の popper が `collisionPadding` 未指定のときに使う画面の端からの余白（CONTENT_MARGIN） */
+const SELECT_POPPER_MARGIN = 10
+
+function SelectContent({ className, children, position = "popper", collisionPadding, ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   // PortalContainerProvider があればそのスコープ内へ、無ければ document.body（#360）
   const container = usePortalContainer()
+  // #1077: 開いた時点で安全域を測り、時計・電池の表示とホームバーの内側に収める（popper のときだけ効く。
+  // item-aligned は Radix が画面の端から 10px の余白で配置する）
+  const open = React.useContext(SelectOpenContext)
+  const insets = useSafeAreaInsets(open ?? true)
+  // Radix の popper の既定の余白（画面の端から 10px）に安全域を足す。安全域 0（Web・PC）では従来と同じ位置。
+  // 10px は配置のあとの translate-y-1（4px）の分も吸収している（縮んだ一覧が端から 6px 残る）
+  const popperPadding = React.useMemo(
+    () => ({
+      top: SELECT_POPPER_MARGIN + insets.top,
+      right: SELECT_POPPER_MARGIN + insets.right,
+      bottom: SELECT_POPPER_MARGIN + insets.bottom,
+      left: SELECT_POPPER_MARGIN + insets.left,
+    }),
+    [insets]
+  )
   return (
     <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Content
@@ -117,6 +167,7 @@ function SelectContent({ className, children, position = "popper", ...props }: R
           className
         )}
         position={position}
+        collisionPadding={position === "popper" ? (collisionPadding ?? popperPadding) : collisionPadding}
         {...props}
       >
         <SelectPrimitive.Viewport

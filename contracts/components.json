@@ -210,7 +210,8 @@
         "Use DateRangePicker for date range selection",
         "min / max で選択可能日を制限し、FormField の htmlFor と id を一致させられる",
         "カレンダーで選択中の日をもう一度押しても選択は外れない（onChange を呼ばずに閉じる）。値を消させたい画面は clearable でクリアボタンを出す（issue #803）",
-        "native の DatePicker は accessibilityLabel（欄の名前・任意。issue #426）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ日付（formatter の表示。未選択なら placeholder）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおり選んだ日付か placeholder だけが読まれる"
+        "native の DatePicker は accessibilityLabel（欄の名前・任意。issue #426）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ日付（formatter の表示。未選択なら placeholder）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおり選んだ日付か placeholder だけが読まれる",
+        "吹き出しが縦に入りきらない画面（幅 320・高さ 568 の下寄りの欄など）では、日の並びだけを中で縦に送り、月の名前と「前の月へ」「次の月へ」は見えたまま押せる。キーボードで開いたときは、フォーカスのある日が見える所まで送る。DateField / DateTimePicker / DateRangePicker も同じ（issue #1077）"
       ],
       "props": {
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(undefined)。disabled 中は出さない（issue #803）",
@@ -313,7 +314,8 @@
       ],
       "rules": [
         "Must use <Select> not <select>",
-        "native の Select は accessibilityLabel（欄の名前・任意。issue #1033。DatePicker / MultiSelect の #426 と同じ口）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ項目（未選択なら placeholder）は accessibilityValue で別に読まれる。未指定なら従来どおり選んだ項目か placeholder だけが読まれる。選択画面の見出しは title（既定「選択」）"
+        "native の Select は accessibilityLabel（欄の名前・任意。issue #1033。DatePicker / MultiSelect の #426 と同じ口）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ項目（未選択なら placeholder）は accessibilityValue で別に読まれる。未指定なら従来どおり選んだ項目か placeholder だけが読まれる。選択画面の見出しは title（既定「選択」）",
+        "popper（既定）の一覧は、Radix の画面の端からの余白 10px に安全域（時計・電池の表示・ホームバー）を足した範囲に開く。Select が開いた時点で測る。Web・PC では従来と同じ位置（issue #1077）"
       ]
     },
     {
@@ -559,7 +561,8 @@
         "PopoverAnchor"
       ],
       "rules": [
-        "shadow-[var(--shadow-lg)]"
+        "shadow-[var(--shadow-lg)]",
+        "PopoverContent は開くたびに安全域（時計・電池の表示・ホームバー・横向きのノッチ。上端は --Safe-Area-Inset-Top）を測って Radix の collisionPadding に渡し、その内側に開く。高さは開いた側で使える高さ（--radix-popover-content-available-height）までで、入りきらない中身は中で縦に送る（overflow-y-auto）。Web・PC（安全域 0）と入りきる中身では従来と同じ位置・大きさ。collisionPadding を渡したときはそちらが優先（issue #1077）"
       ]
     },
     {
@@ -1220,7 +1223,8 @@
       ],
       "rules": [
         "lucide-react 非依存（インラインSVG）",
-        "DropdownMenuTrigger には asChild 推奨"
+        "DropdownMenuTrigger には asChild 推奨",
+        "DropdownMenuContent / DropdownMenuSubContent は安全域（時計・電池の表示・ホームバー）の内側に開き、高さは使える高さまで（入りきらないときは中で縦に送る）。Web・PC では従来と同じ位置（issue #1077）"
       ]
     },
     {
@@ -1336,7 +1340,8 @@
       "rules": [
         "select で代替できない検索付きセレクトに使う",
         "読み・表記ゆれは label に括弧書きで足さず options[].keywords に入れる",
-        "triggerLabel に選択中の値を含めない（値は自動で読み上げ名に入る）"
+        "triggerLabel に選択中の値を含めない（値は自動で読み上げ名に入る）",
+        "吹き出しが使える高さまで縮んだときは、検索欄を残して一覧だけが縮む（issue #1077）"
       ],
       "props": {
         "options[].keywords": "string[] — 検索で当てたい別名（読み・表記ゆれ・略称）。画面には出ない",
@@ -1384,7 +1389,8 @@
       ],
       "rules": [
         "3 件以上選択する用途に。少数なら CheckboxGroup を優先",
-        "native の MultiSelect は accessibilityLabel（欄の名前・任意。issue #426）を受ける。渡すと開くボタンの名前は欄の名前になり、表示中のまとめ（未選択なら placeholder、1 件ならその項目、2 件以上なら「n件選択中」）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおりまとめだけが読まれる"
+        "native の MultiSelect は accessibilityLabel（欄の名前・任意。issue #426）を受ける。渡すと開くボタンの名前は欄の名前になり、表示中のまとめ（未選択なら placeholder、1 件ならその項目、2 件以上なら「n件選択中」）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおりまとめだけが読まれる",
+        "吹き出しが使える高さまで縮んだときは、検索欄を残して一覧だけが縮む（issue #1077）"
       ],
       "props": {
         "clearLabel": "string (既定 \"選択をクリア\"、KskLabelsProvider の multiSelectClear) — クリアボタンの aria-label（issue #428）",

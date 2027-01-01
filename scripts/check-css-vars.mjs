@@ -45,6 +45,7 @@ export const ALLOWLIST = [
       "--radix-dropdown-menu-content-available-width",
       "--radix-dropdown-menu-content-transform-origin",
       "--radix-hover-card-content-transform-origin",
+      "--radix-popover-content-available-height",
       "--radix-popover-content-available-width",
       "--radix-popover-content-transform-origin",
       "--radix-popover-trigger-width",

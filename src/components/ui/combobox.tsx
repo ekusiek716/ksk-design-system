@@ -220,8 +220,9 @@ function Combobox({
           </svg>
         </button>
       </PopoverTrigger>
+      {/* #1077: 吹き出しが使える高さまで縮んだとき、検索欄は残して一覧だけを縮める（縦の flex + 一覧の min-h-0） */}
       <PopoverContent
-        className="w-[var(--radix-popover-trigger-width)] p-0"
+        className="flex w-[var(--radix-popover-trigger-width)] flex-col p-0"
         align="start"
         onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus() }}
         // Popover の中身は role="dialog" を持つが accessible name が無いと
@@ -229,7 +230,7 @@ function Combobox({
         aria-label={triggerLabel ?? placeholder}
       >
         {/* Search */}
-        <div className="flex items-center border-b border-[var(--Border-Low-Emphasis)] px-3 gap-2">
+        <div className="flex shrink-0 items-center border-b border-[var(--Border-Low-Emphasis)] px-3 gap-2">
           <Label htmlFor={searchInputId} className="sr-only">
             {searchPlaceholder}
           </Label>
@@ -259,7 +260,7 @@ function Combobox({
           id={listboxId}
           role="listbox"
           aria-label={formatKskLabel(defaultLabels.comboboxOptions, { label: triggerLabel ?? placeholder })}
-          className="max-h-60 overflow-y-auto p-1"
+          className="max-h-60 min-h-0 overflow-y-auto p-1"
         >
           {filtered.length === 0 ? (
             <div className="py-6 text-center typo-body-sm text-[var(--Text-Low-Emphasis)]">{emptyLabel}</div>

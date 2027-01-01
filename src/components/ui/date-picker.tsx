@@ -1,7 +1,7 @@
 import { getActiveElement } from "@/lib/active-element"
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { Calendar } from "./calendar"
+import { Calendar, calendarClassNames } from "./calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { useKskLabels, useKskLocale, type KskLocale, type ResolvedKskLabels } from "./ksk-labels"
 import { longWeekdays, shortWeekdays } from "@/lib/calendar-labels"
@@ -211,6 +211,73 @@ function useClearButtonPosition(
   return pos
 }
 
+/**
+ * #1077: 吹き出しの中のカレンダーの並べ方（DatePicker / DateRangePicker 共通）。
+ *
+ * 吹き出し（PopoverContent）は開いた側で使える高さ（安全域を除く）までに縮む。縮んだときは日の並び
+ * （months）だけを中で縦に送り、月の名前と「前の月へ」「次の月へ」は見えたままにする。
+ * 縮まないとき（幅 375 以上の多くの画面・PC）の寸法・位置は Calendar の既定と同じ。
+ * - root: 吹き出し（flex-col）の中で縮めるよう flex-col + min-h-0
+ * - months: 中で送る領域。-m-1 p-1 で、端の日のフォーカスリング（ring-2 + offset-2 = 4px）を切らない。
+ *   scroll-pt は月の名前の高さ（h-9）+ p-1。キーボードで日を移ったとき、日が月の名前の下に潜らない
+ * - month_caption: 送っても上に残す（sticky）。下を通る日を隠す面を持ち、日の並びより上（z-10）に重ねる
+ * - month_grid: isolate で、フォーカスのある日の z-20（隣の日より上に出すためのもの）を日の並びの中に閉じ込める。
+ *   閉じ込めないと、送って月の名前の下を通るフォーカスのある日が、月の名前の上に出る
+ * - nav: root に対して absolute なので months と一緒に動かない。月の名前の面より上（z-20）に重ねる
+ */
+const popoverCalendarClassNames = {
+  root: cn(calendarClassNames.root, "flex flex-col min-h-0"),
+  months: cn(calendarClassNames.months, "-m-1 min-h-0 overflow-y-auto p-1 scroll-pt-10"),
+  // top-0: sticky は送る領域の padding の内側（p-1 の下）に貼り付く。縮まないときと同じ位置に残る
+  month_caption: cn(calendarClassNames.month_caption, "sticky top-0 z-10 bg-[var(--Surface-Primary)]"),
+  month_grid: cn(calendarClassNames.month_grid, "isolate"),
+  nav: cn(calendarClassNames.nav, "z-20"),
+}
+
+/** 吹き出しの中のカレンダーが縮めるよう、PopoverContent を縦の flex にする */
+const popoverCalendarContentClass = "flex w-auto flex-col p-0"
+
+/**
+ * #1077: 吹き出しが縮んで日の並びを中で送るとき、キーボードで入った日（:focus-visible）を見える所へ送る。
+ * react-day-picker は開いた直後（吹き出しが縮む前）に日へ focus するので、縮んだ後は最後の週の日に
+ * フォーカスがあっても隠れたままになる。ページや下の Sheet は動かさず、日を含む送る領域だけを送る。
+ * ポインタで開いたとき（:focus-visible でない）は送らない（曜日の行と月の頭を見せたままにする）。
+ */
+function revealFocusedDay(content: HTMLElement) {
+  const active = getActiveElement()
+  if (!(active instanceof HTMLElement) || active === content || !content.contains(active)) return
+  try {
+    if (!active.matches(":focus-visible")) return
+  } catch {
+    return
+  }
+  let scroller = active.parentElement
+  while (scroller && scroller !== content) {
+    const overflowY = window.getComputedStyle(scroller).overflowY
+    if ((overflowY === "auto" || overflowY === "scroll") && scroller.scrollHeight > scroller.clientHeight) break
+    scroller = scroller.parentElement
+  }
+  if (!scroller || scroller === content) return
+  const view = scroller.getBoundingClientRect()
+  const day = active.getBoundingClientRect()
+  const style = window.getComputedStyle(scroller)
+  // 上は月の名前（sticky）の下、下は送る領域の padding（フォーカスリングの分）の内側に収める
+  const top = view.top + (Number.parseFloat(style.scrollPaddingTop) || 0)
+  const bottom = view.bottom - (Number.parseFloat(style.paddingBottom) || 0)
+  if (day.bottom > bottom) scroller.scrollTop += day.bottom - bottom
+  else if (day.top < top) scroller.scrollTop -= top - day.top
+}
+
+/** 吹き出しの大きさが変わる（縮む・月が変わる）たびに revealFocusedDay を呼ぶ ref（identity は固定） */
+function useRevealFocusedDayRef() {
+  return React.useCallback((content: HTMLDivElement | null) => {
+    if (!content || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => revealFocusedDay(content))
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
+}
+
 const clearIcon = (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
     <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
@@ -250,6 +317,7 @@ function DatePicker({
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const spacerRef = React.useRef<HTMLSpanElement>(null)
   const clearPos = useClearButtonPosition(showClear, wrapperRef, spacerRef)
+  const revealRef = useRevealFocusedDayRef()
 
   const trigger = (
     <PopoverTrigger asChild>
@@ -308,7 +376,8 @@ function DatePicker({
         trigger
       )}
       <PopoverContent
-        className="w-auto p-0"
+        ref={revealRef}
+        className={popoverCalendarContentClass}
         align="start"
         onOpenAutoFocus={focusCalendarDayOnOpen}
         onPointerDownCapture={() => {
@@ -326,6 +395,7 @@ function DatePicker({
         }}
       >
         <Calendar
+          classNames={popoverCalendarClassNames}
           mode="single"
           // required: 選択中の日の再押下で選択を外さない（issue #803）。react-day-picker は
           // required が無いと再押下で onSelect(undefined) を呼び、値が消えていた。
@@ -405,6 +475,7 @@ function DateRangePicker({
   const placeholder = placeholderProp ?? defaultLabels.dateRangePickerPlaceholder
   const locale = useKskLocale() ?? "ja"
   const [open, setOpen] = React.useState(false)
+  const revealRef = useRevealFocusedDayRef()
   const formatted = value?.from
     ? value.to
       ? `${formatDate(value.from, dateFormat, defaultLabels, locale)}${defaultLabels.dateRangePickerSeparator}${formatDate(value.to, dateFormat, defaultLabels, locale)}`
@@ -428,8 +499,9 @@ function DateRangePicker({
           {calendarIcon}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start" onOpenAutoFocus={focusCalendarDayOnOpen}>
+      <PopoverContent ref={revealRef} className={popoverCalendarContentClass} align="start" onOpenAutoFocus={focusCalendarDayOnOpen}>
         <Calendar
+          classNames={popoverCalendarClassNames}
           mode="range"
           selected={value?.from ? { from: value.from, to: value.to } : undefined}
           defaultMonth={defaultMonth ?? value?.from ?? undefined}

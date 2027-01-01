@@ -165,13 +165,14 @@ function MultiSelect({
           </button>
         )}
       </div>
+      {/* #1077: 吹き出しが使える高さまで縮んだとき、検索欄は残して一覧だけを縮める（縦の flex + 一覧の min-h-0） */}
       <PopoverContent
-        className="w-[var(--radix-popover-trigger-width)] p-0"
+        className="flex w-[var(--radix-popover-trigger-width)] flex-col p-0"
         align="start"
         onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus() }}
       >
         {/* Search */}
-        <div className="flex items-center border-b border-[var(--Border-Low-Emphasis)] px-3 gap-2">
+        <div className="flex shrink-0 items-center border-b border-[var(--Border-Low-Emphasis)] px-3 gap-2">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-[var(--Object-Low-Emphasis)] shrink-0" aria-hidden>
             <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
             <path d="M11 11L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -185,7 +186,7 @@ function MultiSelect({
           />
         </div>
         {/* List — 常時表示のスクロールバー付き（type="always"） */}
-        <ScrollArea type="always" className="max-h-60">
+        <ScrollArea type="always" className="max-h-60 min-h-0">
         <div role="listbox" aria-multiselectable="true" className="p-1">
           {filtered.length === 0 ? (
             <div className="py-6 text-center typo-body-sm text-[var(--Text-Low-Emphasis)]">{emptyLabel}</div>
