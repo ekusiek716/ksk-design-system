@@ -564,6 +564,93 @@
           }
         ]
       }
+    },
+    "ScrollRow": {
+      "accessible-name": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/scroll-row.test.tsx",
+            "test": "ul > li のリストとして描き、aria-label / aria-labelledby と残りの属性を ul に付ける"
+          }
+        ]
+      },
+      "role-semantics": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/scroll-row.test.tsx",
+            "test": "ul > li のリストとして描き、aria-label / aria-labelledby と残りの属性を ul に付ける"
+          }
+        ]
+      },
+      "keyboard-operable": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/scroll-row.test.tsx",
+            "test": "押せるものが無い列は Tab で止まり、右矢印で送れる"
+          }
+        ]
+      },
+      "focus-visible": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/patterns/scroll-row.stories.tsx",
+            "story": "KeyboardScrollsTextOnlyRow"
+          }
+        ]
+      },
+      "focus-return": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/scroll-row.test.tsx",
+            "test": "末尾で消える「次へ」にフォーカスがあれば列へ移す（先頭の「前へ」も同じ）"
+          },
+          {
+            "kind": "interaction",
+            "file": "src/components/patterns/scroll-row.stories.tsx",
+            "story": "ArrowsMoveFocusAtTheEnd"
+          }
+        ]
+      },
+      "forced-colors": {
+        "verifiedBy": [
+          {
+            "kind": "browser",
+            "file": "__tests__/browser/scroll-row.test.tsx",
+            "test": "で、列の内側に輪郭が出る"
+          }
+        ]
+      },
+      "touch-target": {
+        "verifiedBy": [
+          {
+            "kind": "interaction",
+            "file": "src/components/patterns/scroll-row.stories.tsx",
+            "story": "ArrowsMoveFocusAtTheEnd"
+          }
+        ]
+      },
+      "reduced-motion": {
+        "verifiedBy": [
+          {
+            "kind": "unit",
+            "file": "__tests__/scroll-row.test.tsx",
+            "test": "動きを減らす設定では behavior が auto になる"
+          }
+        ]
+      },
+      "axe-clean": {
+        "verifiedBy": [
+          {
+            "kind": "axe",
+            "file": "src/components/patterns/scroll-row.stories.tsx"
+          }
+        ]
+      }
     }
   },
   "pending": {

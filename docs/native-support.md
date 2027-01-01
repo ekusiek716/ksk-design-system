@@ -270,6 +270,8 @@ props は直接宣言分のみ。継承props・型・複合部品の子propsは�
 | Scrim | なし | あり | 抽出不可 | 抽出不可 |  | 未検証 |
 | ScrollArea | あり | あり | 抽出不可 | 抽出不可 |  | 未検証 |
 | ScrollBar | あり | なし | 抽出不可 | 抽出不可 |  | 未検証 |
+| ScrollRow | あり | なし | 抽出不可 | 抽出不可 | 横に送るカードの列（issue #1076）。CSS の scroll-snap・hover できる端末だけの送りボタン・DOM のフォーカス移動という Web の前提で作った。native は horizontal の FlatList（snapToInterval）で組む | 未検証 |
+| ScrollRowItem | あり | なし | 抽出不可 | 抽出不可 |  | 未検証 |
 | SearchBar | あり | あり | onSearch, asForm | value, onChange, placeholder, onSubmit, onClear, autoFocus | Web SearchBar is a thin onSearch-callback wrapper around a shared Input; Native declares its own full controlled-input prop surface directly. asForm (issue #362) toggles the Web root between <div> and <form role=search> to opt into native browser form submission (Enter / submit button, autofill, password-manager integration); RN has no DOM <form> concept — onSubmitEditing + returnKeyType="search" (mirrored by Web's enterKeyHint="search", not a distinct prop) already give Native the equivalent Enter-to-search behavior without a form wrapper | 未検証 |
 | SearchPanel | あり | なし | 抽出不可 | 抽出不可 | admin search panel is Web-only | 未検証 |
 | Section | あり | なし | 抽出不可 | 抽出不可 | full-width CSS background band and responsive vertical rhythm primitive is Web-only; native uses View layout | 未検証 |

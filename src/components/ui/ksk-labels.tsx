@@ -132,9 +132,9 @@ interface KskLabels {
   errorStateRetry?: string
   /** Celebration の閉じるボタンの文言と読み上げ名 */
   celebrationDismiss?: string
-  /** ImageCarousel / ContentCarousel の前へ矢印の読み上げ名 */
+  /** ImageCarousel / ContentCarousel / ScrollRow の前へ矢印の読み上げ名 */
   carouselPrevious?: string
-  /** ImageCarousel / ContentCarousel の次へ矢印の読み上げ名 */
+  /** ImageCarousel / ContentCarousel / ScrollRow の次へ矢印の読み上げ名 */
   carouselNext?: string
   /** ImageCarousel / ContentCarousel のドット（各スライドへ移動）の読み上げ名。`{index}` を 1 始まりの番号に置き換える */
   carouselSlide?: string
