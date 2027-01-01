@@ -26,6 +26,13 @@ import {
 
 export type { CalendarDayColors, CalendarDayInfo, CalendarWeekdayTone }
 
+/**
+ * 日のセル・空きのセルの器（issue #1073）。週の行の中で flex: 1 で 7 等分し、正方形にする。
+ * 空きのセルも同じ余白にする（Yoga は flex の基準の大きさを左右の余白より小さくしないため、
+ * 余白が違うと空きのある週だけ列の幅がずれる）。
+ */
+const DAY_CELL_STYLE: ViewStyle = { flex: 1, aspectRatio: 1, padding: 2 }
+
 /** 今日セルの強調表現。`ring` は既定（従来動作）。 */
 export type CalendarTodayEmphasis = "ring" | "dot" | "none"
 
@@ -105,7 +112,13 @@ export function Calendar({
   const labels = locale === "ja" ? WEEK_LABELS_JA : WEEK_LABELS_EN
   const disabledOptions = { minDate, maxDate, disablePast, today }
 
-  const cells = useMemo(() => buildCalendarCells(cursor), [cursor])
+  // 1 週（7 日）ごとの行に分ける（issue #1073）。セル配列は先頭・末尾の空きで 7 の倍数にそろっている
+  const weeks = useMemo(() => {
+    const cells = buildCalendarCells(cursor)
+    const rows: (Date | null)[][] = []
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7))
+    return rows
+  }, [cursor])
 
   const monthLabel = resolveMonthLabel(cursor, locale)
   const canGoPrev = canGoToMonth(cursor, -1, disabledOptions)
@@ -194,85 +207,96 @@ export function Calendar({
           </View>
         ))}
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        {cells.map((c, i) => {
-          if (!c) return <View key={i} style={{ width: `${100 / 7}%`, aspectRatio: 1 }} />
-          const weekday = c.getDay()
-          const info: CalendarDayInfo = {
-            date: c,
-            weekday,
-            selected: Boolean(value && isSameDay(c, value)),
-            today: isSameDay(c, today),
-            disabled: isDayDisabled(c, disabledOptions),
-            tone: resolveWeekdayTone(weekday),
-          }
-          const showRing = info.today && !info.selected && todayEmphasis === "ring"
-          const showDot = info.today && !info.selected && todayEmphasis === "dot"
-          const dayColors = resolveCalendarDayColors(info, colorDefaults, colors, weekendTone)
-          return (
-            <View key={i} style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 2 }}>
-              <Pressable
-                onPress={() => !info.disabled && onChange?.(c)}
-                disabled={info.disabled}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  dayAccessibilityLabel?.(info) ?? defaultDayAccessibilityLabel(info, locale)
-                }
-                accessibilityState={{ disabled: info.disabled, selected: info.selected }}
-                // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）。
-                // 日付セルは role=button なので選択中は aria-pressed（button に aria-selected は不可）。
-                {...webAriaFromState("button", { disabled: info.disabled, selected: info.selected })}
-                style={[
-                  {
-                    flex: 1,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 2,
-                    borderRadius: scales.borderRadius.full,
-                    backgroundColor: dayColors.background,
-                    borderWidth: showRing ? 1 : 0,
-                    borderColor: dayColors.accent,
-                    opacity: info.disabled ? 0.3 : 1,
-                  },
-                  // consumer の逃げ道は最後に合成して確実に勝たせる（issue #304）
-                  dayStyle?.(info),
-                ]}
-              >
-                {renderDay ? (
-                  renderDay(info)
-                ) : (
-                  <>
-                    <RNText
-                      style={[
-                        resolveTypo("body.sm"),
-                        {
-                          color: info.selected
-                            ? dayColors.text
-                            : weekdayColor(info.tone, colorDefaults.weekdayText),
-                          fontWeight: info.selected || info.today ? "700" : "400",
-                        },
-                      ]}
-                    >
-                      {c.getDate()}
-                    </RNText>
-                    {/* ドットの既定は brand.primary、ring の既定は border.accent-primary と
-                        歴史的に別トークン。colors.today は両方をまとめて上書きする。 */}
-                    {showDot && (
-                      <View
-                        style={{
-                          width: 4,
-                          height: 4,
-                          borderRadius: 2,
-                          backgroundColor: colors?.today ?? theme.brand.primary,
-                        }}
-                      />
+      {/*
+        日は 1 週ごとの行に並べ、行の中で flex: 1 で 7 等分する（issue #1073）。以前は 1 日の幅を
+        `${100 / 7}%` にして 1 つの箱で折り返していたが、iOS・Android の配置計算（Yoga）は単精度で、
+        100/7 を単精度にすると本当の 1/7 よりわずかに大きい。親の幅によっては 7 日の合計が親の幅を
+        超えて 7 日目（土曜）が次の行の日曜の列に落ちた（幅 390pt・左右の余白 21pt など）。
+        空きのセルも日のセルと同じ器（DAY_CELL_STYLE）にする。
+      */}
+      <View>
+        {weeks.map((week, w) => (
+          <View key={w} style={{ flexDirection: "row" }}>
+            {week.map((c, i) => {
+              if (!c) return <View key={i} style={DAY_CELL_STYLE} />
+              const weekday = c.getDay()
+              const info: CalendarDayInfo = {
+                date: c,
+                weekday,
+                selected: Boolean(value && isSameDay(c, value)),
+                today: isSameDay(c, today),
+                disabled: isDayDisabled(c, disabledOptions),
+                tone: resolveWeekdayTone(weekday),
+              }
+              const showRing = info.today && !info.selected && todayEmphasis === "ring"
+              const showDot = info.today && !info.selected && todayEmphasis === "dot"
+              const dayColors = resolveCalendarDayColors(info, colorDefaults, colors, weekendTone)
+              return (
+                <View key={i} style={DAY_CELL_STYLE}>
+                  <Pressable
+                    onPress={() => !info.disabled && onChange?.(c)}
+                    disabled={info.disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      dayAccessibilityLabel?.(info) ?? defaultDayAccessibilityLabel(info, locale)
+                    }
+                    accessibilityState={{ disabled: info.disabled, selected: info.selected }}
+                    // react-native-web は accessibilityState を aria-* に変換しないため併記する（issue #808）。
+                    // 日付セルは role=button なので選択中は aria-pressed（button に aria-selected は不可）。
+                    {...webAriaFromState("button", { disabled: info.disabled, selected: info.selected })}
+                    style={[
+                      {
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 2,
+                        borderRadius: scales.borderRadius.full,
+                        backgroundColor: dayColors.background,
+                        borderWidth: showRing ? 1 : 0,
+                        borderColor: dayColors.accent,
+                        opacity: info.disabled ? 0.3 : 1,
+                      },
+                      // consumer の逃げ道は最後に合成して確実に勝たせる（issue #304）
+                      dayStyle?.(info),
+                    ]}
+                  >
+                    {renderDay ? (
+                      renderDay(info)
+                    ) : (
+                      <>
+                        <RNText
+                          style={[
+                            resolveTypo("body.sm"),
+                            {
+                              color: info.selected
+                                ? dayColors.text
+                                : weekdayColor(info.tone, colorDefaults.weekdayText),
+                              fontWeight: info.selected || info.today ? "700" : "400",
+                            },
+                          ]}
+                        >
+                          {c.getDate()}
+                        </RNText>
+                        {/* ドットの既定は brand.primary、ring の既定は border.accent-primary と
+                            歴史的に別トークン。colors.today は両方をまとめて上書きする。 */}
+                        {showDot && (
+                          <View
+                            style={{
+                              width: 4,
+                              height: 4,
+                              borderRadius: 2,
+                              backgroundColor: colors?.today ?? theme.brand.primary,
+                            }}
+                          />
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              </Pressable>
-            </View>
-          )
-        })}
+                  </Pressable>
+                </View>
+              )
+            })}
+          </View>
+        ))}
       </View>
     </View>
   )
