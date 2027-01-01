@@ -1903,7 +1903,8 @@
       "rules": [
         "Use for multi-value text input (tags, emails, keywords)",
         "フォーカスが外れると入力中の文字がタグになる（Enter を押さずに保存ボタンへ移っても失われない）。Enter で確定した直後の blur だけは二重追加を防ぐため何もしない (issue #790)",
-        "FormField と使うときは id を渡して htmlFor で結ぶ。inputLabel を label の代わりに使わない（lint P026 の例外が要らなくなる）"
+        "FormField と使うときは id を渡して htmlFor で結ぶ。inputLabel を label の代わりに使わない（lint P026 の例外が要らなくなる）",
+        "max に達すると入力欄は読み取り専用（readOnly）になり、それ以上は増えない。disabled にはしない（フォーカス中の欄を disabled にするとフォーカスが body へ落ち、Backspace で最後のタグを消せなくなる。issue #1065）。prop の disabled だけが欄を disabled にする"
       ],
       "accessibility": [
         "枠は var(--Border-Control, var(--Border-Medium-Emphasis))。通常 light/dark から3:1以上（light=Gray-500、dark=White-Alpha-500）。非操作区切りはMediumを維持し、prefers-contrast: more / data-contrast指定でも同じ専用値を使う（issue #636）",
