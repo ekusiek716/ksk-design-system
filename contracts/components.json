@@ -1436,7 +1436,8 @@
       ],
       "rules": [
         "timezone 非対応。タイムゾーンが要件なら別実装",
-        "native の TimePicker の開くボタンは、ボタンとして表示中の時刻（未選択なら placeholder）で読まれる（「🕐」は読ませない。issue #1045）。欄の名前を渡す口はまだ無い"
+        "native の TimePicker の開くボタンは、ボタンとして表示中の時刻（未選択なら placeholder）で読まれる（「🕐」は読ませない。issue #1045）。欄の名前を渡す口はまだ無い",
+        "Web: 開いたときの最初のフォーカスは時の列の選択中のボタン（値が無ければ先頭の 00）。PopoverContent の onOpenAutoFocus で入れ、開いた直後の選択中へのスクロールは即時（issue #1063。見えない 00 にフォーカスを置くと Enter で 0 時に変わっていた）。DateTimePicker の時刻も同じ"
       ]
     },
     {
