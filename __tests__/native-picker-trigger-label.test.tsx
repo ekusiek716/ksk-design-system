@@ -249,6 +249,15 @@ describe("native DateTimePicker: 日付側・時刻側に名前を渡せる（#1
     expect(time.disabled).toBe(true)
   })
 
+  it("片方だけ渡したら、渡した側だけ名前＋値になり、もう片方は従来どおり", () => {
+    render(<DateTimePicker value={value} dateTriggerLabel="開始日" />)
+    const [date, time] = captured.pressables as A11yProps[]
+    expect(date.accessibilityLabel).toBe("開始日")
+    expect(date.accessibilityValue).toEqual({ text: "4月18日（日）" })
+    expect(time.accessibilityLabel).toBe("09:00")
+    expect(time.accessibilityValue).toBeUndefined()
+  })
+
   it("渡さなければ従来どおり（名前は表示中の日付・時刻、値は付けない）", () => {
     render(<DateTimePicker value={value} />)
     const [date, time] = captured.pressables as A11yProps[]
