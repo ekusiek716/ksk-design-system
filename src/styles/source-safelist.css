@@ -976,6 +976,10 @@
 @source inline("min-w-[18px]");
 @source inline("min-w-[200px]");
 @source inline("min-w-[240px]");
+@source inline("min-w-[300px]");
+@source inline("min-w-[400px]");
+@source inline("min-w-[40px]");
+@source inline("min-w-[48px]");
 @source inline("min-w-[4rem]");
 @source inline("min-w-[60%]");
 @source inline("min-w-[72px]");

@@ -1,5 +1,6 @@
 import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react"
+import { expect, within } from "storybook/test"
 import {
   DataTable,
   DataTableTable,
@@ -716,6 +717,47 @@ export const RowClickHitArea: StoryObj = {
 }
 
 // ─── Flexible Column Width ───
+
+/**
+ * flex の列と、日本語の文字だけの固定の幅の列（issue #1061）。flex の列が残りの幅を受け持っても、
+ * 続柄・依頼ごと（md = 200px）・出欠・配席（sm = 120px）は指定の幅を保つ。以前は固定の幅が「希望」扱いで、
+ * 文字だけのセルは 1 文字ずつ折り返して見出しの幅（約 50px）まで細り、行が数倍の高さになっていた。
+ */
+export const FlexWithJapaneseTextColumns: StoryObj = {
+  name: "flex の列 + 日本語の文字だけの固定の幅の列",
+  tags: ["interaction-demo"],
+  render: () => {
+    type Guest = { id: string; name: string; relation: string; attendance: string; request: string; seat: string }
+    const guests: Guest[] = [
+      { id: "1", name: "山田 太郎", relation: "新郎大学の友人", attendance: "出席", request: "アレルギー対応", seat: "A 卓" },
+      { id: "2", name: "佐藤 花子", relation: "新婦の会社の同僚", attendance: "未定", request: "お子様用の椅子", seat: "B 卓" },
+    ]
+    const columns: DataTableColumn<Guest>[] = [
+      { key: "name", header: "名前", width: "flex", render: (g) => <span>{g.name}</span> },
+      { key: "relation", header: "続柄", width: "md", render: (g) => <span>{g.relation}</span> },
+      { key: "attendance", header: "出欠", width: "sm", render: (g) => <span>{g.attendance}</span> },
+      { key: "request", header: "依頼ごと", width: "md", render: (g) => <span>{g.request}</span> },
+      { key: "seat", header: "配席", width: "sm", render: (g) => <span>{g.seat}</span> },
+    ]
+    return (
+      <div className="p-6">
+        <DataTable rows={guests} columns={columns} getRowId={(g) => g.id} />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const width = (name: string) => Math.round(canvas.getByRole("columnheader", { name }).getBoundingClientRect().width)
+    await expect(width("続柄")).toBe(200)
+    await expect(width("依頼ごと")).toBe(200)
+    await expect(width("出欠")).toBe(120)
+    await expect(width("配席")).toBe(120)
+    // 文字だけのセルが 1 文字ずつ折り返されない（行が 1 行の高さに収まる）
+    for (const row of canvasElement.querySelectorAll("tbody tr")) {
+      await expect(row.getBoundingClientRect().height).toBeLessThan(80)
+    }
+  },
+}
 
 export const FlexibleColumnWidth: StoryObj = {
   name: "Flexible Column Width",
