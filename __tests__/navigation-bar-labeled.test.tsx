@@ -26,8 +26,11 @@ describe("NavigationBar leftLabelVisible (#729)", () => {
     expect(html).toContain('<span class="min-w-0 truncate" title="メニューに戻る">メニューに戻る</span>')
     expect(html).not.toContain('aria-label="メニューに戻る"')
     expect(html).toContain("h-11")
-    // title あり: 上限 176px（max-w-44）と、左 | 中央 | 右 の 3 列 grid（余白を固定値にしない。issue #732）
-    expect(html).toContain("max-w-44")
+    // title あり: 上限は 176px（11rem）と左の列の幅の小さい方（issue #1064）と、左 | 中央 | 右 の 3 列 grid
+    // （余白を固定値にしない。issue #732）
+    expect(html).toContain("max-w-[min(11rem,100%)]")
+    // 下限は押せる大きさ 44px（題名がとても長くても左の列ごと潰れない。issue #1064）
+    expect(html).toContain("min-w-11")
     expect(html).toContain("grid-cols-[1fr_minmax(0,auto)_1fr]")
     expect(html).not.toContain("absolute inset-0")
     // title なし／空: 上限なし
@@ -35,9 +38,11 @@ describe("NavigationBar leftLabelVisible (#729)", () => {
       const h = renderToStaticMarkup(<NavigationBar title={t} onLeft={() => {}} leftLabel="メニューに戻る" leftLabelVisible />)
       expect(h).toContain("max-w-full")
       // 右の要素を押し出さないよう残り幅で縮む
-      expect(h).toContain("min-w-0 shrink")
+      expect(h).toContain("min-w-0")
+      expect(h).toContain(" shrink ")
+      expect(h).not.toContain("min-w-11")
       expect(h).not.toContain("grid-cols-")
-      expect(h).not.toContain("max-w-44")
+      expect(h).not.toContain("max-w-[min(11rem,100%)]")
     }
     // 未指定の既定は不変（アイコンのみ・余白 px-16）
     const def = renderToStaticMarkup(<NavigationBar title="設定" onLeft={() => {}} />)

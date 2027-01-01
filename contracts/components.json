@@ -971,7 +971,7 @@
         "transparent": "boolean — 背景なし",
         "leftButtonProps": "Button の属性・ref（variant / size / onClick / children を除く）",
         "shareButtonProps": "Button の属性・ref（variant / size / onClick / children を除く）",
-        "leftLabelVisible": "boolean — 左ボタンに leftLabel の文字も表示（高さ 44px・文字は title なしなら幅の上限なし（右の要素を押し出さず残り幅で省略）・title ありなら max-w-44（176px・日本語8文字が収まる）で省略し title 属性で全文。title ありは左|中央|右の 3 列 grid（左右は同じ幅）で、短い文言ならタイトルが広く残る。既定 false。issue #729）",
+        "leftLabelVisible": "boolean — 左ボタンに leftLabel の文字も表示（高さ 44px・文字は title なしなら幅の上限なし（右の要素を押し出さず残り幅で省略）・title ありなら 176px（11rem・日本語8文字が収まる）と左の列の幅の小さい方（max-w-[min(11rem,100%)]。スマホの幅で題名と重ならない。issue #1064）で省略し title 属性で全文。title ありは左|中央|右の 3 列 grid（左右は同じ幅）で、短い文言ならタイトルが広く残る。既定 false。issue #729）",
         "onLeft": "() => void — 左ボタン（戻る / 閉じる）のクリックハンドラ。leftButtonProps の onClick ではなくこちらを使う"
       },
       "accessibility": [
@@ -983,7 +983,8 @@
         "glass=true は写真・グラデーション背景上でのみ使用",
         "Button size=\"icon-xl\" (44px Apple HIG minimum)",
         "文字付きの戻るボタン（「＜ メニューに戻る」）は leftLabelVisible + leftLabel。NavigationBar をやめて Button を並べて自作しない（issue #729）",
-        "title を除く header の属性・ref（className / aria-* / data-* など）は NavigationBar にそのまま渡せば根の header へ転送される。`headerProps` という props は無い（issue #649）"
+        "title を除く header の属性・ref（className / aria-* / data-* など）は NavigationBar にそのまま渡せば根の header へ転送される。`headerProps` という props は無い（issue #649）",
+        "title と文字付きの戻る（leftLabelVisible）を両方出すと、戻るボタンの幅は 176px と左の列の幅の小さい方まで（下限は押せる大きさの 44px）。スマホの幅（320〜390）では戻るの文字を「…」で省略し、題名・右のボタンと重ねない。題名がとても長いときは題名の側が省略される（issue #1064）"
       ]
     },
     {
