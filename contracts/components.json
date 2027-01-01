@@ -528,7 +528,7 @@
         "size は sm(max-w-sm・既定) / md(max-w-xl) / lg(max-w-3xl) の幅の段（opt-in）。side=\"left\" / \"right\" のときだけ効き、top / bottom / float 系では無視。未指定は従来の max-w-sm のまま。className の max-w-* は size より優先。Dialog の size と段の名前を揃えている",
         "上端の safe area は --Safe-Area-Inset-Top（= max(--Native-Safe-Area-Inset-Top, env(safe-area-inset-top))）で読む。WKWebView で env() が 0 に固着する場合、ネイティブの殻が --Native-Safe-Area-Inset-Top に実測値を書く。consumer で pt-[max(...native-safe-top...)] や [data-slot=sheet-content] の max-height を上書きしない（issue #682。Dialog top / fullscreen・BottomSheetFrame・ResponsiveOverlayFrame・MediaActionCluster・sheet-keyboard.css も同じ）",
         "SheetFooter の split（既定）は flex-wrap。2 つのボタンが横に入りきらないときは 2 段に積み、stacked（flex-col）と同じく DOM の順で先のボタンが上（issue #1062）",
-        "side=\"left\" / \"right\"（swipeToClose を含む）も safeArea（既定 true）で、上に --Safe-Area-Inset-Top、下に env(safe-area-inset-bottom)、出てくる側に env(safe-area-inset-left/right) を余白に足す（padding あり = calc(1.5rem + …) / max(1.5rem, …)、なし = 安全域だけ）。Web・PC では従来の p-6 と同じ寸法。中に KeyboardAwareSheetFooter / StickyActionBar（自分でホームバーの分を空けるフッター）を置いたときは下を足さない。className の p-* / pt-* などはこれまでどおり後勝ち。consumer で pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top…))] などを足す暫定は不要（issue #1075）"
+        "side=\"left\" / \"right\"（swipeToClose を含む）も safeArea（既定 true）で、上に --Safe-Area-Inset-Top、下に env(safe-area-inset-bottom)、出てくる側に env(safe-area-inset-left/right) を余白に足す（padding あり = calc(1.5rem + …) / max(1.5rem, …)、なし = 安全域だけ）。Web・PC では従来の p-6 と同じ寸法。中に KeyboardAwareSheetFooter / StickyActionBar（自分でホームバーの分を空けるフッター）を置いたときは下を足さない。className の p-* / pt-* などはこれまでどおり後勝ち。consumer で pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top…))] などを足す暫定は不要。中身の子要素で安全域を足すと二重になるので足さない（issue #1075）"
       ],
       "variants": {
         "titleLevel": [
