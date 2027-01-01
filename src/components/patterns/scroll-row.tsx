@@ -127,27 +127,13 @@ function hasTabStop(node: HTMLElement): boolean {
 /**
  * Home / End を横取りしない要素。文字の中のカーソル移動・値の増減に使う入力欄と、先頭 / 末尾の項目へ
  * 移るのに使う複合部品（タブ・リストボックス・メニュー等。WAI-ARIA の決まり）。
+ * 文字列のまま書く（トップレベルで .join() を呼ぶと、この部品を使わない import にも残り、tree-shaking で消えない）。
  */
-const KEY_OWNER_SELECTOR = [
-  "input",
-  "textarea",
-  "select",
-  '[contenteditable]:not([contenteditable="false" i])',
-  '[role="textbox"]',
-  '[role="searchbox"]',
-  '[role="combobox"]',
-  '[role="spinbutton"]',
-  '[role="slider"]',
-  '[role="tablist"]',
-  '[role="listbox"]',
-  '[role="menu"]',
-  '[role="menubar"]',
-  '[role="radiogroup"]',
-  '[role="toolbar"]',
-  '[role="tree"]',
-  '[role="treegrid"]',
-  '[role="grid"]',
-].join(",")
+const KEY_OWNER_SELECTOR =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false" i]), ' +
+  '[role="textbox"], [role="searchbox"], [role="combobox"], [role="spinbutton"], [role="slider"], ' +
+  '[role="tablist"], [role="listbox"], [role="menu"], [role="menubar"], [role="radiogroup"], ' +
+  '[role="toolbar"], [role="tree"], [role="treegrid"], [role="grid"]'
 
 /** キーボード由来のフォーカス（:focus-visible）か。擬似クラスを知らない古いブラウザでは true とみなす。 */
 function isKeyboardFocus(element: Element): boolean {
