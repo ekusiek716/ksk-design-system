@@ -64,6 +64,12 @@
 
 **禁止**: Button を並べて aria-pressed で自作 toggle（P033）。
 
+## 横に送る列
+
+- 次のカードの端を見せながら自由に送る → ScrollRow + ScrollRowItem
+- 1 枚ずつ見せて位置をドットで示す → ContentCarousel（画像だけなら ImageCarousel）
+- 商品一覧 → ProductCarousel / バナー → BannerCarousel / チップ → ChipFilterBar
+
 ## フォーム系
 
 - 必ず `<Label>` とセット（P026）。定型は `FormField` / `Form` 一式

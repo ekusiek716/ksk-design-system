@@ -5,11 +5,11 @@
     "description": "全コンポーネントの構造化定義。バリアント・アクセシビリティ要件・使用ルールを機械可読形式で管理。",
     "counts": {
       "ui": 73,
-      "patterns": 69,
+      "patterns": 70,
       "commerce": 12,
       "admin": 8,
       "shells": 3,
-      "total": 165
+      "total": 166
     },
     "exportNaming": {
       "_doc": "contracts の name が `import { name } from \"ksk-design-system\"` で解決できるかを示す。__tests__/contracts-export-integrity.test.ts が src/index.ts の実 export と突き合わせて固定する。",
@@ -2337,11 +2337,49 @@
       ],
       "rules": [
         "矢印・ドットは ImageCarousel と同じ内部プリミティブを使用し、コピーしない",
-        "画像だけのカルーセルには ImageCarousel、商品一覧には ProductCarousel を使う"
+        "画像だけのカルーセルには ImageCarousel、商品一覧には ProductCarousel を使う",
+        "次のカードの端を見せながら自由に送る列には ScrollRow を使う"
       ],
       "props": {
         "previousLabel": "string (既定 \"前へ\") — 前へ矢印の aria-label（issue #428）",
         "nextLabel": "string (既定 \"次へ\") — 次へ矢印の aria-label（issue #428）"
+      }
+    },
+    {
+      "name": "ScrollRow",
+      "path": "src/components/patterns/scroll-row.tsx",
+      "description": "任意のカードを横 1 列に並べ、次のカードの端を見せながら指・トラックパッド・ボタンで送る列（issue #1076）。ScrollRow（列の ul と送りボタンを包むルート）と ScrollRowItem（li）で組む。",
+      "features": [
+        "horizontal-scroll",
+        "scroll-snap",
+        "hover 端末だけの前へ / 次へボタン",
+        "reduced-motion では滑らかに送らない"
+      ],
+      "accessibility": [
+        "aria-labelledby か aria-label のどちらかが必須（型で強制）",
+        "端に着いて送りボタンが消えるとき、フォーカスがあれば列（ul）へ移す",
+        "カードの中に Tab で止まれる要素が無く、はみ出しているときだけ ul が tabIndex=0 になり矢印キーで送れる。それ以外は -1。hover したときだけ見えるボタン・inert の中の要素は無いと数える",
+        "送りボタンの押せる範囲は 44px。文言は KskLabelsProvider の carouselPrevious / carouselNext"
+      ],
+      "rules": [
+        "直下の子は ScrollRowItem にする。縮まない指定・スナップ位置は ScrollRowItem が持つので li に CSS を書かない",
+        "1 枚ずつ見せて位置をドットで示すなら ContentCarousel、商品一覧は ProductCarousel、チップの列は ChipFilterBar を使う",
+        "送りボタンはカード単位で送る。次へ = まだ全体が見えていない最初のカードを先頭へ、前へ = 左で切れているカードが全体表示になる位置へ。LTR 前提（RTL は未対応）",
+        "次のカードの端が見える幅にする（itemWidth=\"46%\" など）。1 枚だけ変えるときは ScrollRowItem の className（w-[60%] 等）",
+        "className / style はルート（列と送りボタンを包む要素）に付く。余白・幅・表示の出し分けはここへ（static にしない）。contentClassName と、ref・id・aria-*・role・tabIndex・イベントなど残りの属性は ul に付く",
+        "gutter に無い余白は contentClassName に px-* と scroll-px-* を同じ値で渡す（片方だけだとスナップ位置がずれる）。margin・幅は contentClassName に渡さない（送りボタンの位置がずれる）",
+        "gutter=\"none\" は親が余白を持つとき用。端のカードのフォーカスリングの左右が欠けるので、カードにフォーカスできる要素があるなら ring-inset にするか contentClassName=\"px-1 scroll-px-1\" でリングの分を空ける",
+        "native は未提供（INTENTIONAL_NATIVE_GAPS）"
+      ],
+      "props": {
+        "itemWidth": "number | string — 全カードの幅（数値は px）。% は左右の余白を除いた幅に対する割合。省略時は中身の幅",
+        "gutter": "\"none\" | \"tight\" | \"default\" | \"fluid\" (既定 \"tight\" = 16px) — 左右の余白。Container / ChipFilterBar と同じ語彙",
+        "gap": "\"sm\" | \"md\" | \"lg\" (既定 \"md\" = 12px) — カードの間隔（8 / 12 / 16px）",
+        "snap": "\"proximity\" | \"mandatory\" | \"none\" (既定 \"proximity\") — カードの左端への吸い付き",
+        "showArrows": "boolean (既定 true) — 前へ / 次へボタン。hover できる端末で、送れる方向が残っているときだけ見える",
+        "contentClassName": "string — 列（ul）の class。gutter に無い余白を渡す。置き場所の指定は className（ルート）へ",
+        "previousLabel": "string (既定 \"前へ\") — 前へボタンの aria-label。省略時は KskLabelsProvider の carouselPrevious",
+        "nextLabel": "string (既定 \"次へ\") — 次へボタンの aria-label。省略時は KskLabelsProvider の carouselNext"
       }
     },
     {

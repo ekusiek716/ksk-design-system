@@ -26,13 +26,13 @@ function errorsOf(mutate: (ledger: Ledger) => void) {
 }
 
 describe("読みやすさの保証の台帳", () => {
-  it("現在の台帳は検査を通る（語彙 10〜20 語・主要部品 5〜10 個）", () => {
+  it("現在の台帳は検査を通る（語彙 10〜20 語・主要部品 5 個以上）", () => {
     const { errors, stats } = checkA11yGuarantees(root)
     expect(errors).toEqual([])
     expect(stats.vocabulary).toBeGreaterThanOrEqual(10)
     expect(stats.vocabulary).toBeLessThanOrEqual(20)
     expect(stats.components).toBeGreaterThanOrEqual(5)
-    expect(stats.components).toBeLessThanOrEqual(10)
+    // 上限は置かない。pending の部品は語彙で書けたら components へ移す運用で、増えていくのが正しい
     expect(stats.components + stats.pending).toBe(componentNames(root).size)
   })
 

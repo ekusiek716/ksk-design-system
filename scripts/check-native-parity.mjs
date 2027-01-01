@@ -51,6 +51,7 @@ const INTENTIONAL_NATIVE_GAPS = new Map([
   ["KskLabelsProvider", "Web 部品の既定文言（skip link・AdminShell のメニュー・FormField の必須/任意・閉じる・カレンダー見出し。issue #723）を切り替える Provider。対象の部品が Web 専用（SkipLink / AdminShell / MonthCalendar 等）か native では別の props 体系のため、native 側は各部品の accessibilityLabel 等で渡す。必要になったら native 用に別途設計する"],
   ["PortalContainerProvider", "DOM Portal の描画先を差し替えるための Provider。React Native に DOM Portal は無く、RN の Modal は常にネイティブのルートへ描画されるため Web 専用"],
   ["ResponsiveOverlayFrame", "viewport 幅でボトムシート↔中央モーダルを切り替える Web 専用 frame（issue #472）。matchMedia と CSS のブレークポイントに依存し、native は画面幅に関わらずボトムシート（BottomSheetFrame）で統一するため移植しない"],
+  ["ScrollRow", "横に送るカードの列（issue #1076）。CSS の scroll-snap・hover できる端末だけの送りボタン・DOM のフォーカス移動という Web の前提で作った。native は horizontal の FlatList（snapToInterval）で組む"],
   ["SearchPanel", "admin search panel is Web-only"],
   ["Section", "full-width CSS background band and responsive vertical rhythm primitive is Web-only; native uses View layout"],
   ["SectionNav", "hash-anchor navigation and aria-current=location are Web-only; native screens use SectionList or explicit scroll handlers"],
