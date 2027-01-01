@@ -192,7 +192,8 @@
       ],
       "rules": [
         "Use DatePicker instead of Calendar directly unless embedding in custom UI",
-        "native の Calendar は日を 1 週ごとの行（flexDirection: row・折り返しなし）に並べ、1 日は flex: 1 で 7 等分した正方形にする(issue #1073)。1 日を 100/7 % の幅にして 1 つの箱で折り返すと、iOS・Android の単精度の配置計算で 7 日の合計が親の幅を超え、幅 390pt などで 1 週が 6 日で折り返して曜日の列がずれた。空きのセルも日のセルと同じ余白にする(Yoga は flex の基準の大きさを左右の余白より小さくしないので、余白が違うと空きのある週だけ列がずれる)"
+        "native の Calendar は日を 1 週ごとの行（flexDirection: row・折り返しなし）に並べ、1 日は flex: 1 で 7 等分した正方形にする(issue #1073)。1 日を 100/7 % の幅にして 1 つの箱で折り返すと、iOS・Android の単精度の配置計算で 7 日の合計が親の幅を超え、幅 390pt などで 1 週が 6 日で折り返して曜日の列がずれた。空きのセルも日のセルと同じ余白にする(Yoga は flex の基準の大きさを左右の余白より小さくしないので、余白が違うと空きのある週だけ列がずれる)",
+        "Web の Calendar は、日が縮める文字の大きさ（--spacing(9) が 44px より大きい）では親の幅より広くならない。曜日と日の並びは 7 列の grid（showWeekNumber のときは先頭に週番号の auto の列を足す）で、1 列は広ければ --spacing(9)、狭ければ 44px（タップ領域の下限）まで縮み、日の枠とボタンは aspect-square で正方形を保つ。文字 100% では列も Calendar の幅も縮まず、寸法・位置は従来と同じ（issue #1080）。44px でも 7 列が入らない幅（幅 320 の文字 150%・200% など）では日の並びが親からはみ出す。classNames の weekdays / week / day / day_button / weekday を置き換えるときは 5 つを一緒に置き換える（混ぜると文字を大きくしたときに列がずれる）"
       ]
     },
     {
@@ -211,7 +212,8 @@
         "min / max で選択可能日を制限し、FormField の htmlFor と id を一致させられる",
         "カレンダーで選択中の日をもう一度押しても選択は外れない（onChange を呼ばずに閉じる）。値を消させたい画面は clearable でクリアボタンを出す（issue #803）",
         "native の DatePicker は accessibilityLabel（欄の名前・任意。issue #426）を受ける。native の FormField のラベルは欄に結び付かないので、欄の名前はここへ渡す。渡すと開くボタンの名前は欄の名前になり、選んだ日付（formatter の表示。未選択なら placeholder）は accessibilityValue で別に読まれる（issue #1045。Select の #1033 と同じ）。未指定なら従来どおり選んだ日付か placeholder だけが読まれる",
-        "吹き出しが縦に入りきらない画面（幅 320・高さ 568 の下寄りの欄など）では、日の並びだけを中で縦に送り、月の名前と「前の月へ」「次の月へ」は見えたまま押せる。キーボードで開いたときは、フォーカスのある日が見える所まで送る。DateField / DateTimePicker / DateRangePicker も同じ（issue #1077）"
+        "吹き出しが縦に入りきらない画面（幅 320・高さ 568 の下寄りの欄など）では、日の並びだけを中で縦に送り、月の名前と「前の月へ」「次の月へ」は見えたまま押せる。キーボードで開いたときは、フォーカスのある日が見える所まで送る。DateField / DateTimePicker / DateRangePicker も同じ（issue #1077）",
+        "文字を大きくしても吹き出しのカレンダーは画面の幅に収まり、月の名前と「前の月へ」「次の月へ」は開いた直後から見えて押せる（issue #1080）。日を 44px にしても 7 列が入らない幅（幅 320 の文字 150%・200%）では、日の並びだけを吹き出しの中で横に送る（月の名前と前後の月へは動かない）。キーボードで開いたとき・矢印で日を移ったときは、フォーカスのある日を横にも見える所まで送る"
       ],
       "props": {
         "clearable": "boolean (既定 false) — 値があるとき日付のクリアボタンを出し、押すと onChange(undefined)。disabled 中は出さない（issue #803）",

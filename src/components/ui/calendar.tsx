@@ -20,6 +20,7 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
       className={cn("p-4", className)}
       classNames={{
         ...calendarClassNames,
+        ...(props.showWeekNumber ? weekNumberClassNames : null),
         ...classNames,
       }}
       components={{
@@ -47,13 +48,41 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
 }
 
 /**
+ * #1080: 曜日と日の並びの 1 列の幅。広ければ w-9 と同じ --spacing(9)、狭ければ 44px まで縮む
+ * （44px = タップ領域の下限 `tokens.json` の touchTargets。文字 100% では --spacing(9) = 36px の方が小さいので、
+ * 縮まずに従来の 36px のまま）。それでも入らない幅では日の並びが親からはみ出す（吹き出しの中では横に送る）。
+ */
+const dayColumns = "grid justify-start grid-cols-[repeat(7,minmax(min(44px,--spacing(9)),--spacing(9)))]"
+
+/**
+ * showWeekNumber のときは行の先頭に週番号のセルが 1 つ増えるので、先頭に中身の幅の列（auto）を足す
+ * （7 列のままだと土曜が次の行へ落ちる）。従来の flex の行と同じく、列の幅は行ごとに中身で決まる。
+ * justify-start は、余った幅で auto の列を広げないため（従来の flex と同じく余りは右に残す）。
+ */
+const dayColumnsWithWeekNumber =
+  "grid justify-start grid-cols-[auto_repeat(7,minmax(min(44px,--spacing(9)),--spacing(9)))]"
+const weekNumberClassNames = {
+  weekdays: dayColumnsWithWeekNumber,
+  week: cn(dayColumnsWithWeekNumber, "w-full mt-2"),
+}
+
+/**
  * Calendar の既定の classNames。`classNames` prop で渡したキーはこの値を丸ごと置き換える。
  * DatePicker / DateRangePicker が吹き出しの中の並べ方を足すときに、既定へ cn() で足すために使う
  * （index.ts からは公開しない）。
  * Calendar より後ろに置く（scripts/check-native-parity.mjs が `CalendarProps` の直後の `{` を props として読むため）。
+ *
+ * #1080: 文字を大きくする（root の文字 200% で日が 72px）と、カレンダーが画面より広くなり、月の名前と
+ * 「次の月へ」が画面の外に出ていた。root は親の幅まで、曜日と日の並びは 7 列の grid
+ * （dayColumns）で 44px まで縮める。丸い選択の形は日のボタンの aspect-square で保つ。
+ * 前後の月へ（nav）は root の左右の端に置いたままなので、root が親に収まれば見える。
+ * root の max-w は「日が縮める文字の大きさ（--spacing(9) が 44px より大きい）のときだけ親の幅（100%）、
+ * そうでなければ上限なし（従来どおり）」。(44px − --spacing(9)) × 9999 は、日が縮めないとき（文字 100% で
+ * 8px × 9999）は十分に大きく、縮めるときは 0 以下になる。文字 100% では日も root も縮まないので、
+ * 親が狭い所（週番号つきの幅 320 など）でも寸法・位置は従来の w-9 / h-9 と同じ。
  */
 export const calendarClassNames = {
-  root: "relative w-fit",
+  root: "relative w-fit max-w-[max(100%,calc((44px_-_--spacing(9))_*_9999))]",
   months: "flex flex-col sm:flex-row gap-4",
   month: "flex flex-col gap-4",
   month_caption: "flex justify-center pt-1 items-center h-9",
@@ -70,12 +99,14 @@ export const calendarClassNames = {
     "hover:bg-[var(--Surface-Secondary)] transition-colors"
   ),
   month_grid: "w-full border-collapse",
-  weekdays: "flex",
-  weekday: "text-[var(--Text-Low-Emphasis)] typo-label-xs w-9 font-normal text-center",
-  week: "flex w-full mt-2",
-  day: "h-9 w-9 text-center relative p-0 focus-within:relative focus-within:z-20 text-[var(--Text-High-Emphasis)]",
+  weekdays: dayColumns,
+  weekday: "text-[var(--Text-Low-Emphasis)] typo-label-xs font-normal text-center",
+  week: cn(dayColumns, "w-full mt-2"),
+  // 日の枠は列の幅の正方形（文字 100% では従来の h-9 w-9 と同じ 36px）。mode を渡さない表示だけの Calendar と
+  // 隠れた日（showOutsideDays={false} の月の外）は中にボタンが無いので、枠の側で正方形を持つ
+  day: "w-full aspect-square text-center relative p-0 focus-within:relative focus-within:z-20 text-[var(--Text-High-Emphasis)]",
   day_button: cn(
-    "h-9 w-9 typo-body-sm rounded-full transition-colors text-[var(--Text-High-Emphasis)]",
+    "block w-full aspect-square typo-body-sm rounded-full transition-colors text-[var(--Text-High-Emphasis)]",
     "hover:bg-[var(--Surface-Secondary)] hover:text-[var(--Text-High-Emphasis)]",
     "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--Focus-High-Emphasis)]"
   ),
