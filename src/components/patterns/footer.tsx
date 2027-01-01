@@ -145,7 +145,9 @@ function Footer({
           >
             {linkGroups.map((group, i) => (
               <div key={i}>
-                <h4 className="typo-label-xs font-bold uppercase tracking-wider text-[var(--Text-on-Inverse)]/50 mb-3">
+                {/* #1066: ダークは Surface-Inverse が白・Text-on-Inverse が Gray-900 に反転し、50% では 3.39:1 と AA を
+                    割るので、ダークだけリンクと同じ 70% にする（ライトは変えない） */}
+                <h4 className="typo-label-xs font-bold uppercase tracking-wider text-[var(--Text-on-Inverse)]/50 [.dark_&]:text-[var(--Text-on-Inverse)]/70 mb-3">
                   {group.title}
                 </h4>
                 <ul className="flex flex-col gap-2">
@@ -193,7 +195,8 @@ function Footer({
             {paymentIcons.map((p, i) => (
               <span
                 key={i}
-                className="px-2 py-1 rounded bg-[var(--Object-on-Inverse)]/10 text-[var(--Text-on-Inverse)]/60 typo-label-xs"
+                // #1066: ダークの札（白に Gray-900 を 10%）の上では 60% の文字が 4.34:1 と AA を割るので、ダークだけ 70%
+                className="px-2 py-1 rounded bg-[var(--Object-on-Inverse)]/10 text-[var(--Text-on-Inverse)]/60 [.dark_&]:text-[var(--Text-on-Inverse)]/70 typo-label-xs"
               >
                 {p}
               </span>

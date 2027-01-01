@@ -179,10 +179,10 @@ const statusSourceGuards = []
   const statCard = readFileSync(join(root, "src/components/patterns/stat-card.tsx"), "utf8")
   const trendLabelOk =
     statCard.includes('const TREND_LABEL_ON_STATUS = "text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]"') &&
-    (statCard.match(/trendLabel: TREND_LABEL_ON_STATUS/g) ?? []).length === 3 &&
+    (statCard.match(/trendLabel: TREND_LABEL_ON_STATUS/g) ?? []).length === 4 &&
     statCard.includes("className={styles.trendLabel}")
   if (!trendLabelOk) {
-    statusSourceGuards.push("状態色の地: stat-card.tsx の補足ラベルが success / caution / info の地の上で dark だけ Text-Medium になっていません（dark の Text-Low は地の上で AA 未達）")
+    statusSourceGuards.push("状態色の地: stat-card.tsx の補足ラベルが success / caution / info / accent の地の上で dark だけ Text-Medium になっていません（dark の Text-Low は地の上で AA 未達。accent は issue #1066）")
   }
   // [ファイル, 下地を敷いた状態色の地の数]
   for (const [path, expected] of [
@@ -258,6 +258,49 @@ for (const [mode, s] of [["light", sem], ["dark", semDark]]) {
   pairs.push([secondaryOn(surfaceInverse), surfaceInverse, `${mode}: SidebarNav inverse の文字 / Surface-Inverse`, 4.5])
   pairs.push([resolve(s.text["on-inverse"]), hoverBg, `${mode}: SidebarNav inverse の hover 文字 / hover の面`, 4.5])
   pairs.push([resolve(s.text["on-inverse"]), selectedBg, `${mode}: SidebarNav inverse の選択中の文字 / 選択の面`, 4.5])
+}
+
+// ダークでだけ AA を割っていた部品の文字（issue #1066。a11y の axe がライトだけで回っていて見逃した）。
+// ダークの Text-Low（白 48%）は色付きの面に重ねると AA に届かないので、部品側でダークだけ Text-Medium に上げている。
+//   - StatCard accent の増減の補足・選択中の ActionTile の meta … Surface-Accent-Primary-Light（ダークは Brand-900。全テーマ）
+//   - CountdownTimer の終了表示 … Surface-Tertiary
+//   - Footer … Surface-Inverse（ダークは白）の上の Text-on-Inverse（ダークは Gray-900）を薄めた文字。見出し・支払い方法の札は
+//     ダークだけ 50% / 60% からリンクと同じ 70% に上げている。札の面は Object-on-Inverse を 10% 重ねた色
+// 下の実装照合で、部品がこの指定のままかも確かめる。
+{
+  const themeRamps = [["default", brandRamp]]
+  for (const theme of themes) {
+    themeRamps.push([theme, parseBrandRamp(readFileSync(join(root, "src/themes", `${theme}.css`), "utf8"))])
+  }
+  for (const [mode, s] of [["light", sem], ["dark", semDark]]) {
+    const lowOrMedium = mode === "dark" ? ["Text-Medium", "medium-emphasis"] : ["Text-Low", "low-emphasis"]
+    for (const [themeName, ramp] of themeRamps) {
+      const bg = resolveTokenColor(s.surface["accent-primary-light"], prim, ramp)
+      pairs.push([resolveOver(s.text[lowOrMedium[1]], bg), bg, `${mode}: StatCard accent の補足・選択中の ActionTile の meta ${lowOrMedium[0]} / Surface-Accent-Primary-Light（${themeName}）`, 4.5])
+    }
+    const tertiary = resolve(s.surface.tertiary)
+    pairs.push([resolveOver(s.text[lowOrMedium[1]], tertiary), tertiary, `${mode}: CountdownTimer の終了表示 ${lowOrMedium[0]} / Surface-Tertiary`, 4.5])
+
+    const inverse = resolve(s.surface.inverse)
+    const onInverse = resolve(s.text["on-inverse"])
+    const chip = mixHex(resolve(s.object["on-inverse"]), inverse, 0.1)
+    const headingAlpha = mode === "dark" ? 0.7 : 0.5
+    const chipAlpha = mode === "dark" ? 0.7 : 0.6
+    pairs.push([mixHex(onInverse, inverse, headingAlpha), inverse, `${mode}: Footer の見出し Text-on-Inverse ${headingAlpha * 100}% / Surface-Inverse`, 4.5])
+    pairs.push([mixHex(onInverse, inverse, 0.7), inverse, `${mode}: Footer のリンク・補足 Text-on-Inverse 70% / Surface-Inverse`, 4.5])
+    pairs.push([mixHex(onInverse, chip, chipAlpha), chip, `${mode}: Footer の支払い方法の札 Text-on-Inverse ${chipAlpha * 100}% / 札の面`, 4.5])
+    pairs.push([mixHex(onInverse, inverse, 0.6), inverse, `${mode}: Footer の著作権表示 Text-on-Inverse 60% / Surface-Inverse`, 4.5])
+  }
+  const sourceChecks = [
+    ["src/components/patterns/quick-action-grid.tsx", 'variant === "selected" && "[.dark_&]:text-[var(--Text-Medium-Emphasis)]"', 1, "選択中の ActionTile の meta が dark だけ Text-Medium"],
+    ["src/components/ui/countdown-timer.tsx", '"bg-[var(--Surface-Tertiary)] text-[var(--Text-Low-Emphasis)] [.dark_&]:text-[var(--Text-Medium-Emphasis)]"', 2, "CountdownTimer の終了表示（日・時刻の 2 か所）が dark だけ Text-Medium"],
+    ["src/components/patterns/footer.tsx", "text-[var(--Text-on-Inverse)]/50 [.dark_&]:text-[var(--Text-on-Inverse)]/70", 1, "Footer の見出しが dark だけ 70%"],
+    ["src/components/patterns/footer.tsx", "text-[var(--Text-on-Inverse)]/60 [.dark_&]:text-[var(--Text-on-Inverse)]/70", 1, "Footer の支払い方法の札が dark だけ 70%"],
+  ]
+  for (const [path, needle, expected, what] of sourceChecks) {
+    const count = readFileSync(join(root, path), "utf8").split(needle).length - 1
+    if (count !== expected) statusSourceGuards.push(`ダークの文字（issue #1066）: ${path} で「${what}」の指定が ${count} 件です（想定 ${expected} 件）`)
+  }
 }
 
 // IconBadge の tone（issue #684）: アイコン色と淡い面の非テキストコントラスト 3:1（WCAG 1.4.11）。light / dark。
