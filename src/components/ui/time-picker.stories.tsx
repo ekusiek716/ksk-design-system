@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
-import { expect, within } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { FormField } from "../patterns/form-field"
 import { TimePicker } from "./time-picker"
 
@@ -61,5 +61,48 @@ export const InvalidInFormField: Story = {
     await expect(trigger).toHaveAttribute("aria-invalid", "true")
     await expect(trigger.getAttribute("aria-describedby")).toBeTruthy()
     await expect(getComputedStyle(trigger).borderTopColor).toBe(cautionBorderColor())
+  },
+}
+
+/**
+ * #1063: キーボードで開くと、選択中の時（09）にフォーカスが入る。そのまま Enter を押しても時刻は変わらない。
+ * 以前は見えない位置の「00」にフォーカスが入り、Enter で 00:00 に変わっていた。
+ */
+export const KeyboardOpenKeepsValue: Story = {
+  name: "キーボードで開いて Enter（値が変わらない）",
+  tags: ["interaction"],
+  render: () => {
+    const [value, setValue] = React.useState("09:30")
+    return (
+      <div className="w-48">
+        <TimePicker value={value} onChange={setValue} minuteStep={15} />
+        <p className="mt-2 typo-body-sm text-[var(--Text-Medium-Emphasis)]">選択: {value}</p>
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.tab()
+    await expect(canvasElement.querySelector('[data-slot="time-picker-trigger"]')).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    const hours = await within(document.body).findByRole("group", { name: "時" })
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("09"))
+    await expect(hours).toContainElement(document.activeElement as HTMLElement)
+    await expect(document.activeElement).toHaveAttribute("aria-pressed", "true")
+    // フォーカスのある「09」が列の見える範囲に入っている（見えない所にフォーカスを置かない）
+    const box = hours.getBoundingClientRect()
+    const focused = (document.activeElement as HTMLElement).getBoundingClientRect()
+    await expect(focused.top).toBeGreaterThanOrEqual(box.top - 1)
+    await expect(focused.bottom).toBeLessThanOrEqual(box.bottom + 1)
+    await userEvent.keyboard("{Enter}")
+    await expect(canvas.getByText("選択: 09:30")).toBeInTheDocument()
+    // Tab で次の時（10）へ進む順は変わらない
+    await userEvent.tab()
+    await expect(document.activeElement?.textContent).toBe("10")
+    // Esc で閉じるとトリガーへ戻る（閉じ終わるまで待つ。開いたままの Popover は a11y 検査の対象外）
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(within(document.body).queryByRole("group", { name: "時" })).toBeNull())
+    await expect(canvasElement.querySelector('[data-slot="time-picker-trigger"]')).toHaveFocus()
+    await expect(canvas.getByText("選択: 09:30")).toBeInTheDocument()
   },
 }

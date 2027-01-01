@@ -54,10 +54,15 @@ function TimePickerColumn({
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const labelId = React.useId()
+  // 列は開くたびに作り直される（閉じると PopoverContent ごと外れる）。開いた直後の 1 回だけ即時に寄せる
+  const scrolledOnceRef = React.useRef(false)
 
   React.useEffect(() => {
     const el = ref.current?.querySelector(`[data-selected="true"]`) as HTMLElement | null
-    el?.scrollIntoView({ block: "center", behavior: "smooth" })
+    // #1063: 開いた直後はフォーカスを選択中のボタンへ入れるので、スクロールも即時にして位置をずらさない。
+    // 開いたまま値が変わったときは、これまでどおり滑らかに寄せる
+    el?.scrollIntoView({ block: "center", behavior: scrolledOnceRef.current ? "smooth" : "auto" })
+    scrolledOnceRef.current = true
   }, [selected])
 
   // 選択中は背景色だけでなく aria-pressed でも伝える。数字だけでは時か分か分からないので、
@@ -91,6 +96,24 @@ function TimePickerColumn({
       </div>
     </>
   )
+}
+
+/**
+ * #1063: 開いたときの最初のフォーカスを、時の列の選択中のボタン（値が無いときは先頭の「00」）に入れる
+ * （PopoverContent の onOpenAutoFocus）。
+ *
+ * Radix の既定は中の最初の操作子（時の列の先頭「00」）へフォーカスする。列は選択中の時が真ん中に来るよう
+ * スクロールするので「00」は見えない位置にあり、そのまま Enter / Space を押すと時刻が 0 時に変わっていた。
+ * 選択中のボタンが見つからないときは何もせず、Radix の既定に任せる。
+ */
+function focusSelectedHourOnOpen(event: Event) {
+  const content = event.currentTarget
+  if (!(content instanceof HTMLElement)) return
+  const selected = content.querySelector<HTMLElement>('[data-slot="time-picker-hours"] [data-selected="true"]')
+  if (!selected) return
+  event.preventDefault()
+  // 選択中への寄せは列の useEffect が先に済ませている（即時）。ここで二重にスクロールさせない
+  selected.focus({ preventScroll: true })
 }
 
 function TimePicker({
@@ -151,10 +174,10 @@ function TimePicker({
           {clockIcon}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-44 p-3" align="start">
+      <PopoverContent className="w-44 p-3" align="start" onOpenAutoFocus={focusSelectedHourOnOpen}>
         <div className="flex gap-2 items-start">
           {/* Hour column */}
-          <div className="flex-1">
+          <div className="flex-1" data-slot="time-picker-hours">
             <TimePickerColumn label={defaultLabels.timePickerHour} items={hours} selected={currentH} onSelect={handleH} />
           </div>
           <div className="flex items-center justify-center h-48 typo-heading-md text-[var(--Text-Low-Emphasis)] select-none pt-6">:</div>
