@@ -1164,7 +1164,7 @@
         "AlertDialog open時は既存Popoverを閉じ、stale layerを確認面の上に残さない",
         "native の AlertDialog / ConfirmDialog は native Dialog の並べ方に従う（issue #1024）: 文字がアクセシビリティの大きさでは「確定」が上・「キャンセル」が下の全幅で縦に積み、中身が画面より高いときは見出し・説明だけがスクロールしてボタンは画面の中に残る。標準の文字の見た目は従来と同じ",
         "content は常に aria-modal=\"true\"（Radix の AlertDialog は非 modal にできない）。開いているモーダルの横断判定は useHasOpenModal() / useOpenModalCount()（#505）",
-        "AlertDialogFooter の split（既定）は flex-wrap-reverse。文言が長い・文字が大きいなどで 2 つのボタンが横に入りきらないときは 2 段に積み、stacked と同じく後のボタン（確定）が上（issue #1062。以前は Button の whitespace-nowrap で縮まず、枠・画面の外へはみ出し、grid の中身の題名・本文も右へずれた）。ボタン 1 つの文言だけで中身の幅を越える極端な場合（幅 320・文字 200% の「キャンセル」など）は余白に食い込む"
+        "AlertDialogFooter の split（既定）は flex-wrap-reverse。文言が長い・文字が大きいなどで 2 つのボタンが横に入りきらないときは 2 段に積み、stacked と同じく後のボタン（確定）が上（issue #1062。以前は Button の whitespace-nowrap で縮まず、枠・画面の外へはみ出し、grid の中身の題名・本文も右へずれた）。ボタン 1 つの文言だけで中身の幅を越える極端な場合（幅 320・文字 200% の「キャンセル」など）は、その 1 つが越える分のはみ出しが残る（量は字形しだい）"
       ]
     },
     {

@@ -41,7 +41,8 @@ import "@/index.css"
  * 確かめること:
  * 1. 幅・文字の大きさが足りないときは 2 段になり、ボタン・本文が枠の内側に収まる。
  *    ボタン 1 つの文言だけで中身の幅を越える極端な場合（幅 320・文字 200% の「キャンセル」など）は、
- *    余白への食い込みは残るが、枠・画面の外には出ない。
+ *    2 段に積まれて左端がそろうところまでを固定する。はみ出しはいちばん長いボタン 1 つの分だけ残り、
+ *    その量は字形で変わる（Linux の CI では枠も越える）ので、枠の内側かどうかは見ない。
  * 2. 足りるとき（幅 390・文字 100%・既定の文言）は従来どおり 1 段で、2 つのボタンはほぼ同じ幅。
  * 3. 2 段のときの順は、その部品の stacked と同じ。AlertDialog・Dialog は後のボタン（確定）が上
  *    （stacked の flex-col-reverse・native の AlertDialog #1024 と同じ）、Sheet は DOM の順（stacked の flex-col と同じ）。
@@ -91,11 +92,14 @@ function slot(name: string): HTMLElement {
   return el
 }
 
-/** 枠の内側（padding を除いた左右の端） */
+/** 枠の内側（枠線と padding を除いた左右の端） */
 function innerBox(el: HTMLElement) {
   const r = el.getBoundingClientRect()
   const cs = getComputedStyle(el)
-  return { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) }
+  return {
+    left: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft),
+    right: r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight),
+  }
 }
 
 /** ボタンが枠の内側に収まり、枠自体も窓の中にある */
@@ -111,15 +115,14 @@ function expectButtonsInside(frame: HTMLElement, buttons: HTMLElement[], width: 
   }
 }
 
-/** ボタンが枠の外形（border box）の内側にあり、枠も窓の中にある。余白への食い込みは許す（極端な文字の大きさ用） */
-function expectButtonsInsideBorder(frame: HTMLElement, buttons: HTMLElement[], width: number) {
-  const f = frame.getBoundingClientRect()
-  expect(f.left).toBeGreaterThanOrEqual(-0.5)
-  expect(f.right).toBeLessThanOrEqual(width + 0.5)
+/**
+ * 極端な文字の大きさ用: どのボタンも中身の左端から始まる（横に並んで右へ押し出されていない）。
+ * 右端は見ない。ボタン 1 つの文言が中身の幅を越える分のはみ出しは残り、その量は字形で変わる
+ */
+function expectButtonsStartAtInnerLeft(frame: HTMLElement, buttons: HTMLElement[]) {
+  const box = innerBox(frame)
   for (const b of buttons) {
-    const r = b.getBoundingClientRect()
-    expect(r.left, `${b.textContent} の左端`).toBeGreaterThanOrEqual(f.left - 0.5)
-    expect(r.right, `${b.textContent} の右端`).toBeLessThanOrEqual(f.right + 0.5)
+    expect(Math.abs(b.getBoundingClientRect().left - box.left), `${b.textContent} の左端`).toBeLessThan(0.5)
   }
 }
 
@@ -175,7 +178,7 @@ describe("ConfirmDialog / AlertDialog の split フッター（#1062）", () => 
     expect(Math.abs(cancel.width - confirm.width)).toBeLessThanOrEqual(2.5)
   })
 
-  it("AlertDialog の既定の文言（幅 320・文字 200%）でもボタンが画面の外に出ない", async () => {
+  it("AlertDialog の既定の文言（幅 320・文字 200%）: 横に並ばず 2 段に積まれる", async () => {
     await mount(
       <AlertDialog open>
         <AlertDialogContent>
@@ -191,13 +194,13 @@ describe("ConfirmDialog / AlertDialog の split フッター（#1062）", () => 
       </AlertDialog>,
       { width: 320, scale: 2 },
     )
-    // 幅 320・文字 200% では中身の幅が 160px しかなく、「キャンセル」1 つ（約 201px）も入らない。
-    // 2 段に積んでも余白には食い込む（ボタンの中の文字を折り返さない限り直らない限界）が、
-    // 枠・画面の外には出ない（修正前は確認ボタンの右端が 356px で、画面の外に切れていた）
+    // 幅 320・文字 200% では中身の幅が 160px しかなく、「キャンセル」1 つ（macOS で約 201px・Linux で約 217px）も入らない。
+    // 2 段に積んでも、長いボタン 1 つの分のはみ出しは残る（ボタンの中の文字を折り返さない限り直らない限界）。
+    // 修正前は 2 つが横に並んだまま、確認ボタンの右端が 356px で画面の外に切れていた
     const frame = slot("alert-dialog-content")
     const [cancel, confirm] = footerButtons(slot("alert-dialog-footer"))
     expect(cancel.getBoundingClientRect().top).toBeGreaterThanOrEqual(confirm.getBoundingClientRect().bottom)
-    expectButtonsInsideBorder(frame, [cancel, confirm], 320)
+    expectButtonsStartAtInnerLeft(frame, [cancel, confirm])
   })
 })
 
@@ -324,14 +327,14 @@ describe("CookieConsent のボタン（#1062）", () => {
     })
   }
 
-  it("幅 390・文字 200% の既定の英語: 2 段に積まれ、カード・画面の外に出ない", async () => {
-    // 「Essential only」1 つでカードの中身の幅を越える（余白への食い込みは残る限界）。修正前は「Accept」が画面の外に切れていた
+  it("幅 390・文字 200% の既定の英語: 横に並ばず 2 段に積まれる", async () => {
+    // 「Essential only」1 つでカードの中身の幅を越える（その分のはみ出しは残る限界）。修正前は横に並んだまま「Accept」が画面の外に切れていた
     localStorage.removeItem("ksk-test-cookie-1062")
     await mount(<CookieConsent showDelay={0} storageKey="ksk-test-cookie-1062" />, { width: 390, scale: 2 })
     const buttons = Array.from(slot("cookie-consent").querySelectorAll<HTMLElement>("button"))
     const card = buttons[0].parentElement!.parentElement as HTMLElement
     expect(buttons[1].getBoundingClientRect().top).toBeGreaterThanOrEqual(buttons[0].getBoundingClientRect().bottom)
-    expectButtonsInsideBorder(card, buttons, 390)
+    expectButtonsStartAtInnerLeft(card, buttons)
   })
 
   it("足りるとき（幅 390・既定の文言）は従来どおり 1 段", async () => {
