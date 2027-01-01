@@ -501,6 +501,7 @@
 @source inline("flex-shrink");
 @source inline("flex-shrink-0");
 @source inline("flex-wrap");
+@source inline("flex-wrap-reverse");
 @source inline("focus-visible:after:shadow-[inset_0_0_0_2px_var(--Primitive-Gray-900),inset_0_0_0_4px_var(--Primitive-White)]");
 @source inline("focus-visible:bg-transparent");
 @source inline("focus-visible:border-[var(--Border-Accent-Primary)]");

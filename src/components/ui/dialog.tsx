@@ -644,7 +644,9 @@ function DialogFooter({
   /**
    * アクションボタンの並べ方。
    * - "split"（既定）: 均等幅で横並び（各ボタン flex-1）。2 ボタンを 50/50 で
-   *   並べる iOS 風レイアウト。モバイルでも横並びのまま。
+   *   並べる iOS 風レイアウト。モバイルでも横並びのまま。文言が長い・文字が大きいなどで
+   *   入りきらないときだけ 2 段に積む（stacked と同じく後のボタン＝確定が上。issue #1062）。
+   *   3 つ以上を置くと、あふれた行が上に積まれる（行の中は書いた順）。3 つ以上は stacked を使う。
    * - "stacked": 旧挙動。モバイルは縦積み、sm 以上で右寄せ横並び（hug 幅）。
    *   3 つ以上のアクションや、右寄せにしたいフォーム系ダイアログで使う。
    */
@@ -660,7 +662,7 @@ function DialogFooter({
         "pt-4",
         orientation === "stacked"
           ? "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
-          : "flex flex-row gap-3 [&>*]:flex-1 [&>*]:basis-0",
+          : "flex flex-row flex-wrap-reverse gap-3 [&>*]:flex-1 [&>*]:basis-0",
         className
       )}
       {...props}

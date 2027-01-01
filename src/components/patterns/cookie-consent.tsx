@@ -153,7 +153,8 @@ export function CookieConsent({
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        {/* #1062: 2 つの Button は文言の幅より縮まない（whitespace-nowrap）。入りきらないときは 2 段に積む */}
+        <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => decide("essential")}
             variant="secondary"

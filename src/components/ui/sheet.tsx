@@ -3335,7 +3335,8 @@ function SheetFooter({
   /**
    * アクションボタンの並べ方。
    * - "split"（既定）: 均等幅で横並び（各ボタン flex-1）。2 ボタンを 50/50 で
-   *   並べる iOS のボトムシート風レイアウト。
+   *   並べる iOS のボトムシート風レイアウト。入りきらないときは 2 段に積む
+   *   （stacked と同じく DOM の順で、先のボタンが上。issue #1062）。
    * - "stacked": 旧挙動。縦積み（全幅）。
    */
   orientation?: "split" | "stacked"
@@ -3347,7 +3348,7 @@ function SheetFooter({
       className={cn(
         orientation === "stacked"
           ? "flex flex-col gap-2 mt-auto"
-          : "flex flex-row gap-3 [&>*]:flex-1 [&>*]:basis-0 mt-auto",
+          : "flex flex-row flex-wrap gap-3 [&>*]:flex-1 [&>*]:basis-0 mt-auto",
         className
       )}
       {...props}
