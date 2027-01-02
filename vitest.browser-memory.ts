@@ -23,9 +23,23 @@ import path from "node:path"
  */
 export const browserGcEnabled = process.env.KSK_BROWSER_GC === "1"
 
-export function chromiumLaunchOptions(browser: "chromium" | "webkit") {
-  if (!browserGcEnabled || browser !== "chromium") return {}
-  return { launchOptions: { args: ["--js-flags=--expose-gc"] } }
+/**
+ * マウスのある PC として起動する（`(hover: hover)` と `(pointer: fine)` が当たる）。
+ *
+ * CI（Linux・ヘッドレス）の chromium はポインタの機器が見つからず `(hover: hover)` が当たらない。
+ * 手元の macOS では当たるので、hover できる端末だけに出す部品（ScrollRow の送りボタン）や Tailwind の
+ * `group-hover:`（`@media (hover: hover)` の中に出力される）を確かめるテストが、CI でだけ落ちていた。
+ * タッチ端末の模擬（CDP の Emulation.setTouchEmulationEnabled）はこの指定より優先され、hover: none に切り替えられる。
+ *
+ * 値は Blink の HoverType（2 = hover）・PointerType（4 = fine）。
+ */
+const DESKTOP_POINTER_ARG =
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"
+
+export function chromiumLaunchOptions(browser: "chromium" | "webkit", { desktopPointer = false } = {}) {
+  if (browser !== "chromium") return {}
+  const args = [...(browserGcEnabled ? ["--js-flags=--expose-gc"] : []), ...(desktopPointer ? [DESKTOP_POINTER_ARG] : [])]
+  return args.length ? { launchOptions: { args } } : {}
 }
 
 export function gcSetupFiles(browser: "chromium" | "webkit"): string[] {
