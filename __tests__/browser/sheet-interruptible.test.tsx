@@ -5,6 +5,7 @@ import * as React from "react"
 import { cdp, page } from "vitest/browser"
 import { Sheet, SheetContent, SheetTitle, type SnapPoint } from "@/components/ui/sheet"
 import { HapticsProvider, type HapticKind } from "@/lib/haptics"
+import { springPresets, stepSpring } from "@/lib/motion"
 import { advance, advanceUntil, restoreClock, stopClock } from "./manual-clock"
 import "@/index.css"
 
@@ -256,8 +257,25 @@ function expectSettled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
   expect(offsetOf(el, axis), "止まったまま動かない").toBeCloseTo(at, 1)
 }
 
-/** 弾いて離した後、外れるまでの全フレームで閉じる向きへ進むだけ（戻らない）。perFrame = 離す直前の指の速さ（px / フレーム） */
+/**
+ * 弾いて離した後、外れるまでの全フレームで閉じる向きへ進むだけ（戻らない）で、進む量が指の速さとばねで
+ * 説明できる範囲に収まる。perFrame = 離す直前の指の速さ（px / フレーム）
+ *
+ * 最初の 1 フレームは、指の速さを初速にして出ていくばね（standard）を 1 歩進めた量と比べる（製品と同じ stepSpring で
+ * 計算し、±2px。実測との差は 0.1px 未満）。指の速さを約 0.87 倍より遅く・1.13 倍より速く引き継ぐ壊れ方と、行き先のずれを捕まえる。
+ * 途中の上限は (初速 + ばねだけの最高速 ω × 距離 / e) × dt（ω = 2π / response）。実測 / 上限（px）は下シートで
+ * 49.2 / 69.0、横で 29.0 / 47.7。
+ * 行き先は閉じた位置の 1 割先。src/lib/sheet-motion.ts の EXIT_OVERSHOOT（0.1、非公開）を直書きしているので、
+ * そちらを変えたらここも直す。環境で変わる高さ・幅は式に入る。
+ */
 function expectThrownAway(el: HTMLElement, axis: "x" | "y", released: number, perFrame: number) {
+  const dt = 0.016
+  const omega = (2 * Math.PI) / springPresets.standard.response
+  const closed = (axis === "x" ? el.offsetWidth : el.offsetHeight) * 1.1
+  const distance = closed - released
+  const start = { position: released, velocity: perFrame / dt }
+  const firstWant = stepSpring(start, closed, springPresets.standard, dt).position - released
+  const stepLimit = perFrame + ((omega * distance) / Math.E) * dt
   let last = released
   const steps: number[] = []
   advanceUntil(() => {
@@ -270,7 +288,10 @@ function expectThrownAway(el: HTMLElement, axis: "x" | "y", released: number, pe
   }, "外れる")
   // 動き始めの 1 フレームで、離す直前の指の 1 フレームぶん以上進む（速さ 0 から加速し直すと届かない）
   const first = steps.find((step) => step > 0.5) ?? 0
-  expect(first, `指の速さのまま: ${steps.map((step) => step.toFixed(1)).join(" ")}`).toBeGreaterThanOrEqual(perFrame)
+  const log = steps.map((step) => step.toFixed(1)).join(" ")
+  expect(first, `指の速さのまま: ${log}`).toBeGreaterThanOrEqual(perFrame)
+  expect(Math.abs(first - firstWant), `最初の 1 フレームが計算どおり（${firstWant.toFixed(1)}px ± 2）: ${log}`).toBeLessThan(2)
+  expect(Math.max(...steps), `途中で速くなりすぎない: ${log}`).toBeLessThanOrEqual(stepLimit)
 }
 
 /** 今の位置から開いた位置（0）までの progress（割合）を越えた最初のフレームまで進める */
@@ -414,34 +435,17 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   })
 
   it("開く途中で掴んで上（開く向き）へ押しても、見えている位置から指に 1:1 で付いてくる", async () => {
-    // 部品の時計を止め、指の timeStamp も 16ms ごとに決め打ちにする（manual-clock.ts）。実時間のままだと、
-    // フレームが遅れた回に、掴む前に開ききる・「弾いた」と見なす速さに届かず閉じる、ことがあった
-    stopClock()
     const onOpenChange = vi.fn()
-    // openSwipeSheet の until は rAF で待つので、止めた時計の下では使わない（出なければ永久に待つ）
-    await mount(<SwipeSheet onOpenChange={onOpenChange} />)
-    const el = content()!
-    expect(el, "シートが出る").not.toBeNull()
-    advance(16)
-    const from = offsetOf(el)
-    expect(from, "まだ開く途中").toBeGreaterThan(0)
-    for (let i = 0; i < 60 && 1 - offsetOf(el) / from < 0.4; i++) advance(16)
-    expect(1 - offsetOf(el) / from, "4 割まで開いた").toBeGreaterThanOrEqual(0.4)
+    const el = await openPartway(0.4, { onOpenChange })
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    // 止めた時計の下では、act の外から送ったイベントの描き直しが advance の前に流れるとは限らない
-    const send = (type: string, y: number, buttons: number, t: number) =>
-      act(async () => pointer(handle, type, 100, y, buttons, t))
-    await send("pointerdown", 400, 1, 1000)
+    await send(handle, "pointerdown", [100, 400])
     const before = offsetOf(el)
-    for (let i = 1; i <= 3; i++) {
-      advance(16)
-      await send("pointermove", 400 - 15 * i, 1, 1000 + 16 * i)
-    }
+    const at = await sendMoves(handle, [100, 400], 0, -45, 3)
     expect(offsetOf(el)).toBeCloseTo(before - 45, 0)
     // 上へ弾いたまま離すと、高さの 30% より下にいても閉じずに開いた位置へ行く
     expect(offsetOf(el)).toBeGreaterThan(el.offsetHeight * 0.3)
-    await send("pointerup", 355, 0, 1000 + 16 * 3)
-    advance(2000)
+    await send(handle, "pointerup", at, 0)
+    expectSettled(el)
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(content()).not.toBeNull()
     expect(offsetOf(el)).toBeCloseTo(0, 1)
@@ -653,25 +657,23 @@ describe("snap（2 段）", () => {
 
   it("下の段から短く速く上へ弾くと上の段へ、ゆっくり離すと元の段へ戻る（着地の予測）", async () => {
     const onSnap = vi.fn()
-    await mount(<SnapSheet onSnap={onSnap} initial={0.4} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
+    const el = await mountStopped(<SnapSheet onSnap={onSnap} initial={0.4} />)
     const rest04 = (0.5 / 0.9) * el.offsetHeight
-    await settled(el, "y", rest04)
+    expectSettled(el, "y", rest04)
     const handle = handleOf(el)
 
-    pointer(handle, "pointerdown", 100, 500)
-    let at = await moveBy(handle, [100, 500], 0, -60, 3)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    await send(handle, "pointerdown", [100, 500])
+    let at = await sendMoves(handle, [100, 500], 0, -60, 3)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
     expect(onSnap).toHaveBeenLastCalledWith(0.4)
-    await settled(el, "y", rest04)
+    expectSettled(el, "y", rest04)
 
-    pointer(handle, "pointerdown", 100, 500)
-    at = await moveBy(handle, [100, 500], 0, -80, 2)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    await send(handle, "pointerdown", [100, 500])
+    at = await sendMoves(handle, [100, 500], 0, -80, 2)
+    await send(handle, "pointerup", at, 0)
     expect(onSnap).toHaveBeenLastCalledWith(0.9)
-    await settled(el)
+    expectSettled(el)
   })
 
   it.each([0.3, 0.7])("段を下へ移る途中の %s で掴んでも跳ばない（閉じる向きへ動いている途中）", async (progress) => {
@@ -707,17 +709,15 @@ describe("snap（2 段）", () => {
         </Sheet>
       )
     }
-    await mount(<Fixed />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
+    const el = await mountStopped(<Fixed />)
     const rest04 = (0.5 / 0.9) * el.offsetHeight
-    await settled(el, "y", rest04)
+    expectSettled(el, "y", rest04)
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 500)
-    const at = await moveBy(handle, [100, 500], 0, -80, 2)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    await send(handle, "pointerdown", [100, 500])
+    const at = await sendMoves(handle, [100, 500], 0, -80, 2)
+    await send(handle, "pointerup", at, 0)
     expect(onSnap).toHaveBeenLastCalledWith(0.9)
-    await settled(el, "y", rest04)
+    expectSettled(el, "y", rest04)
     expect(el.getAttribute("data-snap-active")).toBe("0.4")
   })
 
@@ -861,22 +861,19 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
   const handleOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".cursor-grab")!
 
   async function open(onHaptic: (kind: HapticKind) => void, mode?: Mode, extra: { initial?: SnapPoint; acceptClose?: boolean } = {}) {
-    await mount(<HapticSnapSheet onHaptic={onHaptic} mode={mode} {...extra} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await settled(el, "y", extra.initial === 0.9 ? 0 : (0.5 / 0.9) * el.offsetHeight)
+    const el = await mountStopped(<HapticSnapSheet onHaptic={onHaptic} mode={mode} {...extra} />)
+    expectSettled(el, "y", extra.initial === 0.9 ? 0 : (0.5 / 0.9) * el.offsetHeight)
     return el
   }
 
-  /** 指を動かして離し、離したあとの確認（次のフレーム）まで待つ */
+  /** 指を動かして離し、離したあとの確認（次のフレーム）まで進める */
   async function drag(el: HTMLElement, dy: number, steps: number, holdMs = 0) {
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 500)
-    const at = await moveBy(handle, [100, 500], 0, dy, steps)
-    if (holdMs) await wait(holdMs)
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    await frame()
-    await frame()
+    await send(handle, "pointerdown", [100, 500])
+    const at = await sendMoves(handle, [100, 500], 0, dy, steps)
+    advance(holdMs)
+    await send(handle, "pointerup", at, 0)
+    advance(32)
   }
 
   it.each<Mode>(["controlled", "uncontrolled"])("別の段へ落ち着くと selection が 1 回だけ鳴る（%s）。戻ると 1 回鳴る", async (mode) => {
@@ -887,11 +884,11 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     await drag(el, -330, 5, 120)
     expect(onHaptic).toHaveBeenCalledTimes(1)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
-    await settled(el)
+    expectSettled(el)
     expect(onHaptic).toHaveBeenCalledTimes(1)
     // 上の段から、中間より下まで引いて止めてから離す: 下の段へ（もう 1 回）
     await drag(el, 250, 5, 120)
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(onHaptic).toHaveBeenCalledTimes(2)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
   })
@@ -900,31 +897,30 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic)
     await drag(el, -60, 3, 120)
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(el.getAttribute("data-snap-active")).toBe("0.4")
     expect(onHaptic).not.toHaveBeenCalled()
   })
 
-  it("動かさずに離す（タップ）・外から段を変える（activeSnapPoint・↑ キー）では鳴らさない", async () => {
+  it("動かさずに離す（タップ）・外から段を変える（activeSnapPoint・↓ キー）では鳴らさない", async () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic)
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 500)
-    pointer(handle, "pointerup", 100, 500, 0)
-    await frame()
-    await frame()
+    await send(handle, "pointerdown", [100, 500])
+    await send(handle, "pointerup", [100, 500], 0)
+    advance(32)
     // 親が段を変える（制御）
     await act(async () => {
       document.querySelector<HTMLElement>('[data-testid="to-top"]')!.click()
     })
-    await until(() => el.getAttribute("data-snap-active") === "0.9", "上の段へ")
-    await settled(el)
+    advanceUntil(() => el.getAttribute("data-snap-active") === "0.9", "上の段へ")
+    expectSettled(el)
     // キーボードの ↓（Sheet 自身が段を変える）
     el.focus()
     await act(async () => {
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))
     })
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(el.getAttribute("data-snap-active")).toBe("0.4")
     expect(onHaptic).not.toHaveBeenCalled()
   })
@@ -933,7 +929,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic, "rejecting")
     await drag(el, -330, 5, 120)
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(el.getAttribute("data-snap-active"), `元の段のまま: ${describeSheet(el)}`).toBe("0.4")
     expect(
       onHaptic,
@@ -946,7 +942,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const el = await open(onHaptic)
     // 一番下の段の半分（0.2）より下まで引いて離す: 閉じる
     await drag(el, 220, 5, 120)
-    await until(() => content() == null, "閉じて外れる")
+    advanceUntil(() => content() == null, "閉じて外れる")
     expect(onHaptic).not.toHaveBeenCalled()
   })
 
@@ -954,7 +950,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const onHaptic = vi.fn()
     const el = await open(onHaptic, "controlled", { initial: 0.9, acceptClose: false })
     await drag(el, 600, 6, 120)
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     expect(content()).not.toBeNull()
     expect(onHaptic).not.toHaveBeenCalled()
   })
@@ -968,7 +964,7 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     await drag(el, -330, 5, 120)
     expect(onHaptic).toHaveBeenCalledTimes(1)
     expect(onHaptic).toHaveBeenLastCalledWith("selection")
-    await settled(el)
+    expectSettled(el)
   })
 })
 
