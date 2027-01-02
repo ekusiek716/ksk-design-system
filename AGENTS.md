@@ -66,7 +66,11 @@ main は branch protection で保護している（2027-01-02 から）。必須
 
 - 設定: 必須 check は `CI result` / 最新 main への追従は求めない / レビューの承認は求めない / 管理者には強制しない / force push とブランチの削除は不可。確認は `gh api repos/ekusiek716/ksk-design-system/branches/main/protection`
 - 赤いままマージしない。失敗が自分の差分のせいでなく main に元からあるものなら、先にそれを直す PR を出す。2027-01-01 に、配布物サイズの予算超過で `check` が途中で止まったまま 8 件をマージし、その後ろの検査（単体テスト・a11y・強制配色・配布物の検査）が実行されていなかった（#1088 で復旧）
-- `gh pr merge --admin` での回避は、コードの問題ではないとログで確かめられたときだけにする（GitHub Actions の課金停止で CI が起動しない、など）。使ったら PR に理由を書く
+- `gh pr merge --admin` での回避は、GitHub Actions の課金停止で `CI result` が動かないときだけにする。実際に走って赤いとき・原因が分からないとき・同じ PR で赤くなって直っていない検査があるときには使わない（課金停止で始まらなかったジョブも画面では失敗と表示されるが、これは「実際に走って赤い」に含めない）。使う前に次の 3 つを満たす。1 つでも欠けたら使わない
+  - 今の head に run があり、その成功していないジョブのすべてについて、ログか annotation に課金停止の記載（`account payments have failed` など）があると確かめた
+  - マージする head で、`CI result` が束ねている検査（`.github/workflows/ci.yml` の `check` と `webkit` の各ステップ）を手元で流し、全部通った。手元で流せない検査が残るなら使わない
+  - PR に「どの check が、なぜ動かなかったか」と、手元で流した検査と結果を書いた
+- `--admin` を使うときは `gh pr merge --squash --admin --match-head-commit <確かめた head の SHA>` で head を固定する。保護の設定は変えない・外さない
 - CI にジョブを足したら、`.github/workflows/ci.yml` の `CI result` の `needs` にも足す（足さないと、そのジョブが落ちてもマージできる）
 
 ## DS公開通知
