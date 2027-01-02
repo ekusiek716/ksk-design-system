@@ -242,7 +242,9 @@ describe("大きな文字でも、模試の「提出しますか？」のボタ�
       // 見出しの頭はスクロールの枠の中（以前は画面の上へはみ出して見えなかった）
       expect(box(textEl(TITLE)).top).toBeGreaterThanOrEqual(view.top - 0.5)
       if (scroller.scrollHeight > scroller.clientHeight + 1) {
-        expect(getComputedStyle(scroller).overflowY).toBe("auto")
+        // スクロールの可否は ResizeObserver（フレームごとに届く）の後に決まる。負荷でフレームが遅れると
+        // mount の 50ms では足りないので、決まるのを待つ
+        await expect.poll(() => getComputedStyle(scroller).overflowY, { timeout: 3000 }).toBe("auto")
         scroller.scrollTop = scroller.scrollHeight
         await new Promise((r) => setTimeout(r, 0))
         expect(box(textEl(DESC)).bottom).toBeLessThanOrEqual(box(scroller).bottom + 0.5)

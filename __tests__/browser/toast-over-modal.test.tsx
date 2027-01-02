@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { advance, restoreClock, stopClock } from "./manual-clock"
 import "@/index.css"
 
 /**
@@ -37,6 +38,7 @@ let root: Root | undefined
 let container: HTMLDivElement | undefined
 
 afterEach(async () => {
+  restoreClock()
   for (const el of document.querySelectorAll<HTMLButtonElement>('[data-slot="toast"] [data-slot="button"]')) {
     act(() => el.click())
   }
@@ -235,23 +237,37 @@ it("通知の入れ物の隙間は下の画面を塞がない（カードだけ�
   for (const card of cards) expect(getComputedStyle(card).pointerEvents).toBe("auto")
 })
 
+/** 通知が退場の途中（閉じ始めていて、まだ外れていない）にいる */
+function expectMidExit(card: HTMLElement) {
+  expect(card.isConnected, "退場の途中（まだ外れていない）").toBe(true)
+  expect(card.dataset.state).toBe("closed")
+  const opacity = Number(getComputedStyle(card).opacity)
+  expect(opacity).toBeGreaterThan(0)
+  expect(opacity).toBeLessThan(1)
+}
+
 /**
  * issue #1012: 閉じる途中（退場中）のカードは inert で当たり判定から外れる。入れ物が none なので、
  * 受け止める箱が無いと、× の二度タップの 2 回目が通知を素通りして下の画面に届いていた
  * （#1007 で入れ物を none にしてから。それより前は入れ物の div が受け止めていた）。
+ *
+ * 1 回目を押す前に部品の時計を止め、退場を途中（120ms）まで進めて 2 回目を押す（manual-clock.ts）。
+ * 実時間のままだと、退場（約 0.45 秒）が終わった後に 2 回目が届く回があり、下の画面が押されて当然の
+ * 状態を確かめて落ちていた（負荷の高いとき、2 回目は 1 回目の 0.45〜0.75 秒後に届いていた）。
  */
 it("通知の × を続けて 2 回押しても、2 回目は閉じる途中の通知の所で止まり、下の画面に届かない。閉じ終わった後は届く（issue #1012）", async () => {
   const onUnder = vi.fn()
   await mount(<UnderButton onClick={onUnder} />)
   const { card, close } = await showToast()
   const [x, y] = center(close)
+  stopClock()
   await clickAt(x, y)
-  expect(card.dataset.state).toBe("closed")
-  await wait(120)
+  advance(120)
+  expectMidExit(card)
   await clickAt(x, y)
   expect(onUnder).not.toHaveBeenCalled()
   // 閉じ終わった後に受け止める箱が残らない（下の画面を塞がない）
-  await wait(1200)
+  advance(1200)
   expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(0)
   await clickAt(x, y)
   expect(onUnder).toHaveBeenCalledTimes(1)
@@ -272,9 +288,10 @@ it("Sheet（bottom）を開いている間に通知の × を続けて 2 回押�
   const [x, y] = center(close)
   // 通知の本文の所（× 以外）。閉じる動きでカードは下へずれるので、見えていた位置を先に取る
   const [bx, by] = center(card.querySelector("p")!)
+  stopClock()
   await clickAt(x, y)
-  expect(card.dataset.state).toBe("closed")
-  await wait(120)
+  advance(120)
+  expectMidExit(card)
   await clickAt(x, y)
   await clickAt(bx, by)
   expect(onUnder).not.toHaveBeenCalled()
@@ -284,16 +301,19 @@ it("Sheet（bottom）を開いている間に通知の × を続けて 2 回押�
 it("動きを減らす設定（位置を動かさずに薄くして消す）でも、閉じる途中の通知を押した指は下の画面に届かない（issue #1012）", async () => {
   const onUnder = vi.fn()
   await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
-  // フェード（既定 150ms）を延ばし、保険のタイマー（400ms）で外れるまでを閉じる途中にする。
-  // 150ms のままだと、負荷の高い環境で 2 回目の押下の前に閉じ終わり、確かめたいことを確かめられない
-  document.documentElement.style.setProperty("--Motion-Duration-Crossfade", "2000ms")
+  // フェード（既定 150ms）は CSS の transition で、止めた時計では止まらない。2 回目の押下より前に
+  // 閉じ終わらない長さに延ばす（保険のタイマー 400ms は、止めた時計の側なので走らない）
+  document.documentElement.style.setProperty("--Motion-Duration-Crossfade", "60s")
   try {
     await mount(<UnderButton onClick={onUnder} />)
     const { card, close } = await showToast()
     const [x, y] = center(close)
+    stopClock()
     await clickAt(x, y)
+    // 退場を終える保険のタイマー（toast.tsx の fadeOut、400ms）の手前まで進めて、まだ閉じる途中の所で押す
+    advance(350)
     expect(card.dataset.state).toBe("closed")
-    expect(card.isConnected).toBe(true)
+    expect(card.isConnected, "退場の途中（まだ外れていない）").toBe(true)
     await clickAt(x, y)
     expect(onUnder).not.toHaveBeenCalled()
   } finally {

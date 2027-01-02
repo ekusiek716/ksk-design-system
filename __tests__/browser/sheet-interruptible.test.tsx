@@ -5,6 +5,7 @@ import * as React from "react"
 import { cdp, page } from "vitest/browser"
 import { Sheet, SheetContent, SheetTitle, type SnapPoint } from "@/components/ui/sheet"
 import { HapticsProvider, type HapticKind } from "@/lib/haptics"
+import { advance, restoreClock, stopClock } from "./manual-clock"
 import "@/index.css"
 
 /**
@@ -29,6 +30,7 @@ let root: Root | undefined
 let container: HTMLDivElement | undefined
 
 afterEach(async () => {
+  restoreClock()
   await cdp().send("Emulation.setEmulatedMedia", { features: [] })
   if (root) act(() => root!.unmount())
   container?.remove()
@@ -81,22 +83,22 @@ function opacityOf(el: HTMLElement | null): number {
   return Number(el.style.opacity)
 }
 
-/** mouse の PointerEvent を送る（timeStamp は送った瞬間の実時間） */
-function pointer(target: Element, type: string, x: number, y: number, buttons = 1) {
-  target.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      clientX: x,
-      clientY: y,
-      button: 0,
-      buttons,
-      pointerId: 1,
-      pointerType: "mouse",
-      isPrimary: true,
-    })
-  )
+/** mouse の PointerEvent を送る（timeStamp は送った瞬間の実時間。指の速さを決め打ちにするときだけ渡す） */
+function pointer(target: Element, type: string, x: number, y: number, buttons = 1, timeStamp?: number) {
+  const event = new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: x,
+    clientY: y,
+    button: 0,
+    buttons,
+    pointerId: 1,
+    pointerType: "mouse",
+    isPrimary: true,
+  })
+  if (timeStamp !== undefined) Object.defineProperty(event, "timeStamp", { value: timeStamp })
+  target.dispatchEvent(event)
 }
 
 /** 1 フレームごとに (dx, dy) を steps 回に分けて動かす */
@@ -314,19 +316,37 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   })
 
   it("開く途中で掴んで上（開く向き）へ押しても、見えている位置から指に 1:1 で付いてくる", async () => {
-    const el = await openSwipeSheet()
-    await frame()
+    // 部品の時計を止め、指の timeStamp も 16ms ごとに決め打ちにする（manual-clock.ts）。実時間のままだと、
+    // フレームが遅れた回に、掴む前に開ききる・「弾いた」と見なす速さに届かず閉じる、ことがあった
+    stopClock()
+    const onOpenChange = vi.fn()
+    // openSwipeSheet の until は rAF で待つので、止めた時計の下では使わない（出なければ永久に待つ）
+    await mount(<SwipeSheet onOpenChange={onOpenChange} />)
+    const el = content()!
+    expect(el, "シートが出る").not.toBeNull()
+    advance(16)
     const from = offsetOf(el)
-    await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+    expect(from, "まだ開く途中").toBeGreaterThan(0)
+    for (let i = 0; i < 60 && 1 - offsetOf(el) / from < 0.4; i++) advance(16)
+    expect(1 - offsetOf(el) / from, "4 割まで開いた").toBeGreaterThanOrEqual(0.4)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 400)
+    // 止めた時計の下では、act の外から送ったイベントの描き直しが advance の前に流れるとは限らない
+    const send = (type: string, y: number, buttons: number, t: number) =>
+      act(async () => pointer(handle, type, 100, y, buttons, t))
+    await send("pointerdown", 400, 1, 1000)
     const before = offsetOf(el)
-    const at = await moveBy(handle, [100, 400], 0, -45, 3)
+    for (let i = 1; i <= 3; i++) {
+      advance(16)
+      await send("pointermove", 400 - 15 * i, 1, 1000 + 16 * i)
+    }
     expect(offsetOf(el)).toBeCloseTo(before - 45, 0)
     // 上へ弾いたまま離すと、高さの 30% より下にいても閉じずに開いた位置へ行く
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    await settled(el)
+    expect(offsetOf(el)).toBeGreaterThan(el.offsetHeight * 0.3)
+    await send("pointerup", 355, 0, 1000 + 16 * 3)
+    advance(2000)
+    expect(onOpenChange).not.toHaveBeenCalled()
     expect(content()).not.toBeNull()
+    expect(offsetOf(el)).toBeCloseTo(0, 1)
   })
 
   it("開く途中をマウスで押し、ドラッグと決まる前にシートの外で離しても、止まったまま残らない", async () => {

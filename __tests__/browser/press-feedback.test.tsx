@@ -12,8 +12,9 @@ import "@/index.css"
  * `:active` は jsdom では再現できない（疑似クラスの状態を持たない）。chromium の実マウス入力
  * （CDP の Input.dispatchMouseEvent）で押している間の computed style を読む。
  *
- * 1. 押した瞬間に沈む: 押して約 30ms の時点で、もう縮み始めている（scale < 1）。沈み切ると縮み率は
- *    トークン通り（既定のボタン 0.97 / アイコンだけ 0.94 / glass 0.97 / Card 0.98）。
+ * 1. 押した瞬間に沈む: 押した pointerdown の中で沈む動きが始まり、その動きの 30ms の時点で、もう縮み
+ *    始めている（scale < 1）。沈み切ると縮み率はトークン通り（既定のボタン 0.97 / アイコンだけ 0.94 /
+ *    glass 0.97 / Card 0.98）。30ms は実時間で待たず、動き（CSSTransition）の currentTime で指す。
  * 2. 離すと戻る。押している間の transition は 100ms（Press）、離したあとは 150ms（Fast）。
  * 3. disabled は沈まない。
  * 4. Card は押せる面（overlay）を押したときだけ沈み、CardAction（別操作）を押しても沈まない。
@@ -100,21 +101,51 @@ const scaleOf = (el: Element) => {
   return v === "none" ? 1 : Number(v)
 }
 
+const scaleTransition = (el: Element) =>
+  el.getAnimations().find((a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty === "scale")
+
+/**
+ * 押して、沈む動きが始まってから ms の時点の scale を返す。動きはその後、沈み切るまで流す。
+ *
+ * 実時間で ms 待って読むと、負荷でその間に 1 フレームも描かれなかったとき、動きの時計が進まず等倍の
+ * まま読める（落ちていた原因）。沈む動きは押した瞬間（pointerdown の時点で `:active` は付いている）に
+ * 掴んで止め、時計を ms に合わせて読む。押した瞬間に動きが始まっていなければ、掴めずに落ちる。
+ * 沈み切るのは finished で待つ（何秒でも待つ）ので、沈む時間が Press（100ms）・遅れ 0 であることは
+ * 動きの設定値で別に確かめる。
+ */
+async function pressAndScaleAt(el: Element, ms: number) {
+  let sink: CSSTransition | undefined
+  el.addEventListener(
+    "pointerdown",
+    () => {
+      sink = scaleTransition(el)
+      sink?.pause()
+    },
+    { once: true },
+  )
+  await press(el)
+  expect(sink, "押した瞬間（pointerdown）に、沈む動きが始まっている").toBeDefined()
+  const timing = sink!.effect!.getComputedTiming()
+  expect({ duration: timing.duration, delay: timing.delay }, "沈む時間は Press、遅れ無し").toEqual({ duration: 100, delay: 0 })
+  sink!.currentTime = ms
+  const scale = scaleOf(el)
+  sink!.play()
+  await sink!.finished
+  return scale
+}
+
 describe("押した瞬間に沈み、離すと戻る", () => {
   it("既定の Button は 0.97 まで沈み、押して約 30ms の時点でもう縮み始めている", async () => {
     const c = mount(<Button>保存</Button>)
     const btn = c.querySelector("button")!
     expect(scaleOf(btn)).toBe(1)
-    await press(btn)
-    await wait(30)
-    expect(scaleOf(btn), "押して 30ms で縮み始めている").toBeLessThan(1)
-    await wait(250)
+    expect(await pressAndScaleAt(btn, 30), "押して 30ms で縮み始めている").toBeLessThan(1)
     expect(scaleOf(btn)).toBeCloseTo(0.97, 3)
     // 押している間は Press（100ms）、離すと Fast（150ms）で戻る
     expect(getComputedStyle(btn).transitionDuration.split(",")[0].trim()).toBe("0.1s")
     await release(btn)
     expect(getComputedStyle(btn).transitionDuration.split(",")[0].trim()).toBe("0.15s")
-    await wait(300)
+    await scaleTransition(btn)?.finished
     expect(scaleOf(btn)).toBe(1)
   })
 
@@ -131,10 +162,7 @@ describe("押した瞬間に沈み、離すと戻る", () => {
     await wait(250)
     expect(scaleOf(icon)).toBeCloseTo(0.94, 3)
     await release(icon)
-    await press(glass)
-    await wait(30)
-    expect(scaleOf(glass), "glass も押した瞬間に縮み始める（以前は Slow 300ms）").toBeLessThan(1)
-    await wait(250)
+    expect(await pressAndScaleAt(glass, 30), "glass も押した瞬間に縮み始める（以前は Slow 300ms）").toBeLessThan(1)
     expect(scaleOf(glass)).toBeCloseTo(0.97, 3)
     // Bounce は 1 を超える制御点を持つ。押下の曲線に残っていない
     expect(getComputedStyle(glass).transitionTimingFunction).not.toContain("1.56")

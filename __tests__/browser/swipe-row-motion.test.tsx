@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { cdp } from "vitest/browser"
 import { SwipeRow } from "@/components/patterns/swipe-row"
 import { HapticsProvider, type HapticKind } from "@/lib/haptics"
+import { advance, restoreClock, stopClock } from "./manual-clock"
 import "@/index.css"
 
 /**
@@ -18,6 +19,7 @@ let root: Root | undefined
 let container: HTMLDivElement | undefined
 
 afterEach(async () => {
+  restoreClock()
   if (root) act(() => root!.unmount())
   root = undefined
   container?.remove()
@@ -147,20 +149,24 @@ it("開いた行を掴んでも跳ばない（その位置から指に付いて�
 
 it("動いている途中で掴むと、見えている位置から付いてくる", async () => {
   const { body, main, group } = mount()
+  // 時計を止めて 60ms ぶん進めた所で掴む（manual-clock.ts）。実時間で待つと掴む位置がフレームの遅れで
+  // 変わり、まだ動いていない・端（-72）を越えて抵抗が掛かる位置で掴んで落ちることがあった
+  stopClock()
   // フォーカスで開く（ばねで動き出す）
   act(() => group.querySelector("button")!.focus())
-  await sleep(60)
+  advance(60)
   const { x, fire } = pointer(body)
   fire("pointerdown", x)
   const caught = translateX(main)
   // 途中で止まっている（閉じた位置でも開いた位置でもない）
   expect(caught).toBeLessThan(-1)
   expect(caught).toBeGreaterThan(-71)
-  await sleep(80)
+  advance(80)
   // 掴んでいる間はばねが止まっている
   expect(translateX(main)).toBe(caught)
   fire("pointermove", x - 12)
-  expect(translateX(main)).toBeCloseTo(caught - 12, 5)
+  // 読み戻す transform は有効 6 桁に丸められる（-8.26047 → -20.2605）ので、比べるのは 0.001px まで
+  expect(translateX(main)).toBeCloseTo(caught - 12, 3)
   fire("pointerup", x - 12)
   act(() => (document.activeElement as HTMLElement | null)?.blur())
 })
