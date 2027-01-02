@@ -2401,6 +2401,7 @@
         "className / style はルート（列と送りボタンを包む要素）に付く。余白・幅・表示の出し分けはここへ（static にしない）。contentClassName と、ref・id・aria-*・role・tabIndex・イベントなど残りの属性は ul に付く",
         "gutter に無い余白は contentClassName に px-* と scroll-px-* を同じ値で渡す（片方だけだとスナップ位置がずれる）。margin・幅は contentClassName に渡さない（送りボタンの位置がずれる）",
         "gutter=\"none\" は親が余白を持つとき用。端のカードのフォーカスリングの左右が欠けるので、カードにフォーカスできる要素があるなら ring-inset にするか contentClassName=\"px-1 scroll-px-1\" でリングの分を空ける",
+        "列（ul）は relative。カードの中の absolute の子（Spinner・StatusActionBadge compact などの読み上げ用の隠し文字 sr-only を含む）は列を基準にし、列のスクロールで切られる（issue #1093。無いと後ろのカードの隠し文字の位置までページが横に広がる）。contentClassName で static にしない。送りボタンの基準はルートのまま",
         "native は未提供（INTENTIONAL_NATIVE_GAPS）"
       ],
       "props": {
@@ -3534,7 +3535,8 @@
         "サーバー側でページを切り替える表は manualPagination + pageCount + pageIndex + onPaginationChange を使い、rows には現在ページ分だけ渡す（DataTable は行をスライスしない）",
         "複雑なテーブル全体構成は DataTableHead, DataTableRow, DataTableCell などのサブコンポーネントを使う",
         "width の固定の幅（narrow / checkbox / action / sm / md / lg / xl）は、同じ px の min-width も付けて指定の幅を保つ。flex の列があっても縮まない（issue #1061。以前は table-layout: auto で width が希望扱いになり、日本語の文字だけのセルが見出しの幅まで細った）。固定の幅の合計が表示幅を超える表は横スクロールする",
-        "横にはみ出している表は、スクロールする要素（data-slot=\"data-table\"）が tabIndex=0 になり、Tab で止まって矢印キーで送れる（中にボタン等が無い表でも。axe: scrollable-region-focusable。issue #1061）。はみ出していない表では Tab の順を増やさない"
+        "横にはみ出している表は、スクロールする要素（data-slot=\"data-table\"）が tabIndex=0 になり、Tab で止まって矢印キーで送れる（中にボタン等が無い表でも。axe: scrollable-region-focusable。issue #1061）。はみ出していない表では Tab の順を増やさない",
+        "スクロールする要素（data-slot=\"data-table\"）は relative。見出し・セルの中の absolute の子（sr-only の見出しなど）はこの要素を基準にし、横スクロールで切られる（issue #1093。無いと右の列の隠し文字の位置までページが横に広がる）。className で static にしない。端の影の基準は外側の枠（data-slot=\"data-table-frame\"）のまま"
       ],
       "props": {
         "selectionColumnLabel": "string (既定 \"行選択\") — 選択列ヘッダー (th) の aria-label（issue #428）",

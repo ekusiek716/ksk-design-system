@@ -571,7 +571,10 @@ function DataTableScrollFrame({
         ref={composedRef}
         tabIndex={scrollable ? 0 : undefined}
         className={cn(
-          "overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
+          // relative: 見出し・セルの中の absolute の子（読み上げ用の隠し文字 sr-only など）の基準をこの要素にして、
+          // 横スクロールで切る。無いと基準が外の枠になり、右の列の隠し文字の位置までページが横に広がる
+          // （issue #1093。#1061 で固定の幅の列が縮まなくなり、幅 360・390 でも起きた）。端の影の基準は枠のまま
+          "relative overflow-x-auto rounded-lg border border-[var(--Border-Low-Emphasis)]",
           "focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--Focus-High-Emphasis)]",
           dragScroll && "data-[dragging=true]:cursor-grabbing",
           className
