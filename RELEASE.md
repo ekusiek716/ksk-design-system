@@ -2,6 +2,23 @@
 
 `ksk-design-system` のリリーススケジュール・運用ルール。
 
+## v2.26.0（2027-01-02）
+
+2.25.0以降に、段付きの Sheet を中身から引いても動くようにし（Web・native）、横スクロールの列 `ScrollRow` と native の「開き終わった」「閉じ終わった」の口を足し、Dialog・吹き出し・日付部品・表・読み上げ・文字を大きくしたときの崩れなどの不具合修正をまとめたminorリリース（63 PR。うちテスト・文書・公開通知の道具が 8 件）。次の点は既定の挙動・見た目・読み上げが変わります。
+
+- 段付きの Sheet（snapPoints）を、中身から引いても動くようにしました（iOS 標準のシートと同じ決まり）。中身が一番上までスクロールされているとき中身から下へ引くとシートが下がり、一番上でない段では中身から上へ引くと先にシートが広がります（Web #990・native #988 / #989 / #993）。native は、中身の文字・余白や入力欄から引いた指も同じ経路で掴み、シートを動かした指で入力欄にフォーカスが入らなくなりました（#991 / #992）。Web で中身から引かせたくない領域は `data-no-swipe` で従来どおりつまみだけにできます。**native の「低い段で中身から上へ引くと先に広がる」（#989）には、呼び出し側で元の動きに戻す設定がありません**（下の「要確認の変更」の条件 1 を満たさない）。iOS 標準のシートと同じ動きへの不具合修正で、API・型・ビルドは変わらず導入時の作業も要らないため、minor に含めました。Android は中身がバウンスしないため、中身から下へ引いてもシートが動かないことがあります。
+- 2 つ並びのボタン（`ConfirmDialog`・`AlertDialog`・`Dialog`・`Sheet`・`ResponsiveDialog` の `split` のフッターと `CookieConsent`）が、横に入りきらないときは 2 段に積まれます（#1068）。左右から出る `Sheet` にも `safeArea` が効き、上・下・出てくる側の安全域を余白に足します。中身の子要素で自前に安全域を足している画面は二重になるので外すか `safeArea={false}` にしてください（#1079）。
+- 吹き出し（`PopoverContent`・`DropdownMenuContent`・`SelectContent`）が時計・ホームバーをよけ、入りきらないときは中で縦に送ります（#1078）。`Calendar` は文字を大きくしても親より広くならず、開いた直後から月の名前と前後の月へが見え、Safari 系でポインタで開いても日の並びを送りません（#1081 / #1086）。`DataTable` は `width="flex"` の列があっても固定の幅の列を縮めず、はみ出す表はキーボードで送れます（#1072）。
+- ダークモードでだけ AA に届かなかった文字（`Footer`・`StatCard` の `accent`・選択中の `ActionTile` の `meta`・`CountdownTimer` の終了表示）を直しました（#1071）。`Footer` のリンクのまとまりはスマホでは 2 列になり（#1058）、`NavigationBar` は題名と文字付きの戻るが重ならず（#1070）、`CategoryNav` は選んだカテゴリを読み上げに伝え長い名前を折り返します（#1055）。`FileUpload` はドロップされたファイルも `accept` で検査し、ファイルを含まないドロップで選んだファイルが消えません（#996 / #1004）。
+- Web のフォーカスと操作: Dialog・Sheet の中の `autoFocus`・日付部品・閉じると同時に開いた別のダイアログ・重ねた確認から両方を閉じたとき、のフォーカスの戻り先を直しました（#1030 / #1031 / #1051 / #1057）。Sheet・Dialog を開いている間の Toast を押せ、× の二度押しが下の画面に届きません。Toast のカードは `data-slot="toast-hit-area"` の包みに入ったので、カードの並びを CSS・テストで指定している場合は包みの側へ移してください（カードの `data-slot="toast"` はそのまま。包みを外して元に戻す設定はありません。#1007 / #1014）。シートの中から開いた Select・メニューのマウス操作で後ろのシートが動かず（#1015）、ピンチで拡大しただけでキーボードが出たと判断せず（#1008）、中身の表示が遅れても下シートが外から入ってきます（#1091）。`ScrollRow`・`DataTable`・`SubNav`・`KanbanColumn` の読み上げ用の隠し文字で、スマホのページ全体が横にずれなくなりました（#1097 / #1099）。ほかに `NumberInput`（#1011 / #1060）・`TimePicker`（#1067）・`TagInput`（#1069）・`CountdownTimer`（#997）・`CoachMarkOverlay`（#1047）・`ImageOverlayAction` の重なり順（#1046）を直しました。
+- native: 文字を大きくしても `Dialog`・`AlertDialog`・`ConfirmDialog` の確定のボタンが画面の外に出ず、中の入力欄でキーボードが出ても隠れません。自前の `KeyboardAvoidingView` で包んでいた場合は二重に避けるので外してください（#1025 / #1034）。`ActionTile`・`SettingsListRow` の見出しが「…」で切れず（#1018 / #1020）、`Chip` の文字が面からはみ出さず（#1049）、`Calendar` の 1 週が幅 390pt などで折り返しません（#1074）。Sheet（snapPoints）の VoiceOver での操作と閉じる途中の `footer`（#1002 / #1003）、`Slider`・`NumberInput` の読み上げ（#1048 / #1056 / #1027）、`DatePicker`・`MultiSelect`・`TimePicker` の読み上げ（#1053）も直しました。
+- 追加（既存の呼び出しは変わらない）: 次のカードの端を見せながら送る横スクロールの列 `ScrollRow` / `ScrollRowItem`（Web、#1084 / #1085）。native の `Sheet`・`Dialog`・`ResponsiveDialog` とその上の部品に `onOpenComplete` / `onCloseComplete`（#1095）。`NumberInput` の `unit`（Web、#1011）。native の `Alert` の `live`（#1026）、`Combobox`・`Select`・`NumberInput`・`Slider`・`TimePicker` などの `accessibilityLabel`、`DateTimePicker` の `dateTriggerLabel` / `timeTriggerLabel`、選ぶ画面の見出し `title`（#1036 / #1027 / #1048 / #1083）。
+- 配布物: `Calendar` の class の表と安全域の測定用の文字列が、使わない import から消えるようになりました（#1088）。配布物サイズの予算を全 11 項目、実測 +10% に置き直しました（index 232,248B → 240,501B、native/ui 79,245B → 86,786B、dialog-only 9,058B → 9,526B。ほかは ±60B 以内）。
+- DS 側だけの変更（利用側の作業なし）: 公開通知の道具（#986 / #987）、テストの安定化（#1009 / #1089 / #1092 / #1096）、main の保護と CI の手順書（#1090）、MIGRATION の追記（#1087）。
+- 確認の状況: 使う側 5 製品（belle-todo・ninshin-todo・yokoku-app・aikoibito・pawly）で、main@d716914 の取り込みの試し（2027-01-02。型検査・DS の lint・関係するテスト・build・新旧の撮影）をし、止める問題はありませんでした。使う側の直しが要るのは yokoku-app の横向きの作品の詳細のシートだけです（#1079 の二重の余白。MIGRATION の先頭に記載）。試しの後に入った #1099 は、使っている belle-todo・ninshin-todo で試し直しました（結果は release PR に記載）。native の変更は、実機での確認（`contracts/native-device-verification.json`）の記録がこのリリースの revision に無く、**実機未確認**です。
+
+導入時は [2.26.0の注意](./MIGRATION.md#v2260-の導入注意) を確認してください。npm公開・タグ・GitHub Releaseはversion変更のmainマージ後に `publish.yml` が実行します。
+
 ## v2.25.0（2026-12-17）
 
 2.24.0以降に、Web / native の Sheet・SwipeRow・Toast を指で掴める・投げられる・端で粘る動きにそろえ、触覚の差し込み口と、Button / Chip の折り返しの口 `wrap` を足したminorリリース（11 PR）。次の点は既定の挙動・見た目が変わります。

@@ -1,11 +1,11 @@
 {
   "_doc": "配布物サイズの予算の正本。検査は scripts/check-bundle-size.mjs（npm run build:lib && npm run lint:bundle-size）、純関数は scripts/lib/bundle-size.mjs。baselineBytes は最後に実測した gzip バイト数、budgetBytes は超えると CI が落ちる上限。リリースのたびに（版を上げる PR で）npm run build:lib && node scripts/check-bundle-size.mjs --update を実行し、全項目を実測から置き直す（上がる項目も下がる項目も。前後の数字の表を PR に書く）。リリースの間の PR で予算を超えたときは、意図したサイズ増なら同じ計算でその項目だけ上げ、PR に理由を書く。--update はローカル専用。",
   "meta": {
-    "updatedAt": "2026-12-17",
+    "updatedAt": "2027-01-02",
     "metric": "gzip（zlib level 9）。各 JS ファイルを個別に圧縮した合計。raw と brotli（quality 11）は baselineRawBytes / baselineBrotliBytes に参考値として記録する。",
     "budgetPolicy": "budgetBytes = 実測 gzip × 1.10 を 100 バイト単位で切り上げ。+10% は、依存ライブラリ（vite / zlib）の更新による数 % 規模の揺れを吸収しつつ、コンポーネント 1〜2 個ぶんの意図しない増加は検出できる幅として選んだ。小さい成果物（class-names など）でも 0 バイト差の予算にならないよう 100 バイト単位で切り上げる。実測が予算の 80% 以下になったら『予算を締め直せる』と注意を出す（失敗にはしない）。予算はリリースのたびに全項目を実測から置き直す（2026-12-17 v2.24.0 から。それまでは超えた項目だけを上げていたため、縮んだ項目の予算が緩いまま残っていた）。",
     "externalPolicy": "tree-shaking ケースは vite（rolldown）で dist をバンドルし minify して測る。bare specifier（react / react-dom / radix-ui / iconsax-reactjs / clsx / tailwind-merge / class-variance-authority / react-native 等の dependencies・peerDependencies）はすべて external にして『DS 自身のコード』だけを測る。ksk-design-system と ksk-design-system/<subpath> だけは package.json exports が指す dist ファイルへ解決する。",
-    "lastUpdateReason": "2026-12-17 v2.25.0 のリリース: 全 11 項目を実測（macOS・Node のローカル build:lib。#984 まで含む main）から置き直した。v2.24.0 以降の 11 PR で、index は +約6.6KB・native/ui は +約5.7KB（Web / native の Sheet の掴み直し・投げ・端の粘り、SwipeRow・Toast の払う操作、触覚の差し込み口、Button / Chip の wrap など）。Web の tree-shaking 4 ケース（button-only / card-only / dialog-only / cn-only）は約 2.4〜2.8KB 縮んだ: v2.24.0 では Toast の viewport のコードがどの import にも残っていたが、#975 の Toast の書き直しで落ちるようになったため（2.24.0 の公開 dist で同じ検査を流すと従来の数字が再現することを確かめた）。予算も実測 +10% へ下げた。native-ui-button は #979 の後に予算（10300B）の近くまで増え、#982 で実測 10359B が予算を超えたため 11400B に上げていた。今回の実測は 10359B で変わらず、予算 11400B の 90.9%（据え置き）。class-names（2500B）と class-names-button-variants（1800B）は #980 で上げた予算が計算と同じなので据え置き。"
+    "lastUpdateReason": "2027-01-02 v2.26.0 のリリース: 全 11 項目を実測（macOS・Node のローカル build:lib。#1099 まで含む main@2ce7413）から置き直した。v2.25.0 以降の 63 PR（横スクロールの列 ScrollRow の追加と、Web / native の Sheet・Dialog・吹き出し・日付部品・読み上げなどの直し）で、index は +8,253B（232,248B → 240,501B）、native/ui は +7,541B（79,245B → 86,786B。v2.25.0 の予算 87,200B の 99.5% まで来ていた）。tree-shaking は dialog-only が +468B（9,058B → 9,526B）、button-only / card-only / cn-only が +55〜58B、native-ui-button が +3B。class-names・native・class-names-button-variants・native-get-theme は変わらず。予算は全項目 実測 +10%（100 バイト単位で切り上げ）。"
   },
   "entries": [
     {
@@ -13,10 +13,10 @@
       "specifier": "ksk-design-system",
       "file": "dist/index.js",
       "description": "Web 全コンポーネント。dist/index.js + 静的 import で辿れるチャンク（server-variants / prompt-coordinator）の合計。",
-      "baselineBytes": 232248,
-      "budgetBytes": 255500,
-      "baselineRawBytes": 937984,
-      "baselineBrotliBytes": 180536
+      "baselineBytes": 240501,
+      "budgetBytes": 264600,
+      "baselineRawBytes": 964987,
+      "baselineBrotliBytes": 186709
     },
     {
       "id": "class-names",
@@ -43,10 +43,10 @@
       "specifier": "ksk-design-system/native/ui",
       "file": "dist/native/ui.js",
       "description": "RN コンポーネント + ThemeProvider。dist/native/ui.js + native / prompt-coordinator チャンク。",
-      "baselineBytes": 79245,
-      "budgetBytes": 87200,
-      "baselineRawBytes": 367233,
-      "baselineBrotliBytes": 62859
+      "baselineBytes": 86786,
+      "budgetBytes": 95500,
+      "baselineRawBytes": 394775,
+      "baselineBrotliBytes": 68981
     }
   ],
   "treeShaking": [
@@ -62,10 +62,10 @@
           ]
         }
       ],
-      "baselineBytes": 9983,
-      "budgetBytes": 11000,
-      "baselineRawBytes": 36813,
-      "baselineBrotliBytes": 8649
+      "baselineBytes": 10038,
+      "budgetBytes": 11100,
+      "baselineRawBytes": 36900,
+      "baselineBrotliBytes": 8689
     },
     {
       "id": "card-only",
@@ -79,10 +79,10 @@
           ]
         }
       ],
-      "baselineBytes": 9937,
+      "baselineBytes": 9995,
       "budgetBytes": 11000,
-      "baselineRawBytes": 36706,
-      "baselineBrotliBytes": 8627
+      "baselineRawBytes": 36793,
+      "baselineBrotliBytes": 8653
     },
     {
       "id": "dialog-only",
@@ -96,10 +96,10 @@
           ]
         }
       ],
-      "baselineBytes": 9058,
-      "budgetBytes": 10000,
-      "baselineRawBytes": 34276,
-      "baselineBrotliBytes": 7816
+      "baselineBytes": 9526,
+      "budgetBytes": 10500,
+      "baselineRawBytes": 35187,
+      "baselineBrotliBytes": 8222
     },
     {
       "id": "cn-only",
@@ -113,10 +113,10 @@
           ]
         }
       ],
-      "baselineBytes": 9002,
+      "baselineBytes": 9060,
       "budgetBytes": 10000,
-      "baselineRawBytes": 34146,
-      "baselineBrotliBytes": 7754
+      "baselineRawBytes": 34233,
+      "baselineBrotliBytes": 7802
     },
     {
       "id": "class-names-button-variants",
@@ -164,10 +164,10 @@
           ]
         }
       ],
-      "baselineBytes": 10359,
+      "baselineBytes": 10362,
       "budgetBytes": 11400,
-      "baselineRawBytes": 55441,
-      "baselineBrotliBytes": 8638
+      "baselineRawBytes": 55461,
+      "baselineBrotliBytes": 8650
     }
   ]
 }
