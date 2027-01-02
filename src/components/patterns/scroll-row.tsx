@@ -497,7 +497,10 @@ function ScrollRow({
         style={{ "--scroll-row-item-width": width } as React.CSSProperties}
         className={cn(
           // 上下の 4px は、カードのフォーカスリング（3px）が overflow で切れないための余白。外側の余白は負の margin で打ち消す
-          "-my-1 flex list-none overflow-x-auto overscroll-x-contain py-1 scrollbar-hide",
+          // relative: カードの中の absolute の子（Spinner などの読み上げ用の隠し文字 sr-only）の基準をこの列にして、
+          // 列のスクロールで切る。無いと基準が外のルートになり、後ろのカードの隠し文字の位置までページが横に広がる
+          // （issue #1093。幅 390 で約 850px）。送りボタン（z-10）の基準はルートのままで、列の上に重なる
+          "relative -my-1 flex list-none overflow-x-auto overscroll-x-contain py-1 scrollbar-hide",
           // フォーカス表示は内側の outline。box-shadow と違ってカードに覆われにくく、forced-colors でも描かれる
           "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[var(--Focus-High-Emphasis)]",
           GUTTER_CLASS[gutter],
