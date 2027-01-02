@@ -37,6 +37,14 @@ export function advance(ms: number) {
   }
 }
 
+/** check が真になるまで 1 フレーム（16ms）ずつ進める。limit（ms）進めても真にならなければ落とす */
+export function advanceUntil(check: () => boolean, label: string, limit = 3000) {
+  for (let passed = 0; !check(); passed += 16) {
+    if (passed >= limit) throw new Error(`止めた時計を ${passed}ms 進めても起きなかった: ${label}`)
+    advance(16)
+  }
+}
+
 /** 時計を本物へ戻す（止めていなければ何もしない） */
 export function restoreClock() {
   vi.useRealTimers()
