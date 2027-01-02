@@ -3,8 +3,10 @@ import { View, Text as RNText, ScrollView } from "react-native"
 import { useTheme } from "../theme/ThemeProvider"
 import { resolveTypo } from "../typography"
 import { Sheet } from "./Sheet"
+import { type ModalTransitionProps } from "../modal-transition-events"
 
-export interface BottomSheetFormProps {
+/** 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete` は中の Sheet に渡す（issue #1094） */
+export interface BottomSheetFormProps extends ModalTransitionProps {
   open: boolean
   onClose: () => void
   title: string
@@ -20,10 +22,19 @@ export function BottomSheetForm({
   description,
   footer,
   children,
+  onOpenComplete,
+  onCloseComplete,
 }: BottomSheetFormProps) {
   const { theme, scales } = useTheme()
   return (
-    <Sheet open={open} onClose={onClose} side="bottom" title={title}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      side="bottom"
+      title={title}
+      onOpenComplete={onOpenComplete}
+      onCloseComplete={onCloseComplete}
+    >
       {description && (
         <RNText style={[resolveTypo("body.sm"), { color: theme.text["medium-emphasis"] }]}>
           {description}

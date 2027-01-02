@@ -5,8 +5,10 @@ import { Sheet } from "./Sheet"
 import { StarRating } from "./StarRating"
 import { Textarea } from "./Textarea"
 import { Button } from "./Button"
+import { type ModalTransitionProps } from "../modal-transition-events"
 
-export interface ReviewOverlayProps {
+/** 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete` は中の Sheet に渡す（issue #1094） */
+export interface ReviewOverlayProps extends ModalTransitionProps {
   open: boolean
   onClose: () => void
   title?: string
@@ -18,13 +20,22 @@ export function ReviewOverlay({
   onClose,
   title = "レビューを投稿",
   onSubmit,
+  onOpenComplete,
+  onCloseComplete,
 }: ReviewOverlayProps) {
   const { scales } = useTheme()
   const [rating, setRating] = useState(0)
   const [comment, setComment] = useState("")
 
   return (
-    <Sheet open={open} onClose={onClose} side="bottom" title={title}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      side="bottom"
+      title={title}
+      onOpenComplete={onOpenComplete}
+      onCloseComplete={onCloseComplete}
+    >
       <View style={{ alignItems: "center", marginVertical: scales.spacing.scale[3] }}>
         <StarRating value={rating} onChange={setRating} size={32} />
       </View>

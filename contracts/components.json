@@ -474,7 +474,8 @@
         "帯の閉じるボタンは DialogHeader variant=\"bar\" onClose={() => setOpen(false)}（右端に Button ghost icon-lg 48px + 閉じるアイコン 20px。読み上げ名は closeLabel、既定は KskLabelsProvider の close＝「閉じる」）。DialogClose + Button を trailing に自作しない（issue #722）",
         "全画面ダイアログ（padding={false}）の上端の帯は DialogHeader variant=\"bar\"（下線・左右 24px・上下 12px）+ trailing（閉じるボタン等）。DialogHeader に border-b / flex-row / px を自作しない（issue #713）",
         "height=\"fill\" は position=\"top\" と centerFrom の無い fullscreen では効かない（開発ビルドで警告）。DialogHeader variant=\"bar\" は onClose か trailing のどちらかが必須（どちらも無いと開発ビルドで警告）。centerFrom の中央表示は center と同じ ksk-squircle の角（issue #713）",
-        "DialogFooter の split（既定）は flex-wrap-reverse。2 つのボタンが横に入りきらないときは 2 段に積み、stacked（モバイルは flex-col-reverse）と同じく後のボタンが上（issue #1062）。足りるときは従来どおり 1 段の均等幅"
+        "DialogFooter の split（既定）は flex-wrap-reverse。2 つのボタンが横に入りきらないときは 2 段に積み、stacked（モバイルは flex-col-reverse）と同じく後のボタンが上（issue #1062）。足りるときは従来どおり 1 段の均等幅",
+        "native の重ねる画面（Sheet・Dialog・ResponsiveDialog・AlertDialog・ConfirmDialog・BottomSheetForm・MenuDrawer・ReviewOverlay）は onOpenComplete / onCloseComplete で「開き終わった」「閉じ終わった」を 1 回ずつ知らせる（issue #1094。実装は src/native/modal-transition-events.ts）。閉じ終わりは閉じるたびに必ず 1 回、開き終わりは開き終わる前に閉じたら飛ばす。呼ぶ順は必ず開き終わり → 閉じ終わり。iPhone / iPad は前の窓が閉じ切る前に次の窓を出すと断り、RN の Modal は断られたことを知らせないので、次の窓は前の onCloseComplete から開く（setTimeout の決め打ちで待たない）。渡さなければ既定の動き・見た目は従来どおり。Dialog は RN の Modal の onShow / onDismiss（iOS・Web）、Android は onShow の後・閉じた後のフェード 200ms（視差効果を減らす設定ではすぐ）"
       ],
       "variants": {
         "position": [
@@ -493,6 +494,10 @@
           "lg",
           "xl"
         ]
+      },
+      "props": {
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
       }
     },
     {
@@ -532,7 +537,8 @@
         "size は sm(max-w-sm・既定) / md(max-w-xl) / lg(max-w-3xl) の幅の段（opt-in）。side=\"left\" / \"right\" のときだけ効き、top / bottom / float 系では無視。未指定は従来の max-w-sm のまま。className の max-w-* は size より優先。Dialog の size と段の名前を揃えている",
         "上端の safe area は --Safe-Area-Inset-Top（= max(--Native-Safe-Area-Inset-Top, env(safe-area-inset-top))）で読む。WKWebView で env() が 0 に固着する場合、ネイティブの殻が --Native-Safe-Area-Inset-Top に実測値を書く。consumer で pt-[max(...native-safe-top...)] や [data-slot=sheet-content] の max-height を上書きしない（issue #682。Dialog top / fullscreen・BottomSheetFrame・ResponsiveOverlayFrame・MediaActionCluster・sheet-keyboard.css も同じ）",
         "SheetFooter の split（既定）は flex-wrap。2 つのボタンが横に入りきらないときは 2 段に積み、stacked（flex-col）と同じく DOM の順で先のボタンが上（issue #1062）",
-        "side=\"left\" / \"right\"（swipeToClose を含む）も safeArea（既定 true）で、上に --Safe-Area-Inset-Top、下に env(safe-area-inset-bottom)、出てくる側に env(safe-area-inset-left/right) を余白に足す（padding あり = calc(1.5rem + …) / max(1.5rem, …)、なし = 安全域だけ）。Web・PC では従来の p-6 と同じ寸法。中に KeyboardAwareSheetFooter / StickyActionBar（自分でホームバーの分を空けるフッター）を置いたときは下を足さない。className の p-* / pt-* などはこれまでどおり後勝ち。consumer で pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top…))] などを足す暫定は不要。中身の子要素で安全域を足すと二重になるので足さない（issue #1075）"
+        "side=\"left\" / \"right\"（swipeToClose を含む）も safeArea（既定 true）で、上に --Safe-Area-Inset-Top、下に env(safe-area-inset-bottom)、出てくる側に env(safe-area-inset-left/right) を余白に足す（padding あり = calc(1.5rem + …) / max(1.5rem, …)、なし = 安全域だけ）。Web・PC では従来の p-6 と同じ寸法。中に KeyboardAwareSheetFooter / StickyActionBar（自分でホームバーの分を空けるフッター）を置いたときは下を足さない。className の p-* / pt-* などはこれまでどおり後勝ち。consumer で pt-[calc(1.5rem_+_var(--Safe-Area-Inset-Top…))] などを足す暫定は不要。中身の子要素で安全域を足すと二重になるので足さない（issue #1075）",
+        "native の重ねる画面（Sheet・Dialog・ResponsiveDialog・AlertDialog・ConfirmDialog・BottomSheetForm・MenuDrawer・ReviewOverlay）は onOpenComplete / onCloseComplete で「開き終わった」「閉じ終わった」を 1 回ずつ知らせる（issue #1094。実装は src/native/modal-transition-events.ts）。閉じ終わりは閉じるたびに必ず 1 回、開き終わりは開き終わる前に閉じたら飛ばす。呼ぶ順は必ず開き終わり → 閉じ終わり。iPhone / iPad は前の窓が閉じ切る前に次の窓を出すと断り、RN の Modal は断られたことを知らせないので、次の窓は前の onCloseComplete から開く（setTimeout の決め打ちで待たない）。渡さなければ既定の動き・見た目は従来どおり。Sheet（通常版・snap 版）の開き終わりは入場のばね（視差効果を減らす設定ではフェード）が止まった所・途中で掴んだ所。閉じ終わりは RN の Modal の onDismiss（iOS・Web）、Android は閉じた次の tick（animationType none ですぐ消える）"
       ],
       "variants": {
         "titleLevel": [
@@ -554,6 +560,10 @@
           "md",
           "lg"
         ]
+      },
+      "props": {
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
       }
     },
     {
@@ -773,8 +783,13 @@
         "snap point 付きシートは中央モーダルへ変換しない(snap は掴んで高さを変える操作そのものが機能)",
         "モバイルで BottomSheetFrame の preset(mobile-full / mobile-page / mobile-form)を保ちたい場合は ResponsiveDialogContent ではなく ResponsiveOverlayFrame を使う",
         "開いている間は開いた時点の形(Dialog / Sheet)を固定し、閉じている間だけ幅に追従する。画面の回転・Split View で開いたまま境界をまたいでも中身は作り直されず、制御していない入力は残る。次に開いたときにその時点の幅で選び直す。SSR では hydration 後に本当の幅で選び直してから固定する。開いたまま幅が変わってそのまま閉じたときは、閉じた瞬間に今の幅の形へ切り替わるので退場のアニメーションは出ない。native の ResponsiveDialog も同じ",
-        "ResponsiveDialogFooter の split は、入りきらないときは 2 段に積む（issue #1062）。広い幅は DialogFooter（後のボタンが上）、スマホ幅は SheetFooter と同じ DOM の順（先のボタンが上）"
-      ]
+        "ResponsiveDialogFooter の split は、入りきらないときは 2 段に積む（issue #1062）。広い幅は DialogFooter（後のボタンが上）、スマホ幅は SheetFooter と同じ DOM の順（先のボタンが上）",
+        "native: onOpenComplete / onCloseComplete（issue #1094）は Sheet・Dialog のどちらの形でも 1 回ずつ届く。開いたまま幅が変わり閉じた瞬間に形が入れ替わったときは、開いていた形が外れた扱いで閉じ終わりを 1 回（iOS は上限の 1 秒後）"
+      ],
+      "props": {
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
+      }
     },
     {
       "name": "Toast",
@@ -1156,7 +1171,9 @@
       "path": "src/components/ui/alert-dialog.tsx",
       "description": "「アクションを止める」割り込み確認の基盤(role=alertdialog)。破壊的アクションの二段階確認に使用。中央表示・オーバーレイ外クリックでは閉じない（明示的に選ばせる）。開く瞬間に既存Popoverを閉じ、AlertDialog内で後から開くPopoverは専用z-indexで前面に表示する。タスク面の中央モーダルは Dialog を使う。Sheet / Dialog と同じ open 順スタックに参加し、基底は --Z-Alert-* のまま段数ぶんを加算するため、アラートは常に通常モーダルより上・アラート同士は開いた順に前面へ来る（zIndex prop で上書き可能）。",
       "props": {
-        "AlertDialogContent.restoreFocusOnClose": "boolean (既定 true) — Triggerなしのcontrolled利用を含め、閉じると開く前の要素へ戻す。onCloseAutoFocusのpreventDefaultで上書き可能"
+        "AlertDialogContent.restoreFocusOnClose": "boolean (既定 true) — Triggerなしのcontrolled利用を含め、閉じると開く前の要素へ戻す。onCloseAutoFocusのpreventDefaultで上書き可能",
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
       },
       "variants": [
         "default",
@@ -1175,7 +1192,8 @@
         "AlertDialog open時は既存Popoverを閉じ、stale layerを確認面の上に残さない",
         "native の AlertDialog / ConfirmDialog は native Dialog の並べ方に従う（issue #1024）: 文字がアクセシビリティの大きさでは「確定」が上・「キャンセル」が下の全幅で縦に積み、中身が画面より高いときは見出し・説明だけがスクロールしてボタンは画面の中に残る。標準の文字の見た目は従来と同じ",
         "content は常に aria-modal=\"true\"（Radix の AlertDialog は非 modal にできない）。開いているモーダルの横断判定は useHasOpenModal() / useOpenModalCount()（#505）",
-        "AlertDialogFooter の split（既定）は flex-wrap-reverse。文言が長い・文字が大きいなどで 2 つのボタンが横に入りきらないときは 2 段に積み、stacked と同じく後のボタン（確定）が上（issue #1062。以前は Button の whitespace-nowrap で縮まず、枠・画面の外へはみ出し、grid の中身の題名・本文も右へずれた）。ボタン 1 つの文言だけで中身の幅を越える極端な場合（幅 320・文字 200% の「キャンセル」など）は、その 1 つが越える分のはみ出しが残る（量は字形しだい）"
+        "AlertDialogFooter の split（既定）は flex-wrap-reverse。文言が長い・文字が大きいなどで 2 つのボタンが横に入りきらないときは 2 段に積み、stacked と同じく後のボタン（確定）が上（issue #1062。以前は Button の whitespace-nowrap で縮まず、枠・画面の外へはみ出し、grid の中身の題名・本文も右へずれた）。ボタン 1 つの文言だけで中身の幅を越える極端な場合（幅 320・文字 200% の「キャンセル」など）は、その 1 つが越える分のはみ出しが残る（量は字形しだい）",
+        "native: onOpenComplete / onCloseComplete（issue #1094）は中の Dialog にそのまま渡す。決まりは native の Dialog と同じ"
       ]
     },
     {
@@ -1961,7 +1979,9 @@
         "destructive"
       ],
       "props": {
-        "onCloseAutoFocus": "(event: Event) => void — 閉じた後のフォーカス移動を差し替える（Trigger が無いため既定では body へ落ちる）"
+        "onCloseAutoFocus": "(event: Event) => void — 閉じた後のフォーカス移動を差し替える（Trigger が無いため既定では body へ落ちる）",
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
       },
       "rules": [
         "Use destructive variant for delete/irreversible actions",
@@ -1969,7 +1989,8 @@
         "window.confirm() は使わず、<ConfirmDialogProvider> をルートに 1 つ置いて const ok = await useConfirm()({ title, ... }) で置き換える（Promise<boolean>。確認で true / キャンセル・Esc で false）",
         "useConfirm は確認ボタン押下で即 true を返して閉じる。処理完了までダイアログ内で処理中表示を出したい場合は ConfirmDialog を直接置き非同期 onConfirm を渡す",
         "useConfirm の同時呼び出しは順番待ちで 1 件ずつ表示し、Provider unmount 時の未解決分は false で resolve する。閉じた後は呼び出し元の要素へフォーカスを戻す",
-        "確認・キャンセルのボタンが横に入りきらないとき（幅 320 の「アカウントを削除」、文字を大きくした端末など）は 2 段に積み、確認が上・キャンセルが下（AlertDialogFooter の split に従う。issue #1062）"
+        "確認・キャンセルのボタンが横に入りきらないとき（幅 320 の「アカウントを削除」、文字を大きくした端末など）は 2 段に積み、確認が上・キャンセルが下（AlertDialogFooter の split に従う。issue #1062）",
+        "native: onOpenComplete / onCloseComplete（issue #1094）は中の Dialog にそのまま渡す。決まりは native の Dialog と同じ（native の ConfirmDialog は AlertDialog を包む）"
       ],
       "subcomponents": [
         "ConfirmDialogProvider",
@@ -2033,8 +2054,13 @@
         "async-submit"
       ],
       "rules": [
-        "Use for mobile form inputs. Sheet side is always bottom."
-      ]
+        "Use for mobile form inputs. Sheet side is always bottom.",
+        "native: onOpenComplete / onCloseComplete（issue #1094）は中の Sheet にそのまま渡す。決まりは native の Sheet と同じ"
+      ],
+      "props": {
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
+      }
     },
     {
       "name": "DetailSheetScaffold",
@@ -2414,8 +2440,13 @@
       "description": "メニュードロワー。ハンバーガーメニュークリックで表示されるサイドナビゲーション。セクション・アイテム構造を持つ。",
       "props": {
         "closeAbove": "\"sm\" | \"md\" | \"lg\" | \"xl\" | number(px) — 開いたままこの幅以上になったら onClose を呼んで自動で閉じる。メニューを出すボタンが md:hidden などで消える幅に合わせる（開いたまま画面を回す・ウィンドウを広げると、見えないドロワーが背景のスクロールとフォーカスを塞ぎ続けるため）。開いた時点で既にその幅以上なら即閉じるので、PC 幅でも使うドロワーには指定しない。省略時は従来どおり幅を見ない",
-        "open / onClose": "open: boolean（必須）で開閉を制御し、閉じる操作（スクリム・Esc 等）のたびに onClose を呼ぶ。閉じるのは呼び出し側が open を false にする"
-      }
+        "open / onClose": "open: boolean（必須）で開閉を制御し、閉じる操作（スクリム・Esc 等）のたびに onClose を呼ぶ。閉じるのは呼び出し側が open を false にする",
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
+      },
+      "rules": [
+        "native: onOpenComplete / onCloseComplete（issue #1094）は中の Sheet にそのまま渡す。決まりは native の Sheet と同じ"
+      ]
     },
     {
       "name": "ShareButtons",
@@ -2568,8 +2599,13 @@
         "aria-modal"
       ],
       "rules": [
-        "commerce のレビュー投稿で使う"
-      ]
+        "commerce のレビュー投稿で使う",
+        "native: onOpenComplete / onCloseComplete（issue #1094）は中の Sheet にそのまま渡す。決まりは native の Sheet と同じ"
+      ],
+      "props": {
+        "onOpenComplete": "(event: { shown: boolean }) => void — Native のみ。開き終わったときに 1 回（issue #1094）。Sheet は入場の動きが止まった所、Dialog は OS が出し終わった所（RN の Modal の onShow。Android はそのあとのフェード 200ms の後）。開き終わる前に閉じたら呼ばない。shown=false は OS の知らせが来ないまま上限（Sheet 0.8 秒・Dialog 1 秒）で開いた扱いにしたとき（iOS が出すのを断ったときなど）",
+        "onCloseComplete": "() => void — Native のみ。閉じ終わったときに必ず 1 回（issue #1094）。次の Sheet・Dialog・共有の窓はここから開く（iOS は閉じ切る前の窓に次を出すと断る。決め打ちの待ち時間は要らない）。iOS・Web は RN の Modal の onDismiss、Android は閉じる動きの終わり（フェード 200ms・Sheet と視差効果を減らす設定ではすぐ）。知らせが来なくても上限 1 秒で呼ぶ。開いたまま部品ごと外したら外した後に 1 回。閉じている途中で open を true に戻したら開く前（OS の閉じる動きが終わる前）に 1 回呼ぶので、そのときは別の窓を開かない（予約は開き直すときに取り消す）"
+      }
     },
     {
       "name": "SimplePagination",

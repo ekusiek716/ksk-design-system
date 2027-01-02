@@ -34,6 +34,8 @@ export {
   type SafeAreaInsets,
 } from "./safe-area"
 export { resolveTypo, type TypoVariant, type TypoStyle } from "./typography"
+// Sheet・Dialog ほか重ねる画面の「開き終わった」「閉じ終わった」の口の型（issue #1094）
+export { type ModalOpenCompleteEvent, type ModalTransitionProps } from "./modal-transition-events"
 export {
   resolveScrimAlignment,
   resolveScrimContentStyle,

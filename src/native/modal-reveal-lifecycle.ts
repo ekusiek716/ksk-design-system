@@ -32,6 +32,9 @@ export function createRevealLifecycle({
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   let revealedWithoutShow = false
+  // この open の入場が終わった（最終状態に着いた）ときに 1 回だけ呼ぶ（issue #1094）。
+  // 引数は onShow が届いていたか（保険で最終状態に置いたときは false）
+  let settled: ((shown: boolean) => void) | null = null
 
   const clearTimer = () => {
     if (timer) {
@@ -40,10 +43,23 @@ export function createRevealLifecycle({
     }
   }
 
-  const cancel = () => {
+  /** 世代を進めて、古い animation callback / timer を無効にする（この open の settled は残す） */
+  const bump = () => {
     generation += 1
     revealedWithoutShow = false
     clearTimer()
+  }
+
+  /** open の切り替え・unmount で呼ぶ。この open の settled も捨てる */
+  const cancel = () => {
+    bump()
+    settled = null
+  }
+
+  const notifySettled = (shown: boolean) => {
+    const notify = settled
+    settled = null
+    notify?.(shown)
   }
 
   const arm = (delay: number, run: () => void) => {
@@ -55,12 +71,18 @@ export function createRevealLifecycle({
     }, delay)
   }
 
-  /** open を検知した時点で呼ぶ。onShow が届かない環境のための保険。 */
-  const onOpen = (revealAtFinalState: () => void) => {
+  /**
+   * open を検知した時点で呼ぶ。onShow が届かない環境のための保険。
+   * onSettled は、この open の入場が終わったとき（アニメーションの完了・中断・保険）に 1 回だけ呼ぶ。
+   * 終わる前に cancel（閉じた・外した）したら呼ばない。
+   */
+  const onOpen = (revealAtFinalState: () => void, onSettled?: (shown: boolean) => void) => {
     cancel()
+    settled = onSettled ?? null
     arm(showFallbackDelay, () => {
       revealedWithoutShow = true
       revealAtFinalState()
+      notifySettled(false)
     })
   }
 
@@ -73,14 +95,18 @@ export function createRevealLifecycle({
       clearTimer()
       return
     }
-    cancel()
+    bump()
     const currentGeneration = generation
-    arm(animationFallbackDelay, revealAtFinalState)
+    arm(animationFallbackDelay, () => {
+      revealAtFinalState()
+      notifySettled(true)
+    })
 
     startAnimation((finished) => {
       if (generation !== currentGeneration) return
       clearTimer()
       if (!finished) revealAtFinalState()
+      notifySettled(true)
     })
   }
 

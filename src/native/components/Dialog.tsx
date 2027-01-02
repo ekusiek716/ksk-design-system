@@ -18,11 +18,17 @@ import {
   shouldStackDialogFooter,
 } from "../dialog-layout"
 import { resolveTypo } from "../typography"
+import { useModalTransitionEvents, MODAL_SHOW_FALLBACK_DELAY, type ModalTransitionProps } from "../modal-transition-events"
 import { ToastOutlet } from "./Toast"
+import { useReduceMotionState } from "./use-reduce-motion"
 
 export type DialogPosition = "center" | "top" | "fullscreen"
 
-export interface DialogProps {
+/**
+ * 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete`（issue #1094）は ModalTransitionProps から。
+ * Dialog は RN の Modal のフェード（animationType="fade"）で出入りする。
+ */
+export interface DialogProps extends ModalTransitionProps {
   open: boolean
   onClose: () => void
   title?: string
@@ -90,8 +96,21 @@ export function Dialog({
   dismissOnBackdrop = true,
   position = "center",
   safeArea = true,
+  onOpenComplete,
+  onCloseComplete,
 }: DialogProps) {
   const { theme, scales, mode } = useTheme()
+  // 開き終わった（OS が出し終わった）・閉じ終わった（OS が消し終わった）の知らせ（issue #1094）。
+  // 視差効果を減らす設定は Android の目安の時間（フェード 200ms）を 0 にするためだけに読む
+  const { reduceMotion } = useReduceMotionState()
+  const transition = useModalTransitionEvents({
+    open,
+    onOpenComplete,
+    onCloseComplete,
+    animationType: "fade",
+    reduceMotion,
+    openFallbackDelay: MODAL_SHOW_FALLBACK_DELAY,
+  })
   const insets = useSafeAreaInsets()
   const { fontScale } = useWindowDimensions()
   const isFullscreen = position === "fullscreen"
@@ -126,7 +145,14 @@ export function Dialog({
   const hasBody = Boolean(title) || Boolean(description) || React.Children.toArray(children).length > 0
 
   return (
-    <Modal visible={open} transparent={!isFullscreen} animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={open}
+      transparent={!isFullscreen}
+      animationType="fade"
+      onShow={transition.handleShow}
+      onDismiss={transition.handleDismiss}
+      onRequestClose={onClose}
+    >
       {/*
         キーボードを避ける唯一の持ち主（issue #1032）。iOS の RN の Modal はキーボードを上に重ねるだけなので、
         Modal の中身全体を包み、キーボードの高さぶん下を空ける（この包みは Modal の左上に置くので、包みの位置と

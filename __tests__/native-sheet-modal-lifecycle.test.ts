@@ -220,3 +220,98 @@ describe("createRevealLifecycle", () => {
     expect(startAnimation).toHaveBeenCalledTimes(1)
   })
 })
+
+// issue #1094: Sheet の「開き終わった」は入場が止まった所。onOpen に渡した onSettled を、この open につき 1 回だけ呼ぶ
+describe("createRevealLifecycle の onSettled（#1094）", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("onShow → アニメーション完了で 1 回だけ shown=true", () => {
+    vi.useFakeTimers()
+    const lifecycle = createRevealLifecycle(DELAYS)
+    const settled = vi.fn()
+    let complete: ((finished: boolean) => void) | undefined
+    lifecycle.onOpen(() => undefined, settled)
+    lifecycle.onModalShow((callback) => {
+      complete = callback
+    }, () => undefined)
+    expect(settled).not.toHaveBeenCalled()
+    complete?.(true)
+    complete?.(true)
+    vi.advanceTimersByTime(10_000)
+    expect(settled).toHaveBeenCalledTimes(1)
+    expect(settled).toHaveBeenCalledWith(true)
+  })
+
+  it("アニメーションが中断された・完了しないときも 1 回だけ shown=true（最終状態に置いた所）", () => {
+    vi.useFakeTimers()
+    const interrupted = createRevealLifecycle(DELAYS)
+    const a = vi.fn()
+    let complete: ((finished: boolean) => void) | undefined
+    interrupted.onOpen(() => undefined, a)
+    interrupted.onModalShow((callback) => {
+      complete = callback
+    }, () => undefined)
+    complete?.(false)
+    vi.advanceTimersByTime(10_000)
+    expect(a.mock.calls).toEqual([[true]])
+
+    const stuck = createRevealLifecycle(DELAYS)
+    const b = vi.fn()
+    stuck.onOpen(() => undefined, b)
+    stuck.onModalShow(() => undefined, () => undefined)
+    vi.advanceTimersByTime(299)
+    expect(b).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(b.mock.calls).toEqual([[true]])
+  })
+
+  it("onShow が届かないまま保険が切れたら shown=false。あとから onShow が来ても 2 回目は呼ばない", () => {
+    vi.useFakeTimers()
+    const lifecycle = createRevealLifecycle(DELAYS)
+    const settled = vi.fn()
+    lifecycle.onOpen(() => undefined, settled)
+    vi.advanceTimersByTime(800)
+    expect(settled.mock.calls).toEqual([[false]])
+    lifecycle.onModalShow((callback) => callback(true), () => undefined)
+    vi.advanceTimersByTime(10_000)
+    expect(settled).toHaveBeenCalledTimes(1)
+  })
+
+  it("入場が終わる前に cancel（閉じた・外した）したら呼ばない。遅れて届いた完了も捨てる", () => {
+    vi.useFakeTimers()
+    const lifecycle = createRevealLifecycle(DELAYS)
+    const settled = vi.fn()
+    let complete: ((finished: boolean) => void) | undefined
+    lifecycle.onOpen(() => undefined, settled)
+    lifecycle.onModalShow((callback) => {
+      complete = callback
+    }, () => undefined)
+    lifecycle.cancel()
+    complete?.(true)
+    vi.advanceTimersByTime(10_000)
+    expect(settled).not.toHaveBeenCalled()
+  })
+
+  it("閉じた後に遅れて届いた onShow（次の open 前）では呼ばない", () => {
+    vi.useFakeTimers()
+    const lifecycle = createRevealLifecycle(DELAYS)
+    const settled = vi.fn()
+    lifecycle.onOpen(() => undefined, settled)
+    lifecycle.cancel()
+    lifecycle.onModalShow((callback) => callback(true), () => undefined)
+    vi.advanceTimersByTime(10_000)
+    expect(settled).not.toHaveBeenCalled()
+  })
+
+  it("onSettled を渡さない使い方（Celebration）は従来どおり", () => {
+    vi.useFakeTimers()
+    const lifecycle = createRevealLifecycle(DELAYS)
+    const reveal = vi.fn()
+    lifecycle.onOpen(reveal)
+    vi.advanceTimersByTime(800)
+    expect(reveal).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
