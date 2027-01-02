@@ -60,8 +60,7 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      // desktopPointer: CI（Linux）でも手元と同じく hover できる PC として測る（vitest.browser-memory.ts）
-      provider: playwright(chromiumLaunchOptions(browserName, { desktopPointer: true })),
+      provider: playwright(chromiumLaunchOptions(browserName)),
       instances: [{ browser: browserName }],
     },
   },
