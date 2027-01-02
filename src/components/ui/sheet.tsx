@@ -25,7 +25,7 @@ import {
 import { SNAP_FLICK_VELOCITY } from "@/lib/motion/projection"
 import { rubberBandClampInverse } from "@/lib/motion/rubber-band"
 import { useHaptic } from "@/lib/haptics"
-import { useSheetMotion } from "@/lib/sheet-motion"
+import { useSheetMotion, type SheetEntry } from "@/lib/sheet-motion"
 import { useLatestRef } from "@/lib/use-latest-ref"
 import { computeVisualViewportKeyboardState } from "@/lib/use-visual-viewport-keyboard-inset"
 import {
@@ -141,8 +141,8 @@ interface SheetRootContextValue {
   openerAtOpen: OpenerSnapshot
   /** いま開いているか。下シート・snap・swipeToClose は閉じる動きの間だけ Content を残すのに使う */
   open: boolean
-  /** 開いた時刻（performance.now）。開いたまま Content が作り直されたときに入場を再生しないため */
-  openedAtRef: React.RefObject<number | null>
+  /** いま開いている回の入場の記録。開いたまま Content が作り直されたときに入場を再生しないため */
+  entryRef: React.RefObject<SheetEntry>
 }
 const SheetRootContext = React.createContext<SheetRootContextValue | null>(null)
 
@@ -638,14 +638,14 @@ function Sheet({
   const contentCountRef = React.useRef(0)
   const restoreFocusRef = React.useRef<HTMLElement | null>(null)
   const openerAtOpen = useOpenerSnapshot(actualOpen)
-  const openedAtRef = React.useRef<number | null>(null)
+  const entryRef = React.useRef<SheetEntry>({ left: 1 })
   React.useEffect(() => {
     openRef.current = actualOpen
   }, [actualOpen])
-  // 子の layout effect より後に走るので、Sheet ごと開いた状態でマウントしたときは子から null に見える
-  // （＝入場を再生する）。開いてからしばらくたって Content だけが作り直されたときは時刻が残っている。
+  // 閉じたら次の回の記録に替える。開いたときではなく閉じたときに替えるのは、子の layout effect・ref が
+  // ここより先に走り、開いた commit で始めた入場の記録を消してしまうため。
   useIsomorphicLayoutEffect(() => {
-    openedAtRef.current = actualOpen ? performance.now() : null
+    if (!actualOpen) entryRef.current = { left: 1 }
   }, [actualOpen])
 
   const rootCtx = React.useMemo<SheetRootContextValue>(
@@ -656,7 +656,7 @@ function Sheet({
       restoreFocusRef,
       openerAtOpen,
       open: actualOpen,
-      openedAtRef,
+      entryRef,
     }),
     [handleOpenChange, actualOpen, openerAtOpen]
   )
@@ -880,7 +880,7 @@ function useEdgeSheetMotion(
     open: rootCtx ? rootCtx.open : null,
     rest: 0,
     minOffset: 0,
-    openedAtRef: rootCtx?.openedAtRef,
+    entryRef: rootCtx?.entryRef,
     measureClosed: measure,
     write: (offset, fade) => {
       const el = sheetRef.current
@@ -1303,9 +1303,10 @@ function SheetContent({
   const plainAppliedRef = React.useRef(0)
   const plainMotion = useSheetMotion({
     open: plainMotionOn ? sheetRoot.open : null,
+    rootOpen: sheetRoot?.open,
     rest: 0,
     minOffset: 0,
-    openedAtRef: sheetRoot?.openedAtRef,
+    entryRef: sheetRoot?.entryRef,
     measureClosed: () => {
       const closed = measureBottomClosed(contentRef.current, plainAppliedRef.current)
       if (closed != null) plainClosedRef.current = closed
@@ -2840,7 +2841,7 @@ function SnapBottomSheetContent({
     // 比率（0〜1）で動かすので、止まる判定も比率の大きさにする（画面 800px で約 0.4px・4px/秒）
     restDelta: 0.0005,
     restSpeed: 0.005,
-    openedAtRef: sheetRoot?.openedAtRef,
+    entryRef: sheetRoot?.entryRef,
     measureClosed: () => (sheetRef.current && sheetRef.current.offsetHeight > 0 ? maxSnap : null),
     write: (offset, fade) => {
       const el = sheetRef.current
