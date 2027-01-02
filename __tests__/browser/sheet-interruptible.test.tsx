@@ -5,7 +5,7 @@ import * as React from "react"
 import { cdp, page } from "vitest/browser"
 import { Sheet, SheetContent, SheetTitle, type SnapPoint } from "@/components/ui/sheet"
 import { HapticsProvider, type HapticKind } from "@/lib/haptics"
-import { advance, restoreClock, stopClock } from "./manual-clock"
+import { advance, advanceUntil, restoreClock, stopClock } from "./manual-clock"
 import "@/index.css"
 
 /**
@@ -13,7 +13,8 @@ import "@/index.css"
  * 原則は docs/motion-feel.md（掴む・投げる・途中で掴み直す・端で粘る・動きを減らす設定）。
  *
  * jsdom はレイアウトしない（シートの高さが 0）ので、動きは一瞬で終わる扱いになり確かめられない。
- * ここでは本物の rAF と PointerEvent の timeStamp（実時間）で、
+ * ここでは本物の rAF と PointerEvent の timeStamp（実時間）か、動きの途中を作るテストでは止めた時計
+ * （manual-clock.ts。フレームが遅れた回に「途中」を通り過ぎないように）で、
  * - 開く途中・戻る途中・段を移る途中の 30% / 70% で掴んでも、見えている位置から指に付いてくる（跳ばない）
  * - 速く弾くと閉じる（その速さのまま下へ消える）、ゆっくり離すと戻る
  * - snap の一番上の段より上へ引くと重くなり、離すと戻る
@@ -52,10 +53,13 @@ async function mount(node: React.ReactElement) {
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function until(check: () => boolean, label: string, timeout = 3000) {
+/** detail は待ち切れたときだけ呼び、エラーに足す（何が起きていたかを切り分けるための値） */
+async function until(check: () => boolean, label: string, timeout = 3000, detail?: () => string) {
   const start = performance.now()
   while (!check()) {
-    if (performance.now() - start > timeout) throw new Error(`待ちきれなかった: ${label}`)
+    if (performance.now() - start > timeout) {
+      throw new Error(`待ちきれなかった: ${label}${detail ? `\n${detail()}` : ""}`)
+    }
     await frame()
   }
 }
@@ -175,17 +179,120 @@ async function openSwipeSheet(props: Parameters<typeof SwipeSheet>[0] = {}) {
   return content()!
 }
 
+/** 落ちたときの切り分け用: シートの今の状態 */
+function describeSheet(el: HTMLElement): string {
+  return [
+    `offsetHeight=${el.offsetHeight}`,
+    `innerHeight=${window.innerHeight}`,
+    `transform="${el.style.transform}"`,
+    `data-snap-active=${el.getAttribute("data-snap-active")}`,
+    `isConnected=${el.isConnected}`,
+  ].join(" ")
+}
+
 /** rest（px）の近くで、3 フレーム続けて動かなくなるまで待つ（ばねが行き過ぎて戻る途中は待つ） */
 async function settled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
   let still = 0
   let last = offsetOf(el, axis)
-  await until(() => {
-    const now = offsetOf(el, axis)
-    still = Math.abs(now - last) < 0.05 && Math.abs(now - rest) < 0.5 ? still + 1 : 0
-    last = now
-    return still >= 3
-  }, "止まる")
+  // 待ち切れたときに「フレームが来ていない・動き続けている・目標と違う所で止まっている」を見分けるための記録
+  const start = performance.now()
+  const startHeight = el.offsetHeight
+  const samples: { at: number; ms: number }[] = []
+  let count = 0
+  await until(
+    () => {
+      const now = offsetOf(el, axis)
+      count += 1
+      samples.push({ at: now, ms: performance.now() - start })
+      if (samples.length > 12) samples.shift()
+      still = Math.abs(now - last) < 0.05 && Math.abs(now - rest) < 0.5 ? still + 1 : 0
+      last = now
+      return still >= 3
+    },
+    "止まる",
+    3000,
+    () =>
+      [
+        `  目標 rest=${rest.toFixed(2)}px（${axis}） 最後の位置=${last.toFixed(2)}px 差=${(last - rest).toFixed(2)}px`,
+        // 1 回目の確認はフレームを待たずに行うので、来たフレームの数は確認の回数より 1 少ない
+        `  フレーム=${count - 1} 回 / 経過=${(performance.now() - start).toFixed(0)}ms 待ち始めの offsetHeight=${startHeight}`,
+        `  ${describeSheet(el)}`,
+        `  直近 ${samples.length} 回（位置px@経過ms）: ${samples.map((s) => `${s.at.toFixed(2)}@${s.ms.toFixed(0)}`).join(" ")}`,
+      ].join("\n")
+  )
 }
+
+// ── 止めた時計（manual-clock.ts）の下で使うもの ─────────────────────────────
+// 上の frame / wait / until / settled / moveBy は rAF・setTimeout を待つので、止めた時計の下では使わない。
+
+/** 時計を止めてから描く（until で出るのを待たない。出ていなければここで落とす） */
+async function mountStopped(node: React.ReactElement) {
+  stopClock()
+  await mount(node)
+  const el = content()
+  expect(el, "シートが出る").not.toBeNull()
+  return el!
+}
+
+/** 指のイベントを act で包んで送る。timeStamp は止めた時計の今（advance で進めた分だけ進む） */
+const send = (target: Element, type: string, [x, y]: [number, number], buttons = 1) =>
+  act(async () => pointer(target, type, x, y, buttons, performance.now()))
+
+/** moveBy の止めた時計版: 16ms ごとに (dx, dy) を steps 回に分けて動かす */
+async function sendMoves(target: Element, from: [number, number], dx: number, dy: number, steps: number) {
+  for (let i = 1; i <= steps; i++) {
+    advance(16)
+    await send(target, "pointermove", [from[0] + (dx * i) / steps, from[1] + (dy * i) / steps])
+  }
+  return [from[0] + dx, from[1] + dy] as [number, number]
+}
+
+/** settled の止めた時計版: 2 秒進めたら、rest（px）で止まっている */
+function expectSettled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
+  advance(2000)
+  const at = offsetOf(el, axis)
+  expect(Math.abs(at - rest), `rest=${rest} で止まる: 位置=${at} ${describeSheet(el)}`).toBeLessThan(0.5)
+  advance(48)
+  expect(offsetOf(el, axis), "止まったまま動かない").toBeCloseTo(at, 1)
+}
+
+/** 弾いて離した後、外れるまでの全フレームで閉じる向きへ進むだけ（戻らない）。perFrame = 離す直前の指の速さ（px / フレーム） */
+function expectThrownAway(el: HTMLElement, axis: "x" | "y", released: number, perFrame: number) {
+  let last = released
+  const steps: number[] = []
+  advanceUntil(() => {
+    if (!content()) return true
+    const now = offsetOf(el, axis)
+    expect(now, "戻らない").toBeGreaterThanOrEqual(last - 0.5)
+    steps.push(now - last)
+    last = now
+    return false
+  }, "外れる")
+  // 動き始めの 1 フレームで、離す直前の指の 1 フレームぶん以上進む（速さ 0 から加速し直すと届かない）
+  const first = steps.find((step) => step > 0.5) ?? 0
+  expect(first, `指の速さのまま: ${steps.map((step) => step.toFixed(1)).join(" ")}`).toBeGreaterThanOrEqual(perFrame)
+}
+
+/** 今の位置から開いた位置（0）までの progress（割合）を越えた最初のフレームまで進める */
+function advanceToward0(el: HTMLElement, progress: number, axis: "x" | "y" = "y") {
+  const from = offsetOf(el, axis)
+  expect(from, "動き始めは閉じた側にいる").toBeGreaterThan(0)
+  advanceUntil(() => 1 - offsetOf(el, axis) / from >= progress, `途中 ${progress}`)
+  expect(offsetOf(el, axis), "まだ動いている途中").toBeGreaterThan(5)
+}
+
+/** 開く途中で時計を止めたシート */
+async function openPartway(progress: number, props: Parameters<typeof SwipeSheet>[0] = {}) {
+  const el = await mountStopped(<SwipeSheet {...props} />)
+  advance(16)
+  advanceToward0(el, progress, props.side === "left" || props.side === "right" ? "x" : "y")
+  return el
+}
+
+const clickToggle = () =>
+  act(async () => {
+    document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
+  })
 
 describe("下シート（swipeToClose）: 出入り", () => {
   it("下から入って止まり、背景の暗さも合わせて濃くなる", async () => {
@@ -207,112 +314,103 @@ describe("下シート（swipeToClose）: 出入り", () => {
 
   it("閉じると下へ出ていき、出きったら外れる（閉じる動きの間は掴めない）", async () => {
     const onOpenChange = vi.fn()
-    const el = await openSwipeSheet({ onOpenChange })
-    await settled(el)
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await frame()
-    await frame()
+    const el = await mountStopped(<SwipeSheet onOpenChange={onOpenChange} />)
+    expectSettled(el)
+    await clickToggle()
+    advance(32)
     const leaving = offsetOf(el)
     expect(leaving).toBeGreaterThan(0)
     // 閉じる途中で掴んでも止まらない・戻らない
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 400)
-    await moveBy(handle, [100, 400], 0, -80, 3)
+    await send(handle, "pointerdown", [100, 400])
+    const at = await sendMoves(handle, [100, 400], 0, -80, 3)
+    expect(content(), "まだ閉じる途中").not.toBeNull()
     expect(offsetOf(el)).toBeGreaterThan(leaving)
-    pointer(handle, "pointerup", 100, 320, 0)
-    await until(() => content() == null, "外れる")
+    await send(handle, "pointerup", at, 0)
+    advanceUntil(() => content() == null, "外れる")
   })
 })
 
 describe("下シート（swipeToClose）: 開き直す", () => {
   it("閉じてから開き直しても、1 回目と同じ距離（画面の下のすぐ外）から入る", async () => {
-    const el = await openSwipeSheet()
-    await frame()
+    const el = await mountStopped(<SwipeSheet />)
+    advance(16)
     const firstStart = offsetOf(el)
-    await settled(el)
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await until(() => content() == null, "外れる")
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await until(() => content() != null, "また出る")
+    expect(firstStart).toBeGreaterThan(el.offsetHeight * 0.5)
+    expectSettled(el)
+    await clickToggle()
+    advanceUntil(() => content() == null, "外れる")
+    await clickToggle()
     const again = content()!
-    await frame()
+    expect(again, "また出る").not.toBeNull()
+    advance(16)
     // 前回の閉じた位置の記録が残っていると、2 倍遠く（画面の外の奥）から入ってくる
-    // （1 回目は最初のフレームで少し進んでいるので、比べるのは 2 割の幅で）
-    expect(offsetOf(again)).toBeLessThan(firstStart * 1.2)
-    expect(offsetOf(again)).toBeGreaterThan(firstStart * 0.7)
-    await settled(again)
+    expect(offsetOf(again)).toBeCloseTo(firstStart, 0)
+    expectSettled(again)
   })
 
   it("閉じる動きの間の Esc で、閉じたシートをもう一度「閉じる」と知らせない", async () => {
     const onOpenChange = vi.fn()
-    const el = await openSwipeSheet({ onOpenChange })
-    await settled(el)
+    const el = await mountStopped(<SwipeSheet onOpenChange={onOpenChange} />)
+    expectSettled(el)
     el.focus()
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
     expect(onOpenChange).toHaveBeenCalledTimes(1)
-    await frame()
-    expect(content()).not.toBeNull()
+    advance(32)
+    expect(content(), "まだ閉じる途中").not.toBeNull()
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
     expect(onOpenChange).toHaveBeenCalledTimes(1)
-    await until(() => content() == null, "外れる")
+    advanceUntil(() => content() == null, "外れる")
   })
 })
 
 describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   it.each([0.3, 0.7])("開く途中の %s で掴むと、その位置で止まり、指に 1:1 で付いてくる", async (progress) => {
-    const el = await openSwipeSheet()
-    await frame()
-    const from = offsetOf(el)
-    await until(() => 1 - offsetOf(el) / from >= progress, `開く途中 ${progress}`)
+    const el = await openPartway(progress)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
     const before = offsetOf(el)
-    pointer(handle, "pointerdown", 100, 300)
+    await send(handle, "pointerdown", [100, 300])
     // 押した瞬間に跳ばない（目標の 0 にも、始まりの位置にも飛ばない）
     expect(offsetOf(el)).toBeCloseTo(before, 1)
-    await frame()
-    await frame()
+    advance(32)
     expect(offsetOf(el)).toBeCloseTo(before, 1)
     // 掴んだ位置から指に 1:1
-    let at = await moveBy(handle, [100, 300], 0, 40, 4)
+    let at = await sendMoves(handle, [100, 300], 0, 40, 4)
     expect(offsetOf(el)).toBeCloseTo(before + 40, 0)
     // 開いた位置の近く（閉じる距離の手前）まで押し上げ、指を止めてからゆっくり離すと、開いた位置へ戻る
-    at = await moveBy(handle, at, 0, -(before + 40 - 20), 6)
+    at = await sendMoves(handle, at, 0, -(before + 40 - 20), 6)
     expect(offsetOf(el)).toBeCloseTo(20, 0)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    await settled(el)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
+    expectSettled(el)
     expect(content()).not.toBeNull()
   })
 
   it.each([0.3, 0.7])("ドラッグを離して戻る途中の %s で掴んでも跳ばない", async (progress) => {
-    const el = await openSwipeSheet()
-    await settled(el)
+    const el = await mountStopped(<SwipeSheet />)
+    expectSettled(el)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 300)
-    const at = await moveBy(handle, [100, 300], 0, 100, 5)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    const from = offsetOf(el)
-    expect(from).toBeGreaterThan(60)
-    await until(() => 1 - offsetOf(el) / from >= progress, `戻る途中 ${progress}`)
+    await send(handle, "pointerdown", [100, 300])
+    let at = await sendMoves(handle, [100, 300], 0, 100, 5)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
+    expect(offsetOf(el)).toBeGreaterThan(60)
+    advanceToward0(el, progress)
     const before = offsetOf(el)
-    pointer(handle, "pointerdown", 100, 500)
+    await send(handle, "pointerdown", [100, 500])
     expect(offsetOf(el)).toBeCloseTo(before, 1)
-    await moveBy(handle, [100, 500], 0, 20, 2)
+    // 押したまま時間が進んでも、戻る動きの続きをしない（押した瞬間は時計が進んでいないので、ここで確かめる）
+    advance(32)
+    expect(offsetOf(el)).toBeCloseTo(before, 1)
+    at = await sendMoves(handle, [100, 500], 0, 20, 2)
     expect(offsetOf(el)).toBeCloseTo(before + 20, 0)
-    await wait(120)
-    pointer(handle, "pointerup", 100, 520, 0)
-    await settled(el)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
+    expectSettled(el)
   })
 
   it("開く途中で掴んで上（開く向き）へ押しても、見えている位置から指に 1:1 で付いてくる", async () => {
@@ -350,19 +448,16 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   })
 
   it("開く途中をマウスで押し、ドラッグと決まる前にシートの外で離しても、止まったまま残らない", async () => {
-    const el = await openSwipeSheet()
-    await frame()
-    const from = offsetOf(el)
-    await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+    const el = await openPartway(0.4)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 300)
+    await send(handle, "pointerdown", [100, 300])
     const held = offsetOf(el)
-    await frame()
+    advance(32)
     expect(offsetOf(el)).toBeCloseTo(held, 1)
     // 背景（シートの外）へ出て、そこで離す
-    pointer(overlay()!, "pointermove", 100, 290)
-    pointer(overlay()!, "pointerup", 100, 290, 0)
-    await settled(el)
+    await send(overlay()!, "pointermove", [100, 290])
+    await send(overlay()!, "pointerup", [100, 290], 0)
+    expectSettled(el)
     expect(content()).not.toBeNull()
   })
 
@@ -378,17 +473,12 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
       return EventTarget.prototype.removeEventListener.apply(this, args as never)
     })
     try {
-      const el = await openSwipeSheet()
-      await frame()
-      const from = offsetOf(el)
-      await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
-      pointer(el.querySelector("[data-sheet-drag-handle]")!, "pointerdown", 100, 300)
+      const el = await openPartway(0.4)
+      await send(el.querySelector("[data-sheet-drag-handle]")!, "pointerdown", [100, 300])
       expect(added.length).toBeGreaterThan(0)
       // 離さないまま、外から閉じる
-      await act(async () => {
-        document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-      })
-      await until(() => content() == null, "閉じて外れる")
+      await clickToggle()
+      advanceUntil(() => content() == null, "閉じて外れる")
       for (const listener of added) expect(removed).toContain(listener)
     } finally {
       add.mockRestore()
@@ -397,41 +487,32 @@ describe("下シート（swipeToClose）: 途中で掴み直す", () => {
   })
 
   it("掴んで動かさずに離す（タップ）と、開く動きの続きをする", async () => {
-    const el = await openSwipeSheet()
-    await frame()
-    const from = offsetOf(el)
-    await until(() => 1 - offsetOf(el) / from >= 0.4, "開く途中")
+    const el = await openPartway(0.4)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 300)
+    await send(handle, "pointerdown", [100, 300])
     const held = offsetOf(el)
-    pointer(handle, "pointerup", 100, 300, 0)
-    await frame()
-    await frame()
+    await send(handle, "pointerup", [100, 300], 0)
+    // 続きは止まった位置から（跳ばない）。1 フレーム目は時計の起点なので、動くのは 2 フレーム目から
+    expect(offsetOf(el)).toBeCloseTo(held, 1)
+    advance(32)
     expect(offsetOf(el)).toBeLessThan(held)
-    await settled(el)
+    expect(offsetOf(el)).toBeGreaterThan(held * 0.5)
+    expectSettled(el)
   })
 })
 
 describe("下シート（swipeToClose）: 投げる", () => {
   it("短い距離でも速く弾くと閉じ、離した位置からその速さのまま下へ消える（0 へ跳ね戻らない）", async () => {
     const onOpenChange = vi.fn()
-    const el = await openSwipeSheet({ onOpenChange })
-    await settled(el)
+    const el = await mountStopped(<SwipeSheet onOpenChange={onOpenChange} />)
+    expectSettled(el)
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 300)
-    const at = await moveBy(handle, [100, 300], 0, 60, 3)
+    await send(handle, "pointerdown", [100, 300])
+    const at = await sendMoves(handle, [100, 300], 0, 60, 3)
     const released = offsetOf(el)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    await send(handle, "pointerup", at, 0)
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    // 離した後の各フレームで、位置は下へ進むだけ（戻らない）
-    let last = released
-    for (let i = 0; i < 4; i++) {
-      await frame()
-      const now = content() ? offsetOf(el) : Infinity
-      expect(now).toBeGreaterThanOrEqual(last - 0.5)
-      last = now
-    }
-    await until(() => content() == null, "外れる")
+    expectThrownAway(el, "y", released, 60 / 3)
   })
 
   it("同じ距離でも、指を止めてからゆっくり離すと閉じずに戻る", async () => {
@@ -472,52 +553,47 @@ describe("下シート（swipeToClose）: 投げる", () => {
 describe("横ドロワー（swipeToClose）", () => {
   it("速く弾くと閉じる向きへそのまま出ていき、背景の暗さも連動する（0 へ跳ね戻らない）", async () => {
     const onOpenChange = vi.fn()
-    const el = await openSwipeSheet({ side: "right", onOpenChange })
-    await settled(el, "x")
+    const el = await mountStopped(<SwipeSheet side="right" onOpenChange={onOpenChange} />)
+    expectSettled(el, "x")
     const body = el.querySelector('[data-testid="blank"]')!
-    pointer(body, "pointerdown", 200, 300)
-    const at = await moveBy(body, [200, 300], 60, 0, 3)
+    await send(body, "pointerdown", [200, 300])
+    const at = await sendMoves(body, [200, 300], 60, 0, 3)
     expect(offsetOf(el, "x")).toBeGreaterThan(40)
     expect(opacityOf(overlay())).toBeLessThan(1)
     const released = offsetOf(el, "x")
-    pointer(body, "pointerup", at[0], at[1], 0)
+    await send(body, "pointerup", at, 0)
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    await frame()
-    if (content()) expect(offsetOf(el, "x")).toBeGreaterThanOrEqual(released - 0.5)
-    await until(() => content() == null, "外れる")
+    expectThrownAway(el, "x", released, 60 / 3)
   })
 
   it("開く途中で掴んで開く向き（左）へ押しても、見えている位置から指に付いてくる", async () => {
-    const el = await openSwipeSheet({ side: "right" })
-    await frame()
-    const from = offsetOf(el, "x")
-    await until(() => 1 - offsetOf(el, "x") / from >= 0.4, "開く途中")
+    const el = await openPartway(0.4, { side: "right" })
     const body = el.querySelector('[data-testid="blank"]')!
-    pointer(body, "pointerdown", 200, 300)
+    await send(body, "pointerdown", [200, 300])
     const before = offsetOf(el, "x")
-    const at = await moveBy(body, [200, 300], -30, 0, 2)
+    const at = await sendMoves(body, [200, 300], -30, 0, 2)
     expect(offsetOf(el, "x")).toBeCloseTo(before - 30, 0)
-    pointer(body, "pointerup", at[0], at[1], 0)
-    await settled(el, "x")
+    await send(body, "pointerup", at, 0)
+    expectSettled(el, "x")
     expect(content()).not.toBeNull()
   })
 
   it("開く途中で掴むと、その位置から指に付いてくる", async () => {
-    const el = await openSwipeSheet({ side: "right" })
-    await frame()
-    const from = offsetOf(el, "x")
-    await until(() => 1 - offsetOf(el, "x") / from >= 0.5, "開く途中")
+    const el = await openPartway(0.5, { side: "right" })
     const body = el.querySelector('[data-testid="blank"]')!
     const before = offsetOf(el, "x")
-    pointer(body, "pointerdown", 200, 300)
+    await send(body, "pointerdown", [200, 300])
     expect(offsetOf(el, "x")).toBeCloseTo(before, 1)
-    let at = await moveBy(body, [200, 300], 30, 0, 3)
+    // 押したまま時間が進んでも、開く動きの続きをしない
+    advance(32)
+    expect(offsetOf(el, "x")).toBeCloseTo(before, 1)
+    let at = await sendMoves(body, [200, 300], 30, 0, 3)
     expect(offsetOf(el, "x")).toBeCloseTo(before + 30, 0)
     // 開いた位置の近くまで戻してから、ゆっくり離すと開いた位置へ戻る
-    at = await moveBy(body, at, -(before + 30 - 10), 0, 4)
-    await wait(120)
-    pointer(body, "pointerup", at[0], at[1], 0)
-    await settled(el, "x")
+    at = await sendMoves(body, at, -(before + 30 - 10), 0, 4)
+    advance(120)
+    await send(body, "pointerup", at, 0)
+    expectSettled(el, "x")
   })
 })
 
@@ -552,30 +628,27 @@ describe("snap（2 段）", () => {
   })
 
   it("上へ引いて離し、戻る途中（まだ一番上の段より上）で掴んでも、端の方へ跳ばない", async () => {
-    await mount(<SnapSheet initial={0.9} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await settled(el)
+    const el = await mountStopped(<SnapSheet initial={0.9} />)
+    expectSettled(el)
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 300)
-    const at = await moveBy(handle, [100, 300], 0, -200, 6)
+    await send(handle, "pointerdown", [100, 300])
+    const at = await sendMoves(handle, [100, 300], 0, -200, 6)
     const pulled = offsetOf(el)
     expect(pulled).toBeLessThan(-30)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    await until(() => offsetOf(el) > pulled * 0.6, "戻る途中")
+    advance(120)
+    await send(handle, "pointerup", at, 0)
+    advanceUntil(() => offsetOf(el) > pulled * 0.6, "戻る途中")
     const caught = offsetOf(el)
     expect(caught).toBeLessThan(-5)
-    pointer(handle, "pointerdown", 100, 300)
+    await send(handle, "pointerdown", [100, 300])
     expect(offsetOf(el)).toBeCloseTo(caught, 1)
-    await frame()
-    pointer(handle, "pointermove", 100, 298)
+    await sendMoves(handle, [100, 300], 0, -2, 1)
     // 上へ 2px 引いた: 見えている位置から少しだけ上へ（0 の方へ跳ばない）
     expect(offsetOf(el)).toBeLessThanOrEqual(caught + 0.05)
     expect(offsetOf(el)).toBeGreaterThan(caught - 2)
-    await wait(120)
-    pointer(handle, "pointerup", 100, 298, 0)
-    await settled(el)
+    advance(120)
+    await send(handle, "pointerup", [100, 298], 0)
+    expectSettled(el)
   })
 
   it("下の段から短く速く上へ弾くと上の段へ、ゆっくり離すと元の段へ戻る（着地の予測）", async () => {
@@ -602,26 +675,25 @@ describe("snap（2 段）", () => {
   })
 
   it.each([0.3, 0.7])("段を下へ移る途中の %s で掴んでも跳ばない（閉じる向きへ動いている途中）", async (progress) => {
-    await mount(<SnapSheet initial={0.9} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await settled(el)
+    const el = await mountStopped(<SnapSheet initial={0.9} />)
+    expectSettled(el)
     el.focus()
     await act(async () => {
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))
     })
     const target = (0.5 / 0.9) * el.offsetHeight
-    await until(() => offsetOf(el) / target >= progress, `下へ移る途中 ${progress}`)
+    advanceUntil(() => offsetOf(el) / target >= progress, `下へ移る途中 ${progress}`)
     const handle = handleOf(el)
     const before = offsetOf(el)
-    pointer(handle, "pointerdown", 100, 400)
+    expect(before, "まだ下の段に着いていない").toBeLessThan(target - 5)
+    await send(handle, "pointerdown", [100, 400])
     expect(offsetOf(el)).toBeCloseTo(before, 1)
-    await frame()
+    advance(32)
     expect(offsetOf(el)).toBeCloseTo(before, 1)
-    await moveBy(handle, [100, 400], 0, 20, 2)
+    const at = await sendMoves(handle, [100, 400], 0, 20, 2)
     expect(offsetOf(el)).toBeCloseTo(before + 20, 0)
-    await wait(120)
-    pointer(handle, "pointerup", 100, 420, 0)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
   })
 
   it("制御版で親が段を変えなかったら、離したあと親の段へ戻る（見た目と activeSnapPoint をずらさない）", async () => {
@@ -698,27 +770,21 @@ describe("下シート（swipeToClose なし）", () => {
         </>
       )
     }
-    await mount(<Plain />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await frame()
+    const el = await mountStopped(<Plain />)
+    advance(16)
     const firstStart = offsetOf(el)
     expect(firstStart).toBeGreaterThan(100)
-    await until(() => el.style.transform === "", "止まって transform を外す")
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await frame()
-    await frame()
+    advanceUntil(() => el.style.transform === "", "止まって transform を外す")
+    await clickToggle()
+    advance(32)
+    expect(content(), "まだ閉じる途中").not.toBeNull()
     expect(offsetOf(el)).toBeGreaterThan(0)
-    await until(() => content() == null, "外れる")
+    advanceUntil(() => content() == null, "外れる")
     // 開き直しても同じ距離から入る
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await until(() => content() != null, "また出る")
-    await frame()
-    expect(offsetOf(content()!)).toBeLessThan(firstStart * 1.2)
+    await clickToggle()
+    expect(content(), "また出る").not.toBeNull()
+    advance(16)
+    expect(offsetOf(content()!)).toBeCloseTo(firstStart, 0)
   })
 })
 
@@ -727,28 +793,26 @@ describe("動きを減らす設定", () => {
     await cdp().send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     })
-    const el = await openSwipeSheet()
-    await frame()
+    const el = await mountStopped(<SwipeSheet />)
+    advance(32)
     expect(offsetOf(el)).toBe(0)
     expect(opacityOf(el)).toBeLessThan(1)
-    await until(() => opacityOf(el) === 1, "フェードで出る")
+    advanceUntil(() => opacityOf(el) === 1, "フェードで出る")
     const handle = el.querySelector("[data-sheet-drag-handle]")!
-    pointer(handle, "pointerdown", 100, 300)
-    const at = await moveBy(handle, [100, 300], 0, 50, 5)
+    await send(handle, "pointerdown", [100, 300])
+    const at = await sendMoves(handle, [100, 300], 0, 50, 5)
     expect(offsetOf(el)).toBeCloseTo(50, 0)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
     // 離した後の着地は動かさずに置く
-    await frame()
+    advance(16)
     expect(offsetOf(el)).toBe(0)
-    await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="toggle"]')!.click()
-    })
-    await frame()
-    await frame()
+    await clickToggle()
+    advance(32)
+    expect(content(), "まだ消える途中").not.toBeNull()
     expect(offsetOf(el)).toBe(0)
     expect(opacityOf(el)).toBeLessThan(1)
-    await until(() => content() == null, "フェードで消えて外れる")
+    advanceUntil(() => content() == null, "フェードで消えて外れる")
   })
 })
 
@@ -870,8 +934,11 @@ describe("snap（2 段）: 段に落ち着いたときの触覚", () => {
     const el = await open(onHaptic, "rejecting")
     await drag(el, -330, 5, 120)
     await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
-    expect(el.getAttribute("data-snap-active")).toBe("0.4")
-    expect(onHaptic).not.toHaveBeenCalled()
+    expect(el.getAttribute("data-snap-active"), `元の段のまま: ${describeSheet(el)}`).toBe("0.4")
+    expect(
+      onHaptic,
+      `鳴らさない: 呼ばれた引数=${JSON.stringify(onHaptic.mock.calls)} 位置=${offsetOf(el).toFixed(2)}px ${describeSheet(el)}`
+    ).not.toHaveBeenCalled()
   })
 
   it("下へ弾いて閉じるときは鳴らさない（閉じる操作の触覚は足さない）", async () => {
@@ -987,31 +1054,32 @@ describe("snap（2 段）: 中身から引く", () => {
   })
 
   it("マウス: 一番上の段へ移る途中なら、中身から上へ引いても見えている位置で掴み、指に付いてくる", async () => {
-    const { el, rest } = await openBody(0.4)
+    const el = await mountStopped(<BodySheet initial={0.4} />)
+    const rest = (0.5 / 0.9) * el.offsetHeight
+    expectSettled(el, "y", rest)
     el.focus()
     await act(async () => {
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }))
     })
     expect(el.getAttribute("data-snap-active")).toBe("0.9")
-    await until(() => offsetOf(el) < rest * 0.75, "上へ移る途中")
+    advanceUntil(() => offsetOf(el) < rest * 0.75, "上へ移る途中")
     const body = el.querySelector<HTMLElement>('[data-testid="body"]')!
-    pointer(body, "pointerdown", 100, 700)
-    await frame()
-    pointer(body, "pointermove", 100, 690)
+    await send(body, "pointerdown", [100, 700])
+    // 遊び幅（6px）を越えて向きが決まった所で掴む
+    let at = await sendMoves(body, [100, 700], 0, -10, 1)
     const caught = offsetOf(el)
     expect(caught).toBeGreaterThan(rest * 0.3)
-    let at = await moveBy(body, [100, 690], 0, -50, 3)
-    await wait(100)
+    at = await sendMoves(body, at, 0, -50, 3)
+    advance(100)
     // 掴んだので、ばねの続きで一番上まで行かず、指の分だけ上がった所に留まる
     expect(offsetOf(el)).toBeCloseTo(caught - 50, 0)
     expect(scroller(el).scrollTop).toBe(0)
-    // 掴む位置はフレームの刻みで 50px ほど揺れ、ここで離すと段の中間（rest の半分）のどちら側かが
-    // 決まらない（中間より下なら、仕様どおり下の段へ戻る）。上の段に近い所まで引いてから、止めて離す
-    at = await moveBy(body, at, 0, rest * 0.25 - (caught - 50), 4)
+    // 段の中間（rest の半分）より下で離すと、仕様どおり下の段へ戻る。上の段に近い所まで引いてから、止めて離す
+    at = await sendMoves(body, at, 0, rest * 0.25 - (caught - 50), 4)
     expect(offsetOf(el)).toBeCloseTo(rest * 0.25, 0)
-    await wait(120)
-    pointer(body, "pointerup", at[0], at[1], 0)
-    await settled(el)
+    advance(120)
+    await send(body, "pointerup", at, 0)
+    expectSettled(el)
     expect(el.getAttribute("data-snap-active")).toBe("0.9")
   })
 
