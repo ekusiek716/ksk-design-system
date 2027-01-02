@@ -10,6 +10,9 @@ import { Spinner } from "@/components/ui/spinner"
 import { StatusActionBadge } from "@/components/ui/status-action-badge"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { SubNav } from "@/components/ui/sub-nav"
+import { KanbanColumn } from "@/components/patterns/kanban-column"
+import { KebabMenu } from "@/components/patterns/admin/kebab-menu"
 import "@/index.css"
 
 /**
@@ -269,5 +272,166 @@ describe("直しで見た目が変わらない（issue #1093）", () => {
     expect(contentRect.left).toBeGreaterThanOrEqual(0)
     expect(contentRect.right).toBeLessThanOrEqual(window.innerWidth)
     await userEvent.keyboard("{Escape}")
+  })
+})
+
+/**
+ * #1093 と同じ原因の残り（issue #1098）。SubNav は項目に description / title があると各タブの中に、
+ * KanbanColumn は count を渡すと見出しの中に、DS 自身が隠し文字（sr-only）を置く。
+ * 以前は SubNav の横に送る箱（tablist）にも KanbanColumn の列（section）にも position が無く、
+ * 隠し文字の基準が箱より外になって、右の方のタブ・列の隠し文字でページ全体が横に送れた。
+ * （chip で sticky のときだけは箱そのものが sticky なので起きなかった）
+ */
+const subNavItems = Array.from({ length: 10 }, (_, i) => ({
+  value: `t${i}`,
+  label: `タブ項目${i + 1}`,
+  // description と、その短い別名の title の両方の道を通す
+  ...(i % 2 === 0 ? { description: `タブ項目${i + 1} の説明` } : { title: `タブ項目${i + 1} の補足` }),
+}))
+
+const SUB_NAV_CASES = [
+  ["underline", false],
+  ["underline", true],
+  ["chip", false],
+  ["chip", true],
+] as const
+
+function SubNavWithDescriptions({ variant, sticky }: { variant: "underline" | "chip"; sticky: boolean }) {
+  const [value, setValue] = React.useState("t0")
+  return <SubNav items={subNavItems} value={value} onChange={setValue} variant={variant} sticky={sticky} />
+}
+
+function KanbanBoard() {
+  // 見本（Components/KanbanColumn の Board）と同じ、使う側が作る横に送る箱。relative は付けない
+  return (
+    <div data-testid="board" className="flex gap-4 overflow-x-auto p-4">
+      {["未着手", "進行中", "確認待ち", "完了"].map((title, i) => (
+        <KanbanColumn
+          key={title}
+          title={title}
+          count={i + 1}
+          tone="neutral"
+          action={<KebabMenu aria-label={`${title}の操作`} items={[{ label: "並べ替え" }, { label: "削除" }]} />}
+        >
+          <Card elevation="none" className="p-3">
+            <p className="typo-body-md text-[var(--Text-High-Emphasis)]">{title}のカード</p>
+          </Card>
+        </KanbanColumn>
+      ))}
+    </div>
+  )
+}
+
+describe("SubNav・KanbanColumn の隠し文字がページを広げない（issue #1098）", () => {
+  for (const [variant, sticky] of SUB_NAV_CASES) {
+    it.each(WIDTHS)(`SubNav（${variant}${sticky ? "・sticky" : ""}）: 幅 %d でページが横に送れない`, async (width) => {
+      await mount(<SubNavWithDescriptions variant={variant} sticky={sticky} />, width)
+      const tablist = container!.querySelector<HTMLElement>('[role="tablist"]')!
+      // タブは画面に入りきらない（隠し文字を切るのは箱のスクロール）
+      expect(tablist.scrollWidth).toBeGreaterThan(tablist.clientWidth)
+      expect(container!.querySelectorAll('[role="tab"] .sr-only')).toHaveLength(subNavItems.length)
+      expect(pageOverflowX()).toBe(0)
+    })
+  }
+
+  it.each(WIDTHS)("KanbanColumn（count あり）: 幅 %d でページが横に送れない", async (width) => {
+    await mount(<KanbanBoard />, width)
+    const board = container!.querySelector<HTMLElement>('[data-testid="board"]')!
+    expect(board.scrollWidth).toBeGreaterThan(board.clientWidth)
+    expect(container!.querySelectorAll('[data-slot="kanban-column"] h3 .sr-only')).toHaveLength(4)
+    // 見出しの読み上げは件数を含んだまま（隠し文字を包む箱は文字を足さない）
+    expect(container!.querySelector('[data-slot="kanban-column"] h3')!.textContent).toBe("未着手（1件）")
+    expect(pageOverflowX()).toBe(0)
+  })
+})
+
+describe("直しで見た目が変わらない（issue #1098）", () => {
+  it.each(["underline", "chip"] as const)(
+    "SubNav（%s・sticky）はページを送っても上に貼り付いたまま",
+    async (variant) => {
+      // chip は箱そのものが sticky。直しで足した relative より sticky が勝つ（クラスの合成で relative が落ちる）。
+      // underline は外の div が sticky で、relative は中の箱なので競合しない
+      await mount(
+        <div>
+          <div style={{ height: 120 }}>上の中身</div>
+          <SubNavWithDescriptions variant={variant} sticky />
+          <div style={{ height: 2000 }}>下の中身</div>
+        </div>,
+        390,
+      )
+      const nav = container!.querySelector<HTMLElement>('[data-slot="sub-nav"]')!
+      expect(getComputedStyle(nav).position).toBe("sticky")
+      try {
+        window.scrollTo(0, 400)
+        await waitFor(() => window.scrollY === 400)
+        expect(nav.getBoundingClientRect().top).toBeCloseTo(0, 0)
+        // 貼り付いたタブは下の中身より上に重なり、押せる
+        const tab = container!.querySelector<HTMLElement>('[role="tab"]')!
+        const rect = tab.getBoundingClientRect()
+        expect(tab.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true)
+      } finally {
+        // 失敗しても次のテストにページの送りを残さない
+        window.scrollTo(0, 0)
+      }
+    },
+  )
+
+  it("KanbanColumn の見出しの KebabMenu は、ボタンの真下に開く", async () => {
+    // 回帰の見張り: メニューは Portal で body に出るので、列の基準（relative）の変化を受けない
+    // （直す前も通る。直しでメニューの位置がずれていないことの確認）
+    await mount(<KanbanBoard />, 390)
+    const board = container!.querySelector<HTMLElement>('[data-testid="board"]')!
+    const kebab = container!.querySelectorAll<HTMLElement>('[data-slot="kanban-column"] button[aria-haspopup]')[1]
+    // 2 列目のメニューのボタンが画面に入るまで箱を送る
+    board.scrollLeft = Math.max(0, kebab.getBoundingClientRect().right - (window.innerWidth - 20))
+    await userEvent.click(kebab)
+    const contentOf = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')
+    await waitFor(() => (contentOf()?.getBoundingClientRect().height ?? 0) > 0)
+    // メニューは上から滑り込む入場の動きがあるので、動きが終わってから測る
+    await act(async () => {
+      await Promise.all(contentOf()!.getAnimations({ subtree: true }).map((a) => a.finished))
+    })
+    const buttonRect = kebab.getBoundingClientRect()
+    const contentRect = contentOf()!.getBoundingClientRect()
+    expect(contentRect.top).toBeGreaterThanOrEqual(buttonRect.bottom)
+    expect(contentRect.top - buttonRect.bottom).toBeLessThanOrEqual(8)
+    // 右端そろえ（align="end"）。メニューの右端はボタンの右端にそろい、画面からはみ出さない
+    expect(contentRect.right).toBeCloseTo(buttonRect.right, 0)
+    expect(contentRect.left).toBeGreaterThanOrEqual(0)
+    await userEvent.keyboard("{Escape}")
+  })
+
+  it("KanbanColumn: transform で隣の列の上へ動かしたカードは、隣の列の面・見出しより手前に描かれる", async () => {
+    // 使う側のドラッグの形（dnd-kit を DragOverlay なしで使うなど、カードを z-index なしの transform で動かす）。
+    // 列（section）や見出し（h3）に position を付けると、後ろの列の面・見出しの文字がドラッグ中のカードより
+    // 手前に描かれ、カードが隠れる。直しは件数の隠し文字を包む小さな箱だけに relative を付けている
+    await mount(
+      <div className="flex gap-4 p-4">
+        <KanbanColumn title="未着手" count={1} tone="neutral">
+          <div
+            data-testid="dragging"
+            style={{ transform: "translate(200px, -44px)" }}
+            className="rounded-md bg-[var(--Surface-Primary)] p-3 text-[var(--Text-High-Emphasis)]"
+          >
+            ドラッグ中のカード
+          </div>
+        </KanbanColumn>
+        <KanbanColumn title="進行中" count={0} tone="info" />
+      </div>,
+      1280,
+    )
+    const dragging = container!.querySelector<HTMLElement>('[data-testid="dragging"]')!
+    const next = container!.querySelectorAll<HTMLElement>('[data-slot="kanban-column"]')[1]
+    const card = dragging.getBoundingClientRect()
+    const nextRect = next.getBoundingClientRect()
+    const heading = next.querySelector("h3")!.getBoundingClientRect()
+    // カードは隣の列の見出しと面に重なっている（前提）
+    expect(card.right).toBeGreaterThan(heading.left + 8)
+    expect(card.top).toBeLessThan(heading.top + heading.height / 2)
+    // 隣の列の見出しの文字の上・隣の列の面の上のどちらも、いちばん手前はドラッグ中のカード
+    const overHeading = document.elementFromPoint(heading.left + 8, heading.top + heading.height / 2)
+    const overColumn = document.elementFromPoint((nextRect.left + card.right) / 2, card.bottom - 4)
+    expect(dragging.contains(overHeading)).toBe(true)
+    expect(dragging.contains(overColumn)).toBe(true)
   })
 })

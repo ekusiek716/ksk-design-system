@@ -58,7 +58,10 @@ function SubNav({
         data-variant="chip"
         ref={scrollRef}
         className={cn(
-          "flex gap-2 overflow-x-auto scrollbar-hide px-1 py-3",
+          // relative: タブの中の読み上げ用の隠し文字（sr-only は absolute）の基準をこの箱にして、
+          // 箱のスクロールで切る。static だと基準が外になり、右の方のタブの隠し文字でスマホのページ
+          // 全体が横にずれた（issue #1098）。sticky のときは下の sticky が勝つ（sticky も基準になる）
+          "relative flex gap-2 overflow-x-auto scrollbar-hide px-1 py-3",
           sticky && "sticky top-0 z-[var(--Z-Sticky)] bg-[var(--Surface-Primary)]",
           className
         )}
@@ -118,9 +121,11 @@ function SubNav({
         className
       )}
     >
+      {/* relative: タブの中の隠し文字（sr-only）の基準をこの箱にして、箱のスクロールで切る（issue #1098）。
+          外の div が sticky でも、基準が箱の外になると切られない */}
       <div
         ref={scrollRef}
-        className="flex overflow-x-auto scrollbar-hide px-1"
+        className="relative flex overflow-x-auto scrollbar-hide px-1"
         role="tablist"
       >
         {items.map((item) => {
