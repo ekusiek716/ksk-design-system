@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
+import { expect, userEvent, within } from "storybook/test"
 import { Text as RNText, View } from "react-native"
 import { ThemeProvider, useTheme } from "./theme/ThemeProvider"
 import { SafeAreaInsetsProvider } from "./theme/SafeAreaInsetsProvider"
 import { AppHeader } from "./components/AppHeader"
 import { Button } from "./components/Button"
 import { Dialog } from "./components/Dialog"
+import { Sheet } from "./components/Sheet"
 import { Scrim } from "./components/Scrim"
 import { ActionTile, QuickActionGrid } from "./components/QuickActionGrid"
 import { CheckboxGroup } from "./components/CheckboxGroup"
@@ -249,6 +251,96 @@ function DialogFullscreenDemo() {
 /** issue #351: web の `DialogContent position="fullscreen"` に対応する native プリセット。 */
 export const DialogFullscreen: Story = {
   render: () => <DialogFullscreenDemo />,
+}
+
+function ModalHandoffDemo() {
+  const { theme } = useTheme()
+  const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [sheetOpen, setSheetOpen] = React.useState(false)
+  const [log, setLog] = React.useState<string[]>([])
+  // 閉じ終わったら開く次の窓（予約は 1 つ。キャンセルで閉じたときは何も開かない）
+  const nextRef = React.useRef<(() => void) | null>(null)
+  const push = (line: string) => setLog((lines) => [...lines.slice(-5), line])
+  return (
+    <View style={{ gap: 12 }}>
+      <Button
+        onPress={() => {
+          // 開き直すときは「閉じ終わったら開く」予約を取り消す（閉じている途中で開き直すと、
+          // onCloseComplete は OS が閉じ切る前に届き、開き直した確認の上に次の窓を出すことになる）
+          nextRef.current = null
+          setDialogOpen(true)
+        }}
+      >
+        確認を開く
+      </Button>
+      <RNText style={{ color: theme.text["medium-emphasis"] }}>
+        {log.length > 0 ? log.join("\n") : "知らせの記録（開くと、ここに開き終わり・閉じ終わりが出ます）"}
+      </RNText>
+      <Dialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title="このカメラを追加しますか？"
+        description="「追加して詳細へ」を押すと、この確認が閉じ終わってから詳細のシートを開きます。"
+        footer={
+          <>
+            <Button variant="tertiary" onPress={() => setDialogOpen(false)}>
+              キャンセル
+            </Button>
+            <Button
+              onPress={() => {
+                nextRef.current = () => setSheetOpen(true)
+                setDialogOpen(false)
+              }}
+            >
+              追加して詳細へ
+            </Button>
+          </>
+        }
+        onOpenComplete={({ shown }) => push(`確認: 開き終わった（shown=${shown}）`)}
+        onCloseComplete={() => {
+          push("確認: 閉じ終わった")
+          const next = nextRef.current
+          nextRef.current = null
+          next?.()
+        }}
+      />
+      <Sheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title="カメラの詳細"
+        onOpenComplete={({ shown }) => push(`詳細: 開き終わった（shown=${shown}）`)}
+        onCloseComplete={() => push("詳細: 閉じ終わった")}
+      >
+        <Button onPress={() => setSheetOpen(false)}>閉じる</Button>
+      </Sheet>
+    </View>
+  )
+}
+
+/**
+ * issue #1094: 前の窓が閉じ終わってから次の窓を開く。iPhone / iPad は、前の窓（Sheet・Dialog）が閉じ切る前に
+ * 次の窓を出すと断り、React Native の Modal は断られたことを知らせない。次の窓は、前の窓の `onCloseComplete`
+ * から開く（`setTimeout` の決め打ちで待たない）。`onOpenComplete` の `shown` が `false` のときは、OS から
+ * 出し終わりの知らせが来ないまま上限で開いた扱いにした（iOS が断ったときなど）。
+ * ブラウザ（react-native-web）でも Modal の onShow / onDismiss で同じ順に届く。
+ */
+export const ModalHandoffOnCloseComplete: Story = {
+  name: "前の窓が閉じ終わってから次を開く",
+  tags: ["interaction-demo"],
+  render: () => <ModalHandoffDemo />,
+  // 実ブラウザ（react-native-web の Modal のフェード）で、確認が閉じ終わってから詳細のシートが開くことを確かめる
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // Modal は document.body 直下に描かれる（native の tsconfig は DOM の型を持たないので globalThis 越しに読む）
+    const page = within((globalThis as unknown as { document: { body: HTMLElement } }).document.body)
+    await userEvent.click(canvas.getByRole("button", { name: "確認を開く" }))
+    await expect(await canvas.findByText(/確認: 開き終わった（shown=true）/)).toBeInTheDocument()
+    await userEvent.click(await page.findByRole("button", { name: "追加して詳細へ" }))
+    // 記録は 1 行ずつ（照合では改行が空白 1 つになる）。確認の閉じ終わりの後に詳細が開き終わった順
+    await expect(await canvas.findByText(/確認: 閉じ終わった\s+詳細: 開き終わった（shown=true）/)).toBeInTheDocument()
+    await userEvent.click(await page.findByRole("button", { name: "閉じる" }))
+    await expect(await canvas.findByText(/詳細: 閉じ終わった/)).toBeInTheDocument()
+  },
 }
 
 function ScrimDemo() {

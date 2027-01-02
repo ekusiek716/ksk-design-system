@@ -24,6 +24,7 @@ import { resolveBottomSheetTopInset, resolveInsetEdge, resolveTopSheetPaddingTop
 import { resolveTypo } from "../typography"
 import { resolveSheetViewportLayout } from "../sheet-viewport-layout"
 import { createRevealLifecycle } from "../modal-reveal-lifecycle"
+import { useModalTransitionEvents, type ModalTransitionProps } from "../modal-transition-events"
 import {
   canHandOffBouncePull,
   canStartBouncePull,
@@ -71,7 +72,11 @@ import { useScreenReaderState } from "./use-screen-reader"
 
 export type SheetSide = "bottom" | "top" | "left" | "right"
 
-export interface SheetProps {
+/**
+ * 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete`（issue #1094）は ModalTransitionProps から。
+ * 開き終わりは入場の動き（ばね・視差効果を減らす設定ではフェード）が止まった所。
+ */
+export interface SheetProps extends ModalTransitionProps {
   open: boolean
   /**
    * 閉じる要求（scrim タップ・Android の戻る・snap 版の下スワイプ）の通知。
@@ -181,12 +186,23 @@ function PlainSheet({
   dismissible = true,
   safeArea = true,
   surfaceColor,
+  onOpenComplete,
+  onCloseComplete,
 }: SheetProps) {
   const { theme, scales } = useTheme()
   const insets = useSafeAreaInsets()
   // 視差効果を減らす設定では、入場の移動をやめて Crossfade のフェードにする（docs/motion-feel.md）
   const { reduceMotion } = useReduceMotionState()
   const reduceMotionRef = useLatestRef(reduceMotion)
+  // 開き終わった（入場が止まった）・閉じ終わった（Modal が消えた）の知らせ（issue #1094）
+  const transition = useModalTransitionEvents({
+    open,
+    onOpenComplete,
+    onCloseComplete,
+    animationType: "none",
+    reduceMotion,
+    openFallbackDelay: null,
+  })
   // useRef(new Animated.Value()).current は render 中の ref 読み取りになるため
   // useState の lazy initializer で一度だけ生成する（react-hooks/refs）
   const [anim] = useState(() => new Animated.Value(0))
@@ -233,8 +249,8 @@ function PlainSheet({
     revealLifecycle.cancel()
     anim.stopAnimation()
     anim.setValue(0)
-    if (open) revealLifecycle.onOpen(revealOpened)
-  }, [open, anim, revealLifecycle, revealOpened])
+    if (open) revealLifecycle.onOpen(revealOpened, transition.settleOpen)
+  }, [open, anim, revealLifecycle, revealOpened, transition])
 
   useEffect(() => () => revealLifecycle.cancel(), [revealLifecycle])
 
@@ -346,6 +362,7 @@ function PlainSheet({
       transparent
       animationType="none"
       onShow={handleModalShow}
+      onDismiss={transition.handleDismiss}
       onRequestClose={onClose}
     >
       {/* dismissible={false} のときは scrim タップで閉じない（snap 版と同じ。#823） */}
@@ -550,6 +567,8 @@ function SnapBottomSheet({
   dismissible = true,
   safeArea = true,
   surfaceColor,
+  onOpenComplete,
+  onCloseComplete,
 }: SheetProps) {
   const { theme, scales } = useTheme()
   const insets = useSafeAreaInsets()
@@ -558,6 +577,15 @@ function SnapBottomSheet({
   // 視差効果を減らす設定: 入場はフェード、離した後の着地は動かさずに置く（指に 1:1 の動きはそのまま）
   const { reduceMotion } = useReduceMotionState()
   const reduceMotionRef = useLatestRef(reduceMotion)
+  // 開き終わった（初めの段に止まった）・閉じ終わった（Modal が消えた）の知らせ（issue #1094）
+  const transition = useModalTransitionEvents({
+    open,
+    onOpenComplete,
+    onCloseComplete,
+    animationType: "none",
+    reduceMotion,
+    openFallbackDelay: null,
+  })
   const springsRef = useLatestRef(scales.motion.spring)
   const points = useMemo(() => {
     const sorted = [...(snapPoints ?? [0.55, 0.92])]
@@ -954,9 +982,9 @@ function SnapBottomSheet({
       // ScrollView は先頭に戻る。スクロール位置の記憶も一緒に捨てる。
       scrollTopRef.current = 0
       debugOffsetAppliedRef.current = false
-      revealLifecycle.onOpen(() => revealAtInitialSnapRef.current())
+      revealLifecycle.onOpen(() => revealAtInitialSnapRef.current(), transition.settleOpen)
     }
-  }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef, cancelPendingGrab, setBounceGate])
+  }, [open, revealLifecycle, translateY, setTranslateY, fade, reduceMotionRef, cancelPendingGrab, setBounceGate, transition])
 
   useEffect(() => () => revealLifecycle.cancel(), [revealLifecycle])
   useEffect(() => () => clearTimeout(rejectedCloseTimerRef.current), [])
@@ -1859,6 +1887,7 @@ function SnapBottomSheet({
       transparent
       animationType="none"
       onShow={handleModalShow}
+      onDismiss={transition.handleDismiss}
       onRequestClose={onClose}
     >
       {/*

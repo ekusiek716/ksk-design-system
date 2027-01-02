@@ -5,6 +5,7 @@ import { resolveTypo } from "../typography"
 import { Sheet } from "./Sheet"
 import { Separator } from "./Separator"
 import { webAriaFromState } from "../web-aria"
+import { type ModalTransitionProps } from "../modal-transition-events"
 
 export interface MenuDrawerItem {
   key: string
@@ -19,7 +20,8 @@ export interface MenuDrawerSection {
   items: MenuDrawerItem[]
 }
 
-export interface MenuDrawerProps {
+/** 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete` は中の Sheet に渡す（issue #1094） */
+export interface MenuDrawerProps extends ModalTransitionProps {
   open: boolean
   onClose: () => void
   side?: "left" | "right"
@@ -35,10 +37,18 @@ export function MenuDrawer({
   header,
   sections,
   footer,
+  onOpenComplete,
+  onCloseComplete,
 }: MenuDrawerProps) {
   const { theme, scales } = useTheme()
   return (
-    <Sheet open={open} onClose={onClose} side={side}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      side={side}
+      onOpenComplete={onOpenComplete}
+      onCloseComplete={onCloseComplete}
+    >
       {header && <View style={{ marginBottom: scales.spacing.scale[3] }}>{header}</View>}
       <ScrollView style={{ maxHeight: 480 }}>
         {sections.map((sec, sIdx) => (

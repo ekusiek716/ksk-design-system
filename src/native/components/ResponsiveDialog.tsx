@@ -36,6 +36,9 @@ export interface ResponsiveDialogProps extends DialogProps {
  * その時点の幅で選び直す。親が描き直しても開いている間は入れ替わらない。
  * 開いたまま幅が変わり、そのまま閉じたときは、閉じた瞬間に今の幅の形へ切り替わるので
  * 退場のアニメーションは出ない。
+ * `onOpenComplete` / `onCloseComplete`（issue #1094）は Sheet・Dialog のどちらの形でも同じく 1 回ずつ届く。
+ * 開いたまま幅が変わって閉じた瞬間に形が入れ替わったときは、開いていた形が外れた扱いで閉じ終わりを 1 回知らせる
+ * （iOS は OS の閉じる動きの終わりを待てないので上限の 1 秒後）。
  */
 export function ResponsiveDialog({ breakpoint = 600, ...props }: ResponsiveDialogProps) {
   const { theme, scales } = useTheme()
@@ -49,6 +52,8 @@ export function ResponsiveDialog({ breakpoint = 600, ...props }: ResponsiveDialo
         side="bottom"
         title={props.title}
         dismissible={props.dismissOnBackdrop ?? true}
+        onOpenComplete={props.onOpenComplete}
+        onCloseComplete={props.onCloseComplete}
       >
         <View style={{ gap: scales.spacing.scale[3] }}>
           {props.description ? (

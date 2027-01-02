@@ -2,8 +2,10 @@ import React from "react"
 import { View } from "react-native"
 import { Dialog } from "./Dialog"
 import { Button } from "./Button"
+import { type ModalTransitionProps } from "../modal-transition-events"
 
-export interface AlertDialogProps {
+/** 開き終わった・閉じ終わったの口 `onOpenComplete` / `onCloseComplete` は中の Dialog に渡す（issue #1094） */
+export interface AlertDialogProps extends ModalTransitionProps {
   open: boolean
   onClose: () => void
   title: string
@@ -23,11 +25,15 @@ export function AlertDialog({
   cancelLabel = "キャンセル",
   onConfirm,
   destructive = false,
+  onOpenComplete,
+  onCloseComplete,
 }: AlertDialogProps) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      onOpenComplete={onOpenComplete}
+      onCloseComplete={onCloseComplete}
       title={title}
       description={description}
       dismissOnBackdrop={false}
