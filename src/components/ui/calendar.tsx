@@ -63,7 +63,7 @@ const dayColumnsWithWeekNumber =
   "grid justify-start grid-cols-[auto_repeat(7,minmax(min(44px,--spacing(9)),--spacing(9)))]"
 const weekNumberClassNames = {
   weekdays: dayColumnsWithWeekNumber,
-  week: cn(dayColumnsWithWeekNumber, "w-full mt-2"),
+  week: /* @__PURE__ */ cn(dayColumnsWithWeekNumber, "w-full mt-2"),
 }
 
 /**
@@ -80,6 +80,8 @@ const weekNumberClassNames = {
  * そうでなければ上限なし（従来どおり）」。(44px − --spacing(9)) × 9999 は、日が縮めないとき（文字 100% で
  * 8px × 9999）は十分に大きく、縮めるときは 0 以下になる。文字 100% では日も root も縮まないので、
  * 親が狭い所（週番号つきの幅 320 など）でも寸法・位置は従来の w-9 / h-9 と同じ。
+ *
+ * トップレベルの cn() には PURE を付ける（付けないと、Calendar を使わない import にもこの表が残り、tree-shaking で消えない）。
  */
 export const calendarClassNames = {
   root: "relative w-fit max-w-[max(100%,calc((44px_-_--spacing(9))_*_9999))]",
@@ -88,12 +90,12 @@ export const calendarClassNames = {
   month_caption: "flex justify-center pt-1 items-center h-9",
   caption_label: "typo-label-md text-[var(--Text-High-Emphasis)]",
   nav: "absolute top-4 inset-x-0 z-10",
-  button_previous: cn(
+  button_previous: /* @__PURE__ */ cn(
     "absolute left-1 top-0 h-7 w-7 flex items-center justify-center rounded-lg",
     "text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)]",
     "hover:bg-[var(--Surface-Secondary)] transition-colors"
   ),
-  button_next: cn(
+  button_next: /* @__PURE__ */ cn(
     "absolute right-1 top-0 h-7 w-7 flex items-center justify-center rounded-lg",
     "text-[var(--Object-Medium-Emphasis)] hover:text-[var(--Object-High-Emphasis)]",
     "hover:bg-[var(--Surface-Secondary)] transition-colors"
@@ -101,11 +103,11 @@ export const calendarClassNames = {
   month_grid: "w-full border-collapse",
   weekdays: dayColumns,
   weekday: "text-[var(--Text-Low-Emphasis)] typo-label-xs font-normal text-center",
-  week: cn(dayColumns, "w-full mt-2"),
+  week: /* @__PURE__ */ cn(dayColumns, "w-full mt-2"),
   // 日の枠は列の幅の正方形（文字 100% では従来の h-9 w-9 と同じ 36px）。mode を渡さない表示だけの Calendar と
   // 隠れた日（showOutsideDays={false} の月の外）は中にボタンが無いので、枠の側で正方形を持つ
   day: "w-full aspect-square text-center relative p-0 focus-within:relative focus-within:z-20 text-[var(--Text-High-Emphasis)]",
-  day_button: cn(
+  day_button: /* @__PURE__ */ cn(
     "block w-full aspect-square typo-body-sm rounded-full transition-colors text-[var(--Text-High-Emphasis)]",
     "hover:bg-[var(--Surface-Secondary)] hover:text-[var(--Text-High-Emphasis)]",
     "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--Focus-High-Emphasis)]"

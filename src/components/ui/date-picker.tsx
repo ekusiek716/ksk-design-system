@@ -227,8 +227,11 @@ function useClearButtonPosition(
  * - month_grid: isolate で、フォーカスのある日の z-20（隣の日より上に出すためのもの）を日の並びの中に閉じ込める。
  *   閉じ込めないと、送って月の名前の下を通るフォーカスのある日が、月の名前の上に出る
  * - nav: root に対して absolute なので months と一緒に動かない。月の名前の面より上（z-20）に重ねる
+ *
+ * 定数ではなく関数にする。トップレベルで cn(calendarClassNames.root, ...) を呼ぶと、DatePicker を使わない import にも
+ * calendarClassNames ごと残り、tree-shaking で消えない（cn() に PURE を付けても、引数の読み出しが残る）。
  */
-const popoverCalendarClassNames = {
+const getPopoverCalendarClassNames = () => ({
   root: cn(calendarClassNames.root, "flex flex-col min-h-0"),
   months: cn(calendarClassNames.months, "-m-1 min-h-0 overflow-y-auto p-1 scroll-pt-10"),
   // #1080: 日の並びが入りきらないとき、月の幅を日の並び（44px × 7）まで広げる。日の並びが月からはみ出す形だと、
@@ -238,7 +241,7 @@ const popoverCalendarClassNames = {
   month_caption: cn(calendarClassNames.month_caption, "sticky top-0 z-10 bg-[var(--Surface-Primary)]"),
   month_grid: cn(calendarClassNames.month_grid, "isolate"),
   nav: cn(calendarClassNames.nav, "z-20"),
-}
+})
 
 /** 吹き出しの中のカレンダーが縮めるよう、PopoverContent を縦の flex にする */
 const popoverCalendarContentClass = "flex w-auto flex-col p-0"
@@ -483,7 +486,7 @@ function DatePicker({
         }}
       >
         <Calendar
-          classNames={popoverCalendarClassNames}
+          classNames={getPopoverCalendarClassNames()}
           mode="single"
           // required: 選択中の日の再押下で選択を外さない（issue #803）。react-day-picker は
           // required が無いと再押下で onSelect(undefined) を呼び、値が消えていた。
@@ -589,7 +592,7 @@ function DateRangePicker({
       </PopoverTrigger>
       <PopoverContent ref={revealRef} className={popoverCalendarContentClass} align="start" onOpenAutoFocus={focusCalendarDayOnOpen}>
         <Calendar
-          classNames={popoverCalendarClassNames}
+          classNames={getPopoverCalendarClassNames()}
           mode="range"
           selected={value?.from ? { from: value.from, to: value.to } : undefined}
           defaultMonth={defaultMonth ?? value?.from ?? undefined}
