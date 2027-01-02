@@ -60,6 +60,15 @@ props の名前は軸ごとに 1 つに決めてある（見た目の段階 `var
 
 ---
 
+## main へのマージの条件
+
+main は branch protection で保護している（2027-01-02 から）。必須の check は CI の集約ジョブ `CI result` だけで、これが成功していない PR（実行中・失敗・未実行）は `gh pr merge` が断る。
+
+- 設定: 必須 check は `CI result` / 最新 main への追従は求めない / レビューの承認は求めない / 管理者には強制しない / force push とブランチの削除は不可。確認は `gh api repos/ekusiek716/ksk-design-system/branches/main/protection`
+- 赤いままマージしない。失敗が自分の差分のせいでなく main に元からあるものなら、先にそれを直す PR を出す。2027-01-01 に、配布物サイズの予算超過で `check` が途中で止まったまま 8 件をマージし、その後ろの検査（単体テスト・a11y・強制配色・配布物の検査）が実行されていなかった（#1088 で復旧）
+- `gh pr merge --admin` での回避は、コードの問題ではないとログで確かめられたときだけにする（GitHub Actions の課金停止で CI が起動しない、など）。使ったら PR に理由を書く
+- CI にジョブを足したら、`.github/workflows/ci.yml` の `CI result` の `needs` にも足す（足さないと、そのジョブが落ちてもマージできる）
+
 ## DS公開通知
 
 DSへ依頼するときは、DSの通常issueとappの取り込み待ち通常issueを作成する。DS正本の作業ブランチで `node bin/init.js register-consumer-request --ds-issue N --consumer-issue URL` を実行し、台帳変更をPRに含める。未公開CLIで古いnpm版を起動しないようsourceのコマンドを使う。公開済みCLIでは `npx ksk-ds register-consumer-request` も同じ引数で使える。
