@@ -20,15 +20,24 @@ name: Publish
 #   この分け方は __tests__/publish-workflow-permissions.test.ts が固定している。
 #
 #   範囲外: build job では依存のコードが引き続き動くので、build:lib や npm pack に細工できる
-#   乗っ取り依存は、中身を改ざんした tarball を作れる（publish job は版の一致しか見ない）。
+#   乗っ取り依存は、中身を改ざんした tarball を作れる（publish job が確かめるのは「build job が
+#   作った tarball と同じか」（版と sha512）で、build job の中で作られた時点の改ざんは見分けられない）。
 #   tarball の中身の完全性は lockfile の固定や dist 内容の検査など別の防御が担う。
 #
 # 再実行（issue #801 レビュー指摘）:
 #   GitHub の「Re-run failed jobs」で publish job だけを再実行すると、build job の出力
-#   （publish=true）は前回のものが再利用される。そこで publish job は自分でも npm 上の有無を
-#   確かめ、公開済みなら Download / Publish を飛ばして Verify と Release 作成へ進む
+#   （publish=true・integrity）は前回のものが再利用される。そこで publish job は自分でも npm 上の
+#   有無を確かめ、公開済みなら Download / Publish を飛ばして Verify と Release 作成へ進む
 #   （#269 / v2.5.0 で直した「publish は成功・タグ/Release だけ未作成」からの復旧を、
-#   artifact の保持期限 1 日を過ぎた再実行でも効かせるため）。
+#   artifact の保持期限 1 日を過ぎた再実行でも効かせるため）。Verify が比べる sha512 は build job の
+#   出力なので、artifact が期限切れでも、公開した中身と配布先の中身が同じかを確かめられる。
+#
+# 公開した中身の確かめ方（2027-01-02 v2.26.0 の待ち切れ）:
+#   build job が tarball の sha512（npm の dist.integrity と同じ `sha512-<base64>` 書式）を出力し、
+#   publish job は (1) 公開前に artifact の tarball がそれと同じか、(2) 公開後に配布先の metadata の
+#   dist.integrity と、配布先から取り直した tarball の sha512 がそれと同じかを確かめる。
+#   この分け方・待ち方は __tests__/publish-workflow-verify.test.ts が workflow の shell を
+#   偽の npm で動かして固定している。
 
 on:
   push:
@@ -56,6 +65,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.version.outputs.publish }}
+      # tarball の sha512（`sha512-<base64>`）。publish job が「公開した中身」の基準にする
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,6 +120,7 @@ jobs:
 
       # prepack（= build:lib）は直前で済ませているので --ignore-scripts で二重実行しない。
       - name: Pack
+        id: pack
         if: steps.version.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -120,6 +132,10 @@ jobs:
           test -f "$TARBALL"
           tar -tzf "$TARBALL" | grep -q 'package/dist/types/index.d.ts'
           tar -tzf "$TARBALL" | grep -q 'package/src/themes/default.css'
+          # npm が dist.integrity に記録するのと同じ書式（sha512 を base64 にしたもの）
+          INTEGRITY=$(node -e 'const c=require("crypto");process.stdout.write("sha512-"+c.createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$TARBALL")
+          echo "tarball integrity: $INTEGRITY"
+          echo "integrity=$INTEGRITY" >> "$GITHUB_OUTPUT"
 
       - name: Upload tarball
         if: steps.version.outputs.publish == 'true'
@@ -136,8 +152,9 @@ jobs:
     # 再実行でも動かすため（#269）。公開系のステップだけを publish=true で絞る。
     needs: build
     runs-on: ubuntu-latest
-    # 実測は 5 秒〜約 2.5 分。Verify の待ちが最大 6 分あるので、その分を足した上限にしている。
-    timeout-minutes: 20
+    # Verify の待ち以外は実測 5 秒〜約 2.5 分。Verify の待ちが最大 20 分
+    # （VERIFY_MAX_WAIT_SECONDS）あるので、その分を足した上限にしている。
+    timeout-minutes: 30
     permissions:
       contents: write # git tag + GitHub Release 作成に必須
       id-token: write # OIDC トークン発行に必須（Trusted Publishing の要）
@@ -178,6 +195,7 @@ jobs:
         if: needs.build.outputs.publish == 'true' && steps.registry.outputs.published != 'true'
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ needs.build.outputs.integrity }}
         run: |
           TARBALL="$RUNNER_TEMP/package/ksk-design-system-$VERSION.tgz"
           # 取り違え防止: tarball の中の版が build job の判定した版と一致することを確かめる
@@ -186,38 +204,80 @@ jobs:
             echo "tarball version $PACKED does not match $VERSION" >&2
             exit 1
           fi
+          # 取り違え・破損防止: 公開する tarball が build job で作ったものとバイト単位で同じか（sha512）。
+          # 公開後の Verify はこの値を基準に配布先の中身を比べる
+          ACTUAL_INTEGRITY=$(node -e 'const c=require("crypto");process.stdout.write("sha512-"+c.createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$TARBALL")
+          if [ -z "$EXPECTED_INTEGRITY" ] || [ "$ACTUAL_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+            echo "tarball integrity $ACTUAL_INTEGRITY does not match the build job's ${EXPECTED_INTEGRITY:-(empty)}" >&2
+            exit 1
+          fi
           npm publish "$RUNNER_TEMP/package/ksk-design-system-$VERSION.tgz" --ignore-scripts
 
       - name: Verify registry metadata and tarball
         if: needs.build.outputs.publish == 'true'
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ needs.build.outputs.integrity }}
+          # 待つ上限（秒）と、確かめ直す間隔（秒）。決め方は下の run の先頭のコメント
+          VERIFY_MAX_WAIT_SECONDS: "1200"
+          VERIFY_POLL_SECONDS: "10"
         run: |
-          PACK_DIR="$(mktemp -d)"
-          TARBALL="$PACK_DIR/ksk-design-system-$VERSION.tgz"
           # npm view が新バージョンを返しても、tarball の解決はワンテンポ遅れることがある
           # （v1.48.0 で実際に npm pack が ETARGET になり、後続のタグ作成まで落ちた）。
           # metadata と tarball の両方が引けるまでを 1 つのリトライにまとめる。
           #
-          # 待ち時間は 12回×5秒（60秒）では足りない。v2.5.0 の publish で npm が
-          # 「Your package is being processed and may take a few minutes to become
-          # available.」を返し、60秒では登録が見えず Verify が落ちた（publish 自体は
-          # 成功しており、タグ/Release だけが作られない半端な状態になった）。
-          # npm の告知どおり数分かかりうるので 36回×10秒（6分）まで待つ。
-          for attempt in $(seq 1 36); do
-            if [ "$(npm view "ksk-design-system@$VERSION" version 2>/dev/null || true)" = "$VERSION" ] \
+          # 待ちの上限の決め方: npm は publish を受け付けたあと「Your package is being processed
+          # and may take a few minutes to become available.」を返し、版を記録するのは数分後になる。
+          # v2.3.0〜v2.26.0 の 28 回の publish で、Verify の開始から npm が版を記録した時刻
+          # （`npm view ksk-design-system time`）までは 56〜386 秒だった（過去の run の step の時刻
+          # と比べた。表は 2027-01 の PR 本文）。旧上限の 60 秒では v2.3.0・v2.4.0・v2.5.0 が、6 分では
+          # v2.6.2・v2.8.0・v2.26.0 が落ちている。v2.26.0 は受理 13:48:40Z・記録 13:54:40Z で、
+          # あきらめた約 1 秒後（13:54:38.9Z）に記録された。記録のあとも配布先（CDN、max-age=300）が古い中身を
+          # 返しうるので、最長 386 秒 + 300 秒に余裕を持たせて 20 分（1200 秒）まで待つ。
+          # 上限は実時間（bash の SECONDS）と試行回数の両方で切る（npm の応答が遅い日に、
+          # sleep の合計だけで数えると job の timeout-minutes に近づくため）。
+          #
+          # 待つあいだの費用: このリポジトリは public なので、GitHub ホストの標準ランナーは
+          # 無料（課金も、分数の枠の消費も無い）。版が見えた時点で抜けるので、ふだんの所要は
+          # 変わらない（6 分上限の時期に成功した v2.6.0〜v2.25.0 の 22 回の Verify は 73〜331 秒）。
+          # 上限まで待つのは npm が 20 分以上遅れたときだけで、旧上限との差は 1 回あたり最大 14 分。
+          # private に変える場合は、この分数 × Linux ランナーの分単価がかかる。
+          if [ -z "$EXPECTED_INTEGRITY" ]; then
+            echo "::error::the build job's tarball integrity (needs.build.outputs.integrity) is empty; refusing to skip the content check" >&2
+            exit 1
+          fi
+          PACK_DIR="$(mktemp -d)"
+          TARBALL="$PACK_DIR/ksk-design-system-$VERSION.tgz"
+          ATTEMPTS=$(( VERIFY_MAX_WAIT_SECONDS / VERIFY_POLL_SECONDS + 1 ))
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            # dist.integrity は指定した版があるときだけ返る。版が見えたかの判定と、中身の照合に
+            # 使う値を同じ応答から取る（別々に引くと、CDN の古い応答で後者だけ欠けることがある）
+            REMOTE_INTEGRITY=$(npm view "ksk-design-system@$VERSION" dist.integrity 2>/dev/null || true)
+            if [ -n "$REMOTE_INTEGRITY" ] \
               && npm pack "ksk-design-system@$VERSION" --ignore-scripts --pack-destination "$PACK_DIR" >/dev/null 2>&1; then
+              echo "registry exposed $VERSION after ${SECONDS}s (attempt $attempt)"
               break
             fi
-            if [ "$attempt" = 36 ]; then
-              echo "registry did not expose $VERSION in time" >&2
+            if [ "$attempt" = "$ATTEMPTS" ] || [ "$SECONDS" -ge "$VERIFY_MAX_WAIT_SECONDS" ]; then
+              echo "::error::registry did not expose $VERSION within ${VERIFY_MAX_WAIT_SECONDS}s. The publish itself may still have succeeded: wait a few minutes, then use Re-run failed jobs (Check registry skips publishing an existing version, so it will not publish twice)." >&2
               npm view "ksk-design-system@$VERSION" version || true
               npm pack "ksk-design-system@$VERSION" --ignore-scripts --pack-destination "$PACK_DIR" || true
               exit 1
             fi
-            sleep 10
+            sleep "$VERIFY_POLL_SECONDS"
           done
-          npm view "ksk-design-system@$VERSION" version dist.integrity --json
+          # 中身の一致: 配布先の metadata の dist.integrity と、配布先から取った tarball の sha512 が、
+          # どちらも build job で作った tarball の sha512 と同じか（中のファイルの有無だけでは
+          # 別の中身でも通ってしまう）。npm pack も dist.integrity との一致は確かめるが、それは
+          # 配布先どうしの整合で、こちらが作ったものと同じかは確かめない。
+          DOWNLOADED_INTEGRITY=$(node -e 'const c=require("crypto");process.stdout.write("sha512-"+c.createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$TARBALL")
+          echo "built:      $EXPECTED_INTEGRITY"
+          echo "registry:   $REMOTE_INTEGRITY"
+          echo "downloaded: $DOWNLOADED_INTEGRITY"
+          if [ "$REMOTE_INTEGRITY" != "$EXPECTED_INTEGRITY" ] || [ "$DOWNLOADED_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+            echo "::error::the published content of $VERSION does not match the tarball the build job made" >&2
+            exit 1
+          fi
           tar -tzf "$TARBALL" | grep -q 'package/dist/types/index.d.ts'
           tar -tzf "$TARBALL" | grep -q 'package/src/themes/default.css'
 

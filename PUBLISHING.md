@@ -289,6 +289,18 @@ GitHub Actions の「Re-run failed jobs」で publish job だけを再実行し�
 過ぎていても落ちない。issue #801 レビュー指摘）。迷ったら「Re-run all jobs」か
 workflow_dispatch（上の 1）を使えば、版の判定からやり直せる。
 
+`Verify registry metadata and tarball` の落ち方は 2 種類あり、対処が違う:
+
+- **`registry did not expose X.Y.Z within 1200s`**（待ち切れ）: npm は publish を受け付けたあと、
+  数分かけて版を記録する（v2.3.0〜v2.26.0 の 28 回の実測で 56〜386 秒）。Verify はそれを最大 20 分待つ。
+  それでも見えずに落ちたときは、公開自体は成功していることが多い。数分おいて
+  「Re-run failed jobs」を使う（`Check registry` が公開済みを見て `Publish tarball` を飛ばすので、
+  二重に公開されない）。2027-01-02 の v2.26.0 は旧上限の 6 分で落ち、記録はその約 1 秒後だった。
+- **`the published content of X.Y.Z does not match the tarball the build job made`**（中身の不一致）:
+  配布先の dist.integrity か、配布先から取り直した tarball の sha512 が、build job で作った
+  tarball の sha512 と違う。再実行では直らない。npm 上のその版の中身を調べる（公開済みの版は
+  取り消せないので、必要なら次の版を出す）。
+
 それでも解消しない場合は、npm 側の障害か Trusted Publishing 設定（npmjs.com の
 Trusted Publisher 登録）を疑い、対応後に再度 workflow_dispatch で実行する。
 
