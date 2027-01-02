@@ -22,7 +22,26 @@ export interface PillToggleProps {
    * 項目の高さを伸ばす（issue #861。Web は省略記号で畳む）。
    */
   fullWidth?: boolean
+  /**
+   * 何を切り替える欄かの読み上げ名（issue #1041・Web の `aria-label` と対）。
+   * 「mm」「cm」だけでは単位の切り替えか分からないので、欄の名前（例: 「単位」）を渡す。
+   * 未指定は開発ビルドで 1 回警告する（ChipSelector #666 と同じ方針）。
+   */
+  accessibilityLabel?: string
+  /** 見出し要素の nativeID（Android の accessibilityLabelledBy・Web の `aria-labelledby` と対） */
+  accessibilityLabelledBy?: string
 }
+
+/**
+ * 開発ビルド判定。DS は node の型を持たないので globalThis 経由で参照する（ChipSelector と同じ形）。
+ */
+function isDev() {
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+  return Boolean(proc) && proc!.env?.NODE_ENV !== "production"
+}
+
+// 名前の無い警告は画面を描くたびに出さず、プロセスで 1 回だけ出す
+let warnedMissingLabel = false
 
 /**
  * Web 版（`src/components/ui/pill-toggle.tsx`、`Tabs variant="pill"` 基盤）に
@@ -43,8 +62,17 @@ export function PillToggle({
   onChange,
   disabled = false,
   fullWidth = false,
+  accessibilityLabel,
+  accessibilityLabelledBy,
 }: PillToggleProps) {
   const { theme, scales } = useTheme()
+  if (isDev() && !warnedMissingLabel && !accessibilityLabel && !accessibilityLabelledBy) {
+    // issue #1041: 名前が無いと、読み上げは「mm、選択中、ボタン」だけになり、何の切り替えか分からない
+    warnedMissingLabel = true
+    console.warn(
+      "[ksk-ds] PillToggle: 何を切り替える欄かの名前（accessibilityLabel または accessibilityLabelledBy）を渡してください。",
+    )
+  }
   // 倍率は OS の設定（useWindowDimensions）で見る。ラベルは allowFontScaling 既定（true）・上限なしで描くので、
   // アプリ全体で Text の拡大を止めている consumer では、文字は大きくならずに縦に積むだけになる
   const { fontScale } = useWindowDimensions()
@@ -79,6 +107,9 @@ export function PillToggle({
 
   return (
     <View
+      // 欄の名前を外側の View に渡す（読み上げ名。項目の役割は従来どおり button で、グループの役割は持たせない）
+      accessibilityLabel={accessibilityLabel}
+      accessibilityLabelledBy={accessibilityLabelledBy}
       style={{
         flexDirection: stacked ? "column" : "row",
         flexWrap: stacked || fullWidth ? "nowrap" : "wrap",

@@ -10,6 +10,7 @@ import { PILL_TOGGLE_ITEM_MIN_HEIGHT, shouldStackPillToggle } from "../src/nativ
 // Capturing host props verifies what RN receives, not a source-code spelling.
 const hosts = vi.hoisted(() => ({
   viewStyles: [] as Record<string, unknown>[],
+  viewA11y: [] as { role?: string; label?: string; labelledBy?: string }[],
   pressableStyles: [] as Record<string, unknown>[],
   pressableA11y: [] as { role?: string; state?: unknown; hitSlop?: unknown }[],
   textStyles: [] as Record<string, unknown>[],
@@ -40,8 +41,21 @@ function contrast(a: string, b: string): number {
 vi.mock("react-native", () => ({
   Platform: { select: (opts: Record<string, unknown>) => opts.default },
   useWindowDimensions: () => ({ width: 393, height: 852, scale: 3, fontScale: hosts.fontScale }),
-  View: ({ children, style }: { children: React.ReactNode; style?: unknown }) => {
+  View: ({
+    children,
+    style,
+    accessibilityRole,
+    accessibilityLabel,
+    accessibilityLabelledBy,
+  }: {
+    children: React.ReactNode
+    style?: unknown
+    accessibilityRole?: string
+    accessibilityLabel?: string
+    accessibilityLabelledBy?: string
+  }) => {
     hosts.viewStyles.push(flattenStyle(style))
+    hosts.viewA11y.push({ role: accessibilityRole, label: accessibilityLabel, labelledBy: accessibilityLabelledBy })
     return children
   },
   Text: ({
@@ -81,11 +95,43 @@ vi.mock("react-native", () => ({
 
 beforeEach(() => {
   hosts.viewStyles = []
+  hosts.viewA11y = []
   hosts.pressableStyles = []
   hosts.pressableA11y = []
   hosts.textStyles = []
   hosts.textProps = []
   hosts.fontScale = 1
+})
+
+// issue #1041: 何を切り替える欄かの名前を、外側の View（グループ）の読み上げ名として渡す
+describe("native PillToggle — グループの名前（#1041）", () => {
+  it("PillToggle native group passes accessibilityLabel to the group View", () => {
+    renderToStaticMarkup(
+      <ThemeProvider>
+        <PillToggle
+          options={[
+            { value: "mm", label: "mm" },
+            { value: "cm", label: "cm" },
+          ]}
+          value="mm"
+          onChange={() => {}}
+          accessibilityLabel="単位"
+        />
+      </ThemeProvider>,
+    )
+    // 外側の View が先に描かれる（子の項目より前）。項目の役割は従来どおり button のまま
+    expect(hosts.viewA11y[0]).toMatchObject({ label: "単位" })
+    expect(hosts.pressableA11y.map((a) => a.role)).toEqual(["button", "button"])
+  })
+
+  it("accessibilityLabelledBy も外側の View に渡す", () => {
+    renderToStaticMarkup(
+      <ThemeProvider>
+        <PillToggle options={options} value="all" accessibilityLabelledBy="view-label" />
+      </ThemeProvider>,
+    )
+    expect(hosts.viewA11y[0]).toMatchObject({ labelledBy: "view-label" })
+  })
 })
 
 const options = [
