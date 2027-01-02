@@ -16,19 +16,19 @@ export type SafeAreaInsets = { top: number; right: number; bottom: number; left:
 
 const ZERO: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
-const PROBE_STYLE = [
-  "position:fixed",
-  "top:0",
-  "left:0",
-  "width:0",
-  "height:0",
-  "visibility:hidden",
-  "pointer-events:none",
-  "padding-top:var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px))",
-  "padding-right:env(safe-area-inset-right,0px)",
-  "padding-bottom:env(safe-area-inset-bottom,0px)",
-  "padding-left:env(safe-area-inset-left,0px)",
-].join(";")
+// 文字列のまま書く（トップレベルで .join() を呼ぶと、吹き出しを使わない import にも残り、tree-shaking で消えない）。
+const PROBE_STYLE =
+  "position:fixed;" +
+  "top:0;" +
+  "left:0;" +
+  "width:0;" +
+  "height:0;" +
+  "visibility:hidden;" +
+  "pointer-events:none;" +
+  "padding-top:var(--Safe-Area-Inset-Top,env(safe-area-inset-top,0px));" +
+  "padding-right:env(safe-area-inset-right,0px);" +
+  "padding-bottom:env(safe-area-inset-bottom,0px);" +
+  "padding-left:env(safe-area-inset-left,0px)"
 
 function toPx(value: string): number {
   const n = Number.parseFloat(value)
