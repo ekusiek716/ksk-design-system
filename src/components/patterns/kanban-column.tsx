@@ -96,7 +96,15 @@ function KanbanColumn({
         )}
         <h3 id={titleId} className="min-w-0 flex-1 truncate typo-label-md text-[var(--Text-High-Emphasis)]">
           {title}
-          {count !== undefined && <span className="sr-only">（{label(count)}）</span>}
+          {/* 件数の読み上げ用の隠し文字（sr-only は absolute）は、relative の小さな箱で包んでその箱を基準にし、
+              見出し・使う側の横に送る箱のスクロールで切る。基準が無いと箱の外（ページ）になり、右の列の
+              隠し文字でスマホのページ全体が横にずれた（issue #1098）。列や見出しには position を付けない
+              （付けると、transform でドラッグ中のカードが後ろの列の面・見出しの下に隠れる） */}
+          {count !== undefined && (
+            <span data-slot="kanban-column-count-label" className="relative">
+              <span className="sr-only">（{label(count)}）</span>
+            </span>
+          )}
         </h3>
         {count !== undefined && (
           <span

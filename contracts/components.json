@@ -1099,7 +1099,8 @@
       "rules": [
         "同一コンテキスト内のビュー状態切替専用。button / role=tab / aria-selected を使う",
         "ページ内アンカー移動には使わず SectionNav を使う",
-        "リンク差し替え口（asChild / render）は持たない。role=tablist のビュー状態切替専用で、ページ遷移のナビは SidebarNav（render）・Breadcrumb / Pagination（asChild）を使う"
+        "リンク差し替え口（asChild / render）は持たない。role=tablist のビュー状態切替専用で、ページ遷移のナビは SidebarNav（render）・Breadcrumb / Pagination（asChild）を使う",
+        "横に送る箱（role=tablist）は relative（chip の sticky では sticky）。description / title の読み上げ用の隠し文字（sr-only）はこの箱を基準にし、箱のスクロールで切られる（issue #1098。無いと右の方のタブの隠し文字の位置までページが横に広がる）。chip の className で static にしない"
       ]
     },
     {
@@ -3220,6 +3221,7 @@
         "分類の識別色（カテゴリ別ボード等）は accentColor に var(--Categorical-N) を渡す（tone より優先。issue #702）。title の中に色の点を自作しない",
         "中のカードは Card elevation=\"none\"（面の中の面は影なし）",
         "ドラッグ＆ドロップは持たない。consumer のライブラリで包む",
+        "見出しの件数の読み上げ用の隠し文字（sr-only）は relative の小さな箱（data-slot=\"kanban-column-count-label\"）で包み、見出し・並べる側の横に送る箱のスクロールで切る（issue #1098。無いと右の列の隠し文字の位置までページが横に広がる）。列（section）と見出し（h3）には position を付けない（付けると、z-index なしの transform でドラッグ中のカードが後ろの列の面・見出しの下に隠れる）",
         "native は未提供（INTENTIONAL_NATIVE_GAPS）"
       ]
     },
