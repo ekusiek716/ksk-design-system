@@ -187,12 +187,18 @@ async function settled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
 
 describe("下シート（swipeToClose）: 出入り", () => {
   it("下から入って止まり、背景の暗さも合わせて濃くなる", async () => {
-    const el = await openSwipeSheet()
-    await frame()
-    const first = offsetOf(el)
+    // 入り始めの位置は、シートが DOM に入った直後（次のフレームより前）に記録する。出た後のフレームで
+    // 読むと、負荷でフレームが遅れたときに、もう進んだ後（着いた後）の位置を測ってしまう
+    let first: { offset: number; opacity: number } | undefined
+    const observer = new MutationObserver(() => {
+      const el = content()
+      if (el && !first) first = { offset: offsetOf(el), opacity: opacityOf(overlay()) }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const el = await openSwipeSheet().finally(() => observer.disconnect())
     // 入り始めはシートの高さ以上に下（画面の外）にいる
-    expect(first).toBeGreaterThan(el.offsetHeight * 0.5)
-    expect(opacityOf(overlay())).toBeLessThan(1)
+    expect(first!.offset).toBeGreaterThan(el.offsetHeight * 0.5)
+    expect(first!.opacity).toBeLessThan(1)
     await settled(el)
     expect(opacityOf(overlay())).toBe(1)
   })
@@ -974,13 +980,19 @@ describe("snap（2 段）: 中身から引く", () => {
     pointer(body, "pointermove", 100, 690)
     const caught = offsetOf(el)
     expect(caught).toBeGreaterThan(rest * 0.3)
-    const at = await moveBy(body, [100, 690], 0, -50, 3)
+    let at = await moveBy(body, [100, 690], 0, -50, 3)
     await wait(100)
     // 掴んだので、ばねの続きで一番上まで行かず、指の分だけ上がった所に留まる
     expect(offsetOf(el)).toBeCloseTo(caught - 50, 0)
     expect(scroller(el).scrollTop).toBe(0)
+    // 掴む位置はフレームの刻みで 50px ほど揺れ、ここで離すと段の中間（rest の半分）のどちら側かが
+    // 決まらない（中間より下なら、仕様どおり下の段へ戻る）。上の段に近い所まで引いてから、止めて離す
+    at = await moveBy(body, at, 0, rest * 0.25 - (caught - 50), 4)
+    expect(offsetOf(el)).toBeCloseTo(rest * 0.25, 0)
+    await wait(120)
     pointer(body, "pointerup", at[0], at[1], 0)
     await settled(el)
+    expect(el.getAttribute("data-snap-active")).toBe("0.9")
   })
 
   it("本物のタッチ: 下の段で中身から上へ引くと、シートが広がり中身はスクロールしない", async () => {
