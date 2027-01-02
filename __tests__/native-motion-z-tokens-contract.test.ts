@@ -170,6 +170,11 @@ const RETAINED_LITERALS: Record<string, { literals: string[]; reason: string }> 
     reason:
       "belle-todo の milestone-emoji keyframe（50% 1.4 倍 → 70% 0.9 倍 → 100%）を写した区間の尺。膨らむ区間（300ms）だけが Slow と一致するのでトークンを参照している",
   },
+  "src/native/modal-transition-events.ts": {
+    literals: ["ANDROID_MODAL_FADE_DURATION = 200"],
+    reason:
+      "DS の動きではなく、Android の OS が RN の Modal（animationType=\"fade\"）の窓を消す長さ（ReactAndroid の catalyst_fade_in / fade_out が使う config_shortAnimTime）を写した値。閉じ終わりの目安の時間に使うだけで、何も動かさない（issue #1094）",
+  },
   "src/native/components/ImageGallery.tsx": {
     literals: ["zIndex: 1"],
     reason: "ビューア内の閉じるボタンを画像の前に出すだけの、部品内部の重なり（Web の z-10 / z-20 と同じ扱いでグローバルのスケール対象外）",
