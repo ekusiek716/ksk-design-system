@@ -14,7 +14,7 @@ import "@/index.css"
  * 原則は docs/motion-feel.md（掴む・投げる・途中で掴み直す・端で粘る・動きを減らす設定）。
  *
  * jsdom はレイアウトしない（シートの高さが 0）ので、動きは一瞬で終わる扱いになり確かめられない。
- * ここでは本物の rAF と PointerEvent の timeStamp（実時間）か、動きの途中を作るテストでは止めた時計
+ * ここでは本物の rAF と PointerEvent の timeStamp（実時間）か、動きの途中を作るテストと段のテストでは止めた時計
  * （manual-clock.ts。フレームが遅れた回に「途中」を通り過ぎないように）で、
  * - 開く途中・戻る途中・段を移る途中の 30% / 70% で掴んでも、見えている位置から指に付いてくる（跳ばない）
  * - 速く弾くと閉じる（その速さのまま下へ消える）、ゆっくり離すと戻る
@@ -191,10 +191,10 @@ function describeSheet(el: HTMLElement): string {
   ].join(" ")
 }
 
-/** rest（px）の近くで、3 フレーム続けて動かなくなるまで待つ（ばねが行き過ぎて戻る途中は待つ） */
-async function settled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
+/** 開いた位置（0）の近くで、3 フレーム続けて動かなくなるまで待つ（ばねが行き過ぎて戻る途中は待つ） */
+async function settled(el: HTMLElement) {
   let still = 0
-  let last = offsetOf(el, axis)
+  let last = offsetOf(el)
   // 待ち切れたときに「フレームが来ていない・動き続けている・目標と違う所で止まっている」を見分けるための記録
   const start = performance.now()
   const startHeight = el.offsetHeight
@@ -202,11 +202,11 @@ async function settled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
   let count = 0
   await until(
     () => {
-      const now = offsetOf(el, axis)
+      const now = offsetOf(el)
       count += 1
       samples.push({ at: now, ms: performance.now() - start })
       if (samples.length > 12) samples.shift()
-      still = Math.abs(now - last) < 0.05 && Math.abs(now - rest) < 0.5 ? still + 1 : 0
+      still = Math.abs(now - last) < 0.05 && Math.abs(now) < 0.5 ? still + 1 : 0
       last = now
       return still >= 3
     },
@@ -214,7 +214,7 @@ async function settled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
     3000,
     () =>
       [
-        `  目標 rest=${rest.toFixed(2)}px（${axis}） 最後の位置=${last.toFixed(2)}px 差=${(last - rest).toFixed(2)}px`,
+        `  目標=0px 最後の位置=${last.toFixed(2)}px`,
         // 1 回目の確認はフレームを待たずに行うので、来たフレームの数は確認の回数より 1 少ない
         `  フレーム=${count - 1} 回 / 経過=${(performance.now() - start).toFixed(0)}ms 待ち始めの offsetHeight=${startHeight}`,
         `  ${describeSheet(el)}`,
@@ -258,40 +258,49 @@ function expectSettled(el: HTMLElement, axis: "x" | "y" = "y", rest = 0) {
 }
 
 /**
- * 弾いて離した後、外れるまでの全フレームで閉じる向きへ進むだけ（戻らない）で、進む量が指の速さとばねで
- * 説明できる範囲に収まる。perFrame = 離す直前の指の速さ（px / フレーム）
+ * 弾いて離した後、外れるまでの全フレームの位置が、計算した軌跡どおりに進む（戻らない・跳ばない）。
+ * perFrame = 離す直前の指の速さ（px / フレーム）
  *
- * 最初の 1 フレームは、指の速さを初速にして出ていくばね（standard）を 1 歩進めた量と比べる（製品と同じ stepSpring で
- * 計算し、±2px。実測との差は 0.1px 未満）。指の速さを約 0.87 倍より遅く・1.13 倍より速く引き継ぐ壊れ方と、行き先のずれを捕まえる。
- * 途中の上限は (初速 + ばねだけの最高速 ω × 距離 / e) × dt（ω = 2π / response）。実測 / 上限（px）は下シートで
- * 49.2 / 69.0、横で 29.0 / 47.7。
- * 行き先は閉じた位置の 1 割先。src/lib/sheet-motion.ts の EXIT_OVERSHOOT（0.1、非公開）を直書きしているので、
- * そちらを変えたらここも直す。環境で変わる高さ・幅は式に入る。
+ * 軌跡は、指の速さを初速にして出ていくばね（standard）を、製品と同じ stepSpring で 1 フレームずつ進めた値。
+ * 最初の 1 フレームは初速でほぼ決まり、ばねの種類や行き先が違っても差が小さい。差は後のフレームほど
+ * 積み上がるので、全フレームを比べる。
+ * 行き先は閉じた位置（大きさぶん先）のさらに 1 割先で、閉じた位置を越えたフレームで外れる。1 割は
+ * src/lib/sheet-motion.ts の EXIT_OVERSHOOT（0.1、非公開）を直書きしているので、そちらを変えたらここも直す。
+ *
+ * 許容幅は 1px。正しい実装との差は、実測で最大 0.0005px（12 フレーム。transform の文字列の丸めの分だけ）。
+ * それより広くするのは、シートの高さに端数が出る環境のため: 製品は端数のある高さで、ここは整数に丸まる
+ * offsetHeight で計算するので、行き先が最大 0.55px ずれる。
  */
 function expectThrownAway(el: HTMLElement, axis: "x" | "y", released: number, perFrame: number) {
   const dt = 0.016
-  const omega = (2 * Math.PI) / springPresets.standard.response
-  const closed = (axis === "x" ? el.offsetWidth : el.offsetHeight) * 1.1
-  const distance = closed - released
-  const start = { position: released, velocity: perFrame / dt }
-  const firstWant = stepSpring(start, closed, springPresets.standard, dt).position - released
-  const stepLimit = perFrame + ((omega * distance) / Math.E) * dt
-  let last = released
-  const steps: number[] = []
+  const tolerance = 1
+  const size = axis === "x" ? el.offsetWidth : el.offsetHeight
+  const seen: number[] = []
   advanceUntil(() => {
     if (!content()) return true
     const now = offsetOf(el, axis)
-    expect(now, "戻らない").toBeGreaterThanOrEqual(last - 0.5)
-    steps.push(now - last)
-    last = now
+    expect(now, "戻らない").toBeGreaterThanOrEqual((seen.at(-1) ?? released) - 0.5)
+    seen.push(now)
     return false
   }, "外れる")
+  // 離した直後のフレームは時計の起点なので動かない。動き始めたフレームから比べる
+  const start = seen.findIndex((at) => at > released + 0.5)
+  const moved = seen.slice(start)
+  let state = { position: released, velocity: perFrame / dt }
+  const step = () => (state = stepSpring(state, size * 1.1, springPresets.standard, dt)).position
+  const want = moved.map(step)
+  const log = moved.map((at, i) => `${at.toFixed(2)}(${want[i].toFixed(2)})`).join(" ")
+  // 離してから動き始めるまでに固まらない（正しい実装では、下シートも横も 3 フレーム目で動き始める）
+  expect(start, `離してすぐ動き始める。位置(計算): ${log}`).toBeGreaterThanOrEqual(0)
+  expect(start, `離してすぐ動き始める。位置(計算): ${log}`).toBeLessThanOrEqual(2)
   // 動き始めの 1 フレームで、離す直前の指の 1 フレームぶん以上進む（速さ 0 から加速し直すと届かない）
-  const first = steps.find((step) => step > 0.5) ?? 0
-  const log = steps.map((step) => step.toFixed(1)).join(" ")
-  expect(first, `指の速さのまま: ${log}`).toBeGreaterThanOrEqual(perFrame)
-  expect(Math.abs(first - firstWant), `最初の 1 フレームが計算どおり（${firstWant.toFixed(1)}px ± 2）: ${log}`).toBeLessThan(2)
-  expect(Math.max(...steps), `途中で速くなりすぎない: ${log}`).toBeLessThanOrEqual(stepLimit)
+  expect(moved[0] - released, `指の速さのまま: ${log}`).toBeGreaterThanOrEqual(perFrame)
+  moved.forEach((at, i) => {
+    expect(Math.abs(at - want[i]), `動き始めて ${i + 1} フレーム目が計算どおり。位置(計算): ${log}`).toBeLessThan(tolerance)
+  })
+  // 閉じた位置を越えたフレームで外れる（見えている間に外さない・越えた後も残さない）
+  expect(moved.at(-1), `閉じた位置（${size}）を越えたら残さない: ${log}`).toBeLessThan(size + tolerance)
+  expect(step(), `閉じた位置（${size}）を越えるまで外さない: ${log}`).toBeGreaterThan(size - tolerance)
 }
 
 /** 今の位置から開いた位置（0）までの progress（割合）を越えた最初のフレームまで進める */
@@ -607,17 +616,15 @@ describe("snap（2 段）", () => {
   }
 
   it("一番上の段より上へ引くと、端の抵抗で指より少ししか動かず、引くほど重くなる。離すと戻る", async () => {
-    await mount(<SnapSheet initial={0.9} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await settled(el)
+    const el = await mountStopped(<SnapSheet initial={0.9} />)
+    expectSettled(el)
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 200)
-    let at = await moveBy(handle, [100, 200], 0, -100, 5)
+    await send(handle, "pointerdown", [100, 200])
+    let at = await sendMoves(handle, [100, 200], 0, -100, 5)
     const first = -offsetOf(el)
     expect(first).toBeGreaterThan(5)
     expect(first).toBeLessThan(100)
-    at = await moveBy(handle, at, 0, -100, 5)
+    at = await sendMoves(handle, at, 0, -100, 5)
     const second = -offsetOf(el)
     // さらに 100px 引いても、増える量は最初の 100px より小さい（だんだん重くなる）
     expect(second).toBeGreaterThan(first)
@@ -626,9 +633,9 @@ describe("snap（2 段）", () => {
     // 裾: 上へずれてもシートの下に隙間が見えない（シートと同じ面が画面の下端を覆う）
     const bottomEdge = document.elementFromPoint(195, 798)
     expect(el.contains(bottomEdge)).toBe(true)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
-    await settled(el)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
+    expectSettled(el)
   })
 
   it("上へ引いて離し、戻る途中（まだ一番上の段より上）で掴んでも、端の方へ跳ばない", async () => {
@@ -733,22 +740,20 @@ describe("snap（2 段）", () => {
         </Sheet>
       )
     }
-    await mount(<Uncontrolled />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
-    await until(() => el.getAttribute("data-snap-active") === "0.4" && offsetOf(el) > 0, "下の段")
-    await settled(el, "y", (0.5 / 0.9) * el.offsetHeight)
+    const el = await mountStopped(<Uncontrolled />)
+    expect(el.getAttribute("data-snap-active"), "下の段").toBe("0.4")
+    expectSettled(el, "y", (0.5 / 0.9) * el.offsetHeight)
     renders = 0
     const handle = handleOf(el)
-    pointer(handle, "pointerdown", 100, 500)
-    const at = await moveBy(handle, [100, 500], 0, -120, 8)
+    await send(handle, "pointerdown", [100, 500])
+    const at = await sendMoves(handle, [100, 500], 0, -120, 8)
     expect(renders).toBe(0)
     expect(el.getAttribute("data-snap-active")).toBe("0.4")
     // 途中の比率は従来どおり consumer へ届く
     expect(onSnap).toHaveBeenCalled()
     expect(onSnap.mock.calls.some(([v]) => typeof v === "number" && v > 0.4 && v < 0.9)).toBe(true)
-    await wait(120)
-    pointer(handle, "pointerup", at[0], at[1], 0)
+    advance(120)
+    await send(handle, "pointerup", at, 0)
   })
 })
 
@@ -992,13 +997,22 @@ describe("snap（2 段）: 中身から引く", () => {
 
   const scroller = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-testid="body"]')!.parentElement!
 
+  /** 開いて段に止まるまでを止めた時計で進める。時計は止めたまま返す */
   async function openBody(initial: SnapPoint = 0.4) {
-    await mount(<BodySheet initial={initial} />)
-    await until(() => content() != null, "シートが出る")
-    const el = content()!
+    const el = await mountStopped(<BodySheet initial={initial} />)
     const rest = initial === 0.4 ? (0.5 / 0.9) * el.offsetHeight : 0
-    await settled(el, "y", rest)
+    expectSettled(el, "y", rest)
     return { el, rest }
+  }
+
+  /**
+   * 本物のタッチ用: 止まった後で時計を本物へ戻す。ブラウザのスクロールとタッチの配送は実フレームで進み、
+   * event.timeStamp も本物なので、指を動かしてから着地するまでは実時間で確かめる。
+   */
+  async function openBodyForTouch(initial: SnapPoint) {
+    const opened = await openBody(initial)
+    restoreClock()
+    return opened
   }
 
   /** CDP の本物のタッチ（ブラウザのスクロール・touch-action・preventDefault を通る） */
@@ -1020,19 +1034,18 @@ describe("snap（2 段）: 中身から引く", () => {
   it("マウス: 下の段で中身から上へ引くと、向きが決まった所から指に 1:1 で広がり、中身はスクロールしない", async () => {
     const { el, rest } = await openBody(0.4)
     const body = el.querySelector<HTMLElement>('[data-testid="body"]')!
-    pointer(body, "pointerdown", 100, 700)
-    await frame()
-    pointer(body, "pointermove", 100, 690)
+    await send(body, "pointerdown", [100, 700])
+    let at = await sendMoves(body, [100, 700], 0, -10, 1)
     // 遊び幅を越えて向きが決まった時点では、まだ跳ばない
     expect(offsetOf(el)).toBeCloseTo(rest, 0)
-    const at = await moveBy(body, [100, 690], 0, -100, 5)
+    at = await sendMoves(body, at, 0, -100, 5)
     expect(offsetOf(el)).toBeCloseTo(rest - 100, 0)
     expect(scroller(el).scrollTop).toBe(0)
-    await wait(120)
-    pointer(body, "pointerup", at[0], at[1], 0)
+    advance(120)
+    await send(body, "pointerup", at, 0)
     // ゆっくり離した: 近い段（ここでは元の段）へ戻る（制御版の親はドラッグ中の途中の比率も受け取っている）
-    await until(() => el.getAttribute("data-snap-active") === "0.4", "元の段")
-    await settled(el, "y", rest)
+    expectSettled(el, "y", rest)
+    expect(el.getAttribute("data-snap-active"), "元の段").toBe("0.4")
   })
 
   it("マウス: 中身のスクロールバーの上から下へ引いても、シートは動かない（スクロールバーの操作）", async () => {
@@ -1042,10 +1055,10 @@ describe("snap（2 段）: 中身から引く", () => {
     if (sc.offsetWidth - sc.clientWidth < 4) return
     const rect = sc.getBoundingClientRect()
     const x = rect.right - 3
-    pointer(sc, "pointerdown", x, rect.top + 40)
-    const at = await moveBy(sc, [x, rect.top + 40], 0, 120, 4)
+    await send(sc, "pointerdown", [x, rect.top + 40])
+    const at = await sendMoves(sc, [x, rect.top + 40], 0, 120, 4)
     expect(Math.abs(offsetOf(el))).toBeLessThan(0.5)
-    pointer(sc, "pointerup", at[0], at[1], 0)
+    await send(sc, "pointerup", at, 0)
     expect(el.getAttribute("data-snap-active")).toBe("0.9")
   })
 
@@ -1080,7 +1093,7 @@ describe("snap（2 段）: 中身から引く", () => {
   })
 
   it("本物のタッチ: 下の段で中身から上へ引くと、シートが広がり中身はスクロールしない", async () => {
-    const { el, rest } = await openBody(0.4)
+    const { el, rest } = await openBodyForTouch(0.4)
     await realTouchDrag(195, 700, -300)
     expect(scroller(el).scrollTop).toBe(0)
     await until(() => el.getAttribute("data-snap-active") === "0.9", "一番上の段へ")
@@ -1089,7 +1102,7 @@ describe("snap（2 段）: 中身から引く", () => {
   })
 
   it("本物のタッチ: 一番上の段では、上へ引くと中身がスクロールし、シートは動かない", async () => {
-    const { el } = await openBody(0.9)
+    const { el } = await openBodyForTouch(0.9)
     await realTouchDrag(195, 600, -300)
     await until(() => scroller(el).scrollTop > 50, "中身がスクロールする")
     expect(Math.abs(offsetOf(el))).toBeLessThan(0.5)
@@ -1097,7 +1110,7 @@ describe("snap（2 段）: 中身から引く", () => {
   })
 
   it("本物のタッチ: 一番上の段で中身が一番上なら、下へ引くとシートが下がる。スクロールの途中なら中身が戻る", async () => {
-    const { el } = await openBody(0.9)
+    const { el } = await openBodyForTouch(0.9)
     scroller(el).scrollTop = 200
     await realTouchDrag(195, 300, 150)
     expect(scroller(el).scrollTop).toBeLessThan(200)
