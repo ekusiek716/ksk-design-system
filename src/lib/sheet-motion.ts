@@ -36,8 +36,13 @@ export interface SheetMotion {
   /** 速度（offset の単位 / 秒） */
   readonly velocity: number
   readonly target: number
-  /** 閉じた位置 from から開いた位置 to へ入る。閉じる途中なら、今の位置と速度から向きを変える */
-  enter(from: number, to: number): void
+  /** 動きを減らす設定の出入りの不透明度（0〜1）。フェードしていなければ null */
+  readonly fade: number | null
+  /**
+   * 閉じた位置 from から開いた位置 to へ入る。閉じる途中なら、今の位置と速度から向きを変える。
+   * shown は動きを減らす設定のときのフェードの始まりの不透明度（既定 0）
+   */
+  enter(from: number, to: number, shown?: number): void
   /** 閉じた位置 closed へ出ていき、見えなくなったら onDone を呼ぶ。今の速度を引き継ぐ */
   exit(closed: number, onDone: () => void): void
   /** to へばねで着地する。velocity は指を離した瞬間の速度 */
@@ -76,8 +81,6 @@ function crossfadeMs(): number {
   if (!(n > 0)) return 150
   return raw.endsWith("ms") ? n : raw.endsWith("s") ? n * 1000 : n
 }
-
-const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now())
 
 export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: SheetMotionOptions): SheetMotion {
   let phase: SheetMotionPhase = "idle"
@@ -201,7 +204,10 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
     get target() {
       return target
     },
-    enter(from, to) {
+    get fade() {
+      return fade ? fadeValue : null
+    },
+    enter(from, to, shown = 0) {
       const reopening = phase === "exiting"
       held = null
       exitAt = Infinity
@@ -209,7 +215,7 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
       target = to
       if (prefersReducedMotion()) {
         offset = to
-        startFade(reopening ? fadeValue : 0, 1, "entering")
+        startFade(reopening ? fadeValue : shown, 1, "entering")
         return
       }
       if (!reopening) {
@@ -283,12 +289,26 @@ export function createSheetMotion({ write, restDelta, restSpeed, minOffset }: Sh
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
+/**
+ * 1 回の「開いている間」の入場の記録。Sheet が持ち、閉じるたびに新しくする（古い回の書き込みが
+ * 次の回に混ざらない）。Content が作り直されても残るので、入場をやり直すかを「何が起きたか」で決められる。
+ */
+export interface SheetEntry {
+  /** 入場の残り。1 = まだ入っていない（閉じた位置から入る）、0 = もう入った（開いた位置に置く） */
+  left: number
+}
+
 export interface UseSheetMotionOptions extends Omit<SheetMotionOptions, "write"> {
   /**
    * Sheet が開いているか。null = <Sheet> の外で使われた（開閉が分からないので出入りは動かさず、
    * 表示は Radix に任せる）。
    */
   open: boolean | null
+  /**
+   * 親の Sheet が開いているか。CSS の動きで出る変種（open は null）でも、開閉のたびに
+   * 入場の記録を付けるため（閉じる途中で開き直すと要素が残り、attach は呼ばれない）。
+   */
+  rootOpen?: boolean
   /** 開いている間に止まる位置（offset） */
   rest: number
   /**
@@ -298,10 +318,11 @@ export interface UseSheetMotionOptions extends Omit<SheetMotionOptions, "write">
   measureClosed: () => number | null
   write: SheetMotionWrite
   /**
-   * Sheet が開いた時刻（performance.now）。開いてからしばらくたって Content が作り直された
-   * （開いたまま変種が付け替わった）ときは、入場をもう一度再生しない。
+   * いま開いている回の入場の記録。開いたまま Content が作り直された（key・変種の付け替え）ときに、
+   * 入場をもう一度再生しないため。開いてから中身が DOM に現れるまでの時間では決めない
+   * （重い中身・遅い端末・遅延読み込みで遅れても、初めて現れたのなら入る）。
    */
-  openedAtRef?: React.RefObject<number | null>
+  entryRef?: React.RefObject<SheetEntry>
 }
 
 export interface UseSheetMotion {
@@ -319,25 +340,24 @@ export interface UseSheetMotion {
   attach: (node: HTMLElement | null) => void
 }
 
-/** 作り直しとみなすまでの時間（開いた直後の StrictMode の作り直しは入場を続ける） */
-const REMOUNT_GRACE_MS = 100
-
 /**
  * Sheet の Content の出入りと、閉じる動きの間だけ Content を残す仕組み（Radix の Presence の代わり）。
  * Radix の Presence は CSS の keyframe の終わりしか待たないので、ばねで出ていく間は
  * Portal に forceMount を渡し、この present で描くかを決める。
  */
 export function useSheetMotion(options: UseSheetMotionOptions): UseSheetMotion {
-  const latest = useLatestRef(options)
+  const latestRef = useLatestRef(options)
+  // write は動きの途中（rAF・layout effect）にだけ呼ばれ、描画の最中に latestRef を読まない。
+  // eslint-disable-next-line react-hooks/refs
   const [motion] = React.useState(() =>
     createSheetMotion({
-      write: (offset, fade, moving) => latest.current.write(offset, fade, moving),
+      write: (offset, fade, moving) => latestRef.current.write(offset, fade, moving),
       restDelta: options.restDelta,
       restSpeed: options.restSpeed,
       minOffset: options.minOffset,
     })
   )
-  const { open, rest } = options
+  const { open, rest, rootOpen } = options
   // 閉じた瞬間の描画から Content を残す（effect まで待つと、その描画で外れてしまう）。
   const [exiting, setExiting] = React.useState(false)
   const [prevOpen, setPrevOpen] = React.useState(open)
@@ -349,16 +369,30 @@ export function useSheetMotion(options: UseSheetMotionOptions): UseSheetMotion {
   const nodeRef = React.useRef<HTMLElement | null>(null)
   // この開いている回の入場を始めたか
   const enteredRef = React.useRef(false)
-  const stateRef = React.useRef({ open, present, rest })
+  const stateRef = React.useRef({ open, present, rest, rootOpen })
+  // 入場を始めた回の記録と、そのときの閉じた位置（外れるときに、入場の残りを書き戻す）
+  const entryRef = React.useRef<SheetEntry | undefined>(undefined)
+  const closedRef = React.useRef(0)
 
   // 開閉・止まる位置が変わったとき（layout effect）と、要素が現れたとき（attach）に呼ぶ。
   const sync = React.useCallback(() => {
-    const { open: isOpen, present: isPresent, rest: restAt } = stateRef.current
+    const { open: isOpen, present: isPresent, rest: restAt, rootOpen: isRootOpen } = stateRef.current
     if (isOpen === null || !isPresent) {
       enteredRef.current = false
+      const entry = latestRef.current.entryRef?.current
+      // CSS の動きで出る変種: 画面に出たら「もう入った」にする（開いたまま下シートへ変わっても入り直さない）。
+      // 一度描かれるまで（2 フレーム目まで）待つのは、開いた直後の effect で変種が決まる（画面の幅の判定など）
+      // ときは入場させるため。
+      if (isOpen === null && isRootOpen && nodeRef.current && entry) {
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (stateRef.current.open === null) entry.left = 0
+          })
+        )
+      }
       return
     }
-    const { measureClosed, openedAtRef } = latest.current
+    const { measureClosed, entryRef: sheetEntryRef } = latestRef.current
     if (!isOpen) {
       enteredRef.current = false
       if (motion.phase === "exiting") return
@@ -375,12 +409,14 @@ export function useSheetMotion(options: UseSheetMotionOptions): UseSheetMotion {
     if (!nodeRef.current) return
     if (!enteredRef.current) {
       enteredRef.current = true
+      const entry = (entryRef.current = sheetEntryRef?.current)
+      const left = entry?.left ?? 1
+      if (entry) entry.left = 0
       if (motion.phase === "exiting") return motion.enter(restAt, restAt)
       const closed = measureClosed()
-      const openedAt = openedAtRef?.current
-      const remounted = openedAt != null && now() - openedAt > REMOUNT_GRACE_MS
-      if (closed == null || remounted) motion.jump(restAt)
-      else motion.enter(closed, restAt)
+      if (closed == null || left <= 0) motion.jump(restAt)
+      else motion.enter(restAt + (closed - restAt) * left, restAt, 1 - left)
+      closedRef.current = closed ?? restAt
       return
     }
     // 開いたまま止まる位置が変わった（snap の段を外から・キーボードで変えた）
@@ -388,30 +424,44 @@ export function useSheetMotion(options: UseSheetMotionOptions): UseSheetMotion {
     if (motion.target === restAt && (motion.phase !== "idle" || motion.offset === restAt)) return
     if (measureClosed() == null) motion.jump(restAt)
     else motion.settle(restAt, motion.velocity)
-  }, [motion, latest])
+  }, [motion, latestRef])
 
   useIsomorphicLayoutEffect(() => {
-    stateRef.current = { open, present, rest }
+    stateRef.current = { open, present, rest, rootOpen }
     sync()
-  }, [open, present, rest, sync])
+  }, [open, present, rest, rootOpen, sync])
 
   React.useEffect(() => () => motion.stop(), [motion])
 
   const attach = React.useCallback(
     (node: HTMLElement | null) => {
       nodeRef.current = node
-      if (node) sync()
+      const entry = entryRef.current
+      if (node) {
+        // 同じ hook に付き直した（StrictMode の作り直し・ref の付け替え）: 入場はこの hook が続けるので、
+        // 外れたときに書いた残りを消す（残すと、開いたまま足された別の Content が入り直す）。
+        if (enteredRef.current && entry) entry.left = 0
+        return sync()
+      }
+      // 入ってくる途中で外れた: 残りを書いておき、作り直された要素が見えている状態から続ける
+      if (!entry) return
+      const { phase, offset, fade } = motion
+      const { rest: restAt } = stateRef.current
+      const span = closedRef.current - restAt
+      if (span <= 0 || (phase !== "entering" && phase !== "settling")) entry.left = 0
+      // 動きを減らす設定のフェードは位置を動かさないので、濃さの残りで測る
+      else entry.left = fade != null ? 1 - fade : Math.min(1, Math.max(0, (offset - restAt) / span))
     },
-    [sync]
+    [sync, motion]
   )
 
   const settle = React.useCallback(
     (to: number, velocity?: number, config?: SpringConfig) => {
       if (motion.phase === "exiting") return
-      if (latest.current.measureClosed() == null) motion.jump(to)
+      if (latestRef.current.measureClosed() == null) motion.jump(to)
       else motion.settle(to, velocity, config)
     },
-    [motion, latest]
+    [motion, latestRef]
   )
 
   return { motion, present, exiting, settle, attach }
