@@ -58,6 +58,25 @@ async function mount(
   return { row, left }
 }
 
+/**
+ * このブラウザが hover できる端末として動いているか。
+ * 手元の macOS の chromium は当たるが、CI（Linux・ヘッドレス）の chromium はポインタの機器が無く当たらない
+ * （起動時の --blink-settings でも変えられなかった）。どちらでも同じ結果になるよう、下の 2 つで吸収する。
+ */
+const canHover = () => window.matchMedia("(hover: hover)").matches
+
+/**
+ * 送りボタンは hover できる端末にだけ出る（`hidden [@media(hover:hover)]:inline-flex`）。
+ * ボタンの位置を測るテストは、hover できない環境でも測れるよう、その環境でだけ display を出す。
+ * 出し分けそのものは「hover できる端末だけに見える」で確かめる。
+ */
+function showArrowsForMeasuring() {
+  if (canHover()) return
+  const style = document.createElement("style")
+  style.textContent = '[data-slot="scroll-row"] > button { display: inline-flex !important }'
+  container!.appendChild(style)
+}
+
 /** 位置が 5 フレーム続けて変わらなくなるまで待つ */
 async function settle(row: HTMLElement) {
   let previous = NaN
@@ -167,6 +186,7 @@ describe("ScrollRow の送りボタン", () => {
     'className="%s" を付けても、ボタンは列の縦中央・端から 8px にある',
     async (className) => {
       const { row } = await mount({ className, itemWidth: 160, snap: "none" })
+      showArrowsForMeasuring()
       row.scrollLeft = 100
       await settle(row)
       const box = row.getBoundingClientRect()
@@ -215,8 +235,9 @@ describe("ScrollRow の送りボタン", () => {
   it("hover できる端末だけに見える", async () => {
     await mount()
     const next = () => container!.querySelector('button[aria-label="次へ"]')!
-    expect(window.matchMedia("(hover: hover)").matches).toBe(true)
-    expect(getComputedStyle(next()).display).not.toBe("none")
+    // hover できる環境（手元の macOS など）では、まず見えていることを確かめる。
+    // hover できない環境（CI の Linux）は初めから hover: none なので、下の「見えない」側だけを確かめる
+    if (canHover()) expect(getComputedStyle(next()).display).not.toBe("none")
     // setEmulatedMedia は hover を切り替えられないので、タッチ端末の模擬で hover: none にする
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true })
     try {
@@ -260,7 +281,9 @@ describe("ScrollRow のキーボードとフォーカスの輪郭", () => {
     async (transition) => {
       const { row } = await mount(
         { showArrows: false },
-        { itemClassName: "group", content: invisible(`invisible group-hover:visible ${transition}`) },
+        // Tailwind の group-hover: は @media (hover: hover) の中に出力され、hover できない環境（CI の Linux）では
+        // 効かない。同じ「カードに hover している間だけ見える」を、環境によらない :hover の指定で作る
+        { itemClassName: "group", content: invisible(`invisible [.group:hover_&]:visible ${transition}`) },
       )
       expect(row.tabIndex).toBe(0)
       await userEvent.hover(row.children[0])
